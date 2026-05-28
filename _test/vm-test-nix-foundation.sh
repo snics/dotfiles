@@ -64,16 +64,22 @@ echo "==> Installing Determinate Nix in VM..."
 ssh_run 'curl --proto "=https" --tlsv1.2 -sSf -L https://install.determinate.systems/nix \
     | sh -s -- install --determinate --no-confirm'
 
+echo "==> Copying flake to /tmp/flake (avoid spaces + worktree .git in shared folder)..."
+# Tart mounts shared folders under '/Volumes/My Shared Files/' which contains
+# spaces — nix's flake-URL parser misreads `path:/...with spaces.../...` as a
+# relative path. Additionally, if DOTFILES_HOST_PATH is a git worktree, the
+# shared dir contains a `.git` file pointing to a host-only path libgit2
+# cannot resolve inside the VM. Copying just `nix/` to /tmp/flake sidesteps
+# both issues — no spaces, no git, self-contained flake source.
+ssh_run 'rm -rf /tmp/flake && cp -r "/Volumes/My Shared Files/dotfiles/nix" /tmp/flake'
+
 echo "==> Running first darwin-rebuild switch..."
-# nix-darwin v25.05+ requires sudo for `switch` (system activation must run as root).
+# nix-darwin v25.05+ requires sudo for `switch` (system activation runs as root).
 # Full nix path because sudo resets PATH; sequoia-base has NOPASSWD sudo for admin.
-# `path:` prefix bypasses git detection — the shared dotfiles dir may be a git
-# worktree whose `.git` file points to a host-only path libgit2 cannot resolve
-# inside the VM. Lock-less evaluation is fine for the VM test (regenerable).
 ssh_run '. /etc/zshrc; \
     sudo /nix/var/nix/profiles/default/bin/nix run \
         github:nix-darwin/nix-darwin/master#darwin-rebuild -- \
-        switch --flake "path:/Volumes/My Shared Files/dotfiles/nix#vm-test"'
+        switch --flake /tmp/flake#vm-test'
 
 echo "==> Validating Foundation..."
 
@@ -101,12 +107,11 @@ ssh_run 'command -v brew >/dev/null 2>&1' \
 ssh_run '. /etc/zshrc; darwin-rebuild --list-generations | tail -1' \
     && echo "    OK: nix-darwin generation listed"
 
-# 5. nix fmt works (invoke formatter package directly via path: ref to bypass git)
+# 5. nix fmt works (use VM-local /tmp/flake copy — same reasons as the switch step)
 # shellcheck disable=SC2015
 ssh_run '. /etc/zshrc; \
     /nix/var/nix/profiles/default/bin/nix run \
-        "path:/Volumes/My Shared Files/dotfiles/nix#formatter.aarch64-darwin" \
-        -- "/Volumes/My Shared Files/dotfiles/nix/flake.nix"' \
+        /tmp/flake#formatter.aarch64-darwin -- /tmp/flake/flake.nix' \
     && echo "    OK: nix fmt runs"
 
 echo ""
