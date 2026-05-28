@@ -408,11 +408,11 @@ vm-clean: ## Clean up all test VMs and cached images
 nix-build: ## Build the Nix-Darwin config (no apply)
 	darwin-rebuild build --flake $(DOTFILES)/nix#$$(hostname -s)
 
-nix-switch: ## Apply the Nix-Darwin config
-	darwin-rebuild switch --flake $(DOTFILES)/nix#$$(hostname -s)
+nix-switch: ## Apply the Nix-Darwin config (sudo since nix-darwin v25.05)
+	sudo darwin-rebuild switch --flake $(DOTFILES)/nix#$$(hostname -s)
 
 nix-rollback: ## Roll back to the previous Nix-Darwin generation
-	darwin-rebuild --rollback
+	sudo darwin-rebuild --rollback
 
 nix-list: ## List Nix-Darwin generations
 	darwin-rebuild --list-generations

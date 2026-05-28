@@ -490,13 +490,13 @@ vm-clean:
 nix-build:
     darwin-rebuild build --flake {{ DOTFILES }}/nix#$(hostname -s)
 
-# Apply the Nix-Darwin config (activates Touch ID, Dark Mode, etc.)
+# Apply the Nix-Darwin config (sudo since nix-darwin v25.05; see plan Task 13 for first-switch bootstrap)
 nix-switch:
-    darwin-rebuild switch --flake {{ DOTFILES }}/nix#$(hostname -s)
+    sudo darwin-rebuild switch --flake {{ DOTFILES }}/nix#$(hostname -s)
 
 # Roll back to the previous Nix-Darwin generation
 nix-rollback:
-    darwin-rebuild --rollback
+    sudo darwin-rebuild --rollback
 
 # List Nix-Darwin generations
 nix-list:

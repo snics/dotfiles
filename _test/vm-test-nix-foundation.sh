@@ -65,8 +65,12 @@ ssh_run 'curl --proto "=https" --tlsv1.2 -sSf -L https://install.determinate.sys
     | sh -s -- install --determinate --no-confirm'
 
 echo "==> Running first darwin-rebuild switch..."
+# nix-darwin v25.05+ requires sudo for `switch` (system activation must run as root).
+# Use the full path to nix because sudo resets PATH; sequoia-base has NOPASSWD sudo
+# for the admin user.
 ssh_run '. /etc/zshrc; \
-    nix run github:nix-darwin/nix-darwin/master#darwin-rebuild -- \
+    sudo /nix/var/nix/profiles/default/bin/nix run \
+        github:nix-darwin/nix-darwin/master#darwin-rebuild -- \
         switch --flake /Volumes/My\ Shared\ Files/dotfiles/nix#vm-test'
 
 echo "==> Validating Foundation..."
