@@ -23,6 +23,13 @@ IMAGE="${TART_IMAGE:-ghcr.io/cirruslabs/macos-tahoe-base:latest}"
 DOTFILES="${DOTFILES_HOST_PATH:-$HOME/.dotfiles}"
 SSH_KEY="/tmp/tart-nix-foundation-key-$$"
 
+INTERACTIVE=false
+for arg in "$@"; do
+  case $arg in
+    -i|--interactive) INTERACTIVE=true ;;
+  esac
+done
+
 cleanup() {
   echo "==> Cleaning up..."
   tart stop "$VM_NAME" 2>/dev/null || true
@@ -38,7 +45,12 @@ echo "==> Cloning macOS VM ($IMAGE)..."
 tart clone "$IMAGE" "$VM_NAME"
 
 echo "==> Starting VM with dotfiles share (read-only)..."
-tart run --no-graphics --dir=dotfiles:"$DOTFILES":ro "$VM_NAME" &
+if $INTERACTIVE; then
+  echo "    (GUI mode — watch the VM window for macOS Security prompts)"
+  tart run --dir=dotfiles:"$DOTFILES":ro "$VM_NAME" &
+else
+  tart run --no-graphics --dir=dotfiles:"$DOTFILES":ro "$VM_NAME" &
+fi
 
 echo "==> Waiting for VM IP..."
 IP=""
