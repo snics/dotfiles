@@ -11,6 +11,30 @@
 # matching "assword:" — and Determinate's installer prints exactly that.
 #
 # Requires: tart, ssh-keygen. NO sshpass.
+#
+# ─── KNOWN-ISSUE ──────────────────────────────────────────────────────
+# As of 2026-05-28 / nix-installer v3.21.0, Determinate's installer cannot
+# complete in Tart VMs because Tart guests lack a Secure Enclave and
+# diskutil's `apfs encryptVolume` returns error -69596 during the
+# `Create an encrypted APFS volume "Nix Store"` step.
+#
+# Tried:
+#   - sequoia-base   → hangs forever (waits for non-existent GUI approval)
+#   - tahoe-base     → hangs forever (same)
+#   - GUI mode (-i)  → fails with -69596 immediately when encryption tries
+#   - `--encrypt false` → not a valid flag for `install --determinate`
+#
+# Possible future fixes:
+#   - Pass --encrypt at the (unknown) correct nix-installer subcommand level
+#   - Switch to vanilla Nix install: `install nix --no-confirm` instead of
+#     `install --determinate --no-confirm` (vanilla may not encrypt by default)
+#   - Use Determinate's macOS .pkg installer (different code path)
+#   - Wait for upstream to support headless / non-Secure-Enclave hosts
+#
+# Until any of those work: validate locally on the real Mac instead.
+# The flake itself is fine — only this VM harness is blocked. See plan
+# Tasks 9/13 for the local validation path.
+# ──────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
 if ! command -v tart &>/dev/null; then
