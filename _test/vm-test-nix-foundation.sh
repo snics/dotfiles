@@ -108,9 +108,9 @@ echo "==> Configuring passwordless sudo..."
 ssh_run 'echo "admin" | sudo -S sh -c "echo \"admin ALL=(ALL) NOPASSWD: ALL\" > /etc/sudoers.d/admin-nopasswd"' \
   || { echo "ERROR: failed to configure passwordless sudo"; exit 1; }
 
-echo "==> Installing Determinate Nix in VM..."
+echo "==> Installing Determinate Nix in VM (encrypted volume disabled — Tart VMs have no Secure Enclave)..."
 ssh_run 'curl --proto "=https" --tlsv1.2 -sSf -L https://install.determinate.systems/nix \
-    | sh -s -- install --determinate --no-confirm' \
+    | sh -s -- install --determinate --no-confirm --encrypt false' \
   || { echo "ERROR: Determinate Nix install failed"; exit 1; }
 
 echo "==> Copying flake to /tmp/flake (non-spaced, no .git)..."
