@@ -23,7 +23,8 @@ ALL_PACKAGES := $(CLI_PACKAGES) $(GUI_PACKAGES)
         docker-test docker-run docker-run-web-terminal docker-run-web-terminal-tmux docker-run-web-terminal-nvim \
         docker-run-web-desktop docker-push docker-lint \
         docker-dive docker-dive-ci \
-        test-macos test-macos-gui test-linux test-linux-gui vm-clean
+        test-macos test-macos-gui test-linux test-linux-gui vm-clean \
+        nix-build nix-switch nix-rollback nix-list nix-fmt test-nix-foundation
 
 # ── Full Setup ──────────────────────────────────────────
 
@@ -401,6 +402,26 @@ vm-clean: ## Clean up all test VMs and cached images
 		limactl delete -f "$$vm" 2>/dev/null || true; \
 	done
 	@echo "==> Done."
+
+# ── Nix-Darwin ──────────────────────────────────────────
+
+nix-build: ## Build the Nix-Darwin config (no apply)
+	darwin-rebuild build --flake $(DOTFILES)/nix#$$(hostname -s)
+
+nix-switch: ## Apply the Nix-Darwin config
+	darwin-rebuild switch --flake $(DOTFILES)/nix#$$(hostname -s)
+
+nix-rollback: ## Roll back to the previous Nix-Darwin generation
+	darwin-rebuild --rollback
+
+nix-list: ## List Nix-Darwin generations
+	darwin-rebuild --list-generations
+
+nix-fmt: ## Format all .nix files
+	nix fmt $(DOTFILES)/nix
+
+test-nix-foundation: ## Run the Nix Foundation VM test (Tart)
+	bash $(DOTFILES)/_test/vm-test-nix-foundation.sh
 
 # ── Help ────────────────────────────────────────────────
 

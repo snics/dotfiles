@@ -484,6 +484,32 @@ vm-clean:
     done
     echo "==> Done."
 
+# ── Nix-Darwin ──────────────────────────────────────────
+
+# Build the Nix-Darwin config (no apply) — sanity check
+nix-build:
+    darwin-rebuild build --flake {{ DOTFILES }}/nix#$(hostname -s)
+
+# Apply the Nix-Darwin config (activates Touch ID, Dark Mode, etc.)
+nix-switch:
+    darwin-rebuild switch --flake {{ DOTFILES }}/nix#$(hostname -s)
+
+# Roll back to the previous Nix-Darwin generation
+nix-rollback:
+    darwin-rebuild --rollback
+
+# List Nix-Darwin generations
+nix-list:
+    darwin-rebuild --list-generations
+
+# Format all .nix files with nixfmt-rfc-style
+nix-fmt:
+    nix fmt {{ DOTFILES }}/nix
+
+# Run the Nix Foundation VM test (Tart)
+test-nix-foundation:
+    bash {{ DOTFILES }}/_test/vm-test-nix-foundation.sh
+
 # ── Help ───────────────────────────────────────────────
 
 # Show available recipes
