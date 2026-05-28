@@ -66,12 +66,14 @@ ssh_run 'curl --proto "=https" --tlsv1.2 -sSf -L https://install.determinate.sys
 
 echo "==> Running first darwin-rebuild switch..."
 # nix-darwin v25.05+ requires sudo for `switch` (system activation must run as root).
-# Use the full path to nix because sudo resets PATH; sequoia-base has NOPASSWD sudo
-# for the admin user.
+# Full nix path because sudo resets PATH; sequoia-base has NOPASSWD sudo for admin.
+# `path:` prefix bypasses git detection — the shared dotfiles dir may be a git
+# worktree whose `.git` file points to a host-only path libgit2 cannot resolve
+# inside the VM. Lock-less evaluation is fine for the VM test (regenerable).
 ssh_run '. /etc/zshrc; \
     sudo /nix/var/nix/profiles/default/bin/nix run \
         github:nix-darwin/nix-darwin/master#darwin-rebuild -- \
-        switch --flake /Volumes/My\ Shared\ Files/dotfiles/nix#vm-test'
+        switch --flake "path:/Volumes/My Shared Files/dotfiles/nix#vm-test"'
 
 echo "==> Validating Foundation..."
 
@@ -99,9 +101,12 @@ ssh_run 'command -v brew >/dev/null 2>&1' \
 ssh_run '. /etc/zshrc; darwin-rebuild --list-generations | tail -1' \
     && echo "    OK: nix-darwin generation listed"
 
-# 5. nix fmt works
+# 5. nix fmt works (invoke formatter package directly via path: ref to bypass git)
 # shellcheck disable=SC2015
-ssh_run '. /etc/zshrc; cd /Volumes/My\ Shared\ Files/dotfiles && nix fmt nix/flake.nix' \
+ssh_run '. /etc/zshrc; \
+    /nix/var/nix/profiles/default/bin/nix run \
+        "path:/Volumes/My Shared Files/dotfiles/nix#formatter.aarch64-darwin" \
+        -- "/Volumes/My Shared Files/dotfiles/nix/flake.nix"' \
     && echo "    OK: nix fmt runs"
 
 echo ""
