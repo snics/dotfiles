@@ -79,3 +79,7 @@ herdr/.config/herdr/plugins.lock.[0-9]
 
 # hunk: runtime state (extension trust, last seen version) written through the stow symlink
 hunk/.config/hunk/state.json
+
+# nix-darwin / home-manager build outputs
+nix/result
+nix/result-*
