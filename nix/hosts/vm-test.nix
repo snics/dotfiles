@@ -5,4 +5,9 @@
 
   nixpkgs.hostPlatform = "aarch64-darwin";
   nix.enable = false;
+
+  users.users.${username} = {
+    name = username;
+    home = "/Users/${username}";
+  };
 }

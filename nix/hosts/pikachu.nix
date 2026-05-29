@@ -8,4 +8,9 @@
 
   # Determinate Systems owns /etc/nix/nix.conf — nix-darwin MUST NOT also manage Nix.
   nix.enable = false;
+
+  users.users.${username} = {
+    name = username;
+    home = "/Users/${username}";
+  };
 }

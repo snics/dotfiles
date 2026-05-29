@@ -16,4 +16,4 @@ inputs: { hostname, username, userModule }:
         home-manager.users.${username}   = import userModule;
       }
     ];
-  };
+  }
