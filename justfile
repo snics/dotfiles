@@ -506,9 +506,20 @@ nix-list:
 nix-fmt:
     nix fmt {{ DOTFILES }}/nix
 
-# Run the Nix Foundation VM test (Tart)
-test-nix-foundation:
+# Run the Nix Foundation VM test (macOS, Tart)
+test-nix-vm-macos:
     bash {{ DOTFILES }}/_test/vm-test-nix-foundation.sh
+
+# Run the Nix flake eval test (Linux, Lima)
+test-nix-vm-linux:
+    bash {{ DOTFILES }}/_test/vm-test-nix-linux.sh
+
+# Run the full Nix VM test matrix (macOS + Linux)
+test-nix-vm:
+    bash {{ DOTFILES }}/_test/vm-test-nix.sh
+
+# Backwards-compatible alias
+test-nix-foundation: test-nix-vm-macos
 
 # ── Help ───────────────────────────────────────────────
 

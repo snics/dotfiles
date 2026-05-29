@@ -1,40 +1,21 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016,SC2029
-# Nix-Darwin Foundation VM test (headless).
+# Nix-Darwin Foundation VM test (headless, macOS).
 #
-# Spins up a Tart macOS VM (tahoe-base), installs Determinate Nix, applies
+# Spins up a Tart macOS VM (tahoe-base), installs Lix (Nix fork), applies
 # the `vm-test` darwinConfiguration, validates Touch ID PAM file + Dark Mode,
 # and proves Foundation did NOT touch Homebrew.
 #
 # Auth: SSH key injected via `tart exec` (guest agent) — same pattern as
-# vm-test-macos.sh. sshpass is avoided because it corrupts on any prompt
-# matching "assword:" — and Determinate's installer prints exactly that.
+# vm-test-macos.sh.
+#
+# Why Lix and not Determinate: Determinate's installer hard-codes
+# `encrypt = true` for the APFS Nix Store volume. Tart guests have no
+# Secure Enclave, so diskutil refuses with `-69596`. Lix's installer
+# creates an unencrypted APFS volume and completes cleanly in Tart.
+# Verified 2026-05-28 with Lix nix-installer v3.95.0 → nix 2.95.2.
 #
 # Requires: tart, ssh-keygen. NO sshpass.
-#
-# ─── KNOWN-ISSUE ──────────────────────────────────────────────────────
-# As of 2026-05-28 / nix-installer v3.21.0, Determinate's installer cannot
-# complete in Tart VMs because Tart guests lack a Secure Enclave and
-# diskutil's `apfs encryptVolume` returns error -69596 during the
-# `Create an encrypted APFS volume "Nix Store"` step.
-#
-# Tried:
-#   - sequoia-base   → hangs forever (waits for non-existent GUI approval)
-#   - tahoe-base     → hangs forever (same)
-#   - GUI mode (-i)  → fails with -69596 immediately when encryption tries
-#   - `--encrypt false` → not a valid flag for `install --determinate`
-#
-# Possible future fixes:
-#   - Pass --encrypt at the (unknown) correct nix-installer subcommand level
-#   - Switch to vanilla Nix install: `install nix --no-confirm` instead of
-#     `install --determinate --no-confirm` (vanilla may not encrypt by default)
-#   - Use Determinate's macOS .pkg installer (different code path)
-#   - Wait for upstream to support headless / non-Secure-Enclave hosts
-#
-# Until any of those work: validate locally on the real Mac instead.
-# The flake itself is fine — only this VM harness is blocked. See plan
-# Tasks 9/13 for the local validation path.
-# ──────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
 if ! command -v tart &>/dev/null; then
@@ -132,10 +113,10 @@ echo "==> Configuring passwordless sudo..."
 ssh_run 'echo "admin" | sudo -S sh -c "echo \"admin ALL=(ALL) NOPASSWD: ALL\" > /etc/sudoers.d/admin-nopasswd"' \
   || { echo "ERROR: failed to configure passwordless sudo"; exit 1; }
 
-echo "==> Installing Determinate Nix in VM (encrypted volume disabled — Tart VMs have no Secure Enclave)..."
-ssh_run 'curl --proto "=https" --tlsv1.2 -sSf -L https://install.determinate.systems/nix \
-    | sh -s -- install --determinate --no-confirm --encrypt false' \
-  || { echo "ERROR: Determinate Nix install failed"; exit 1; }
+echo "==> Installing Lix in VM (unencrypted APFS volume — Tart-compatible)..."
+ssh_run 'curl --proto "=https" --tlsv1.2 -sSf -L https://install.lix.systems/lix \
+    | sh -s -- install --no-confirm' \
+  || { echo "ERROR: Lix install failed"; exit 1; }
 
 echo "==> Copying flake to /tmp/flake (non-spaced, no .git)..."
 # Tart shares live under "/Volumes/My Shared Files/<share>/" — spaces break

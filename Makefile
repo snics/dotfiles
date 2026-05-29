@@ -24,7 +24,8 @@ ALL_PACKAGES := $(CLI_PACKAGES) $(GUI_PACKAGES)
         docker-run-web-desktop docker-push docker-lint \
         docker-dive docker-dive-ci \
         test-macos test-macos-gui test-linux test-linux-gui vm-clean \
-        nix-build nix-switch nix-rollback nix-list nix-fmt test-nix-foundation
+        nix-build nix-switch nix-rollback nix-list nix-fmt \
+        test-nix-vm test-nix-vm-macos test-nix-vm-linux test-nix-foundation
 
 # ── Full Setup ──────────────────────────────────────────
 
@@ -420,8 +421,16 @@ nix-list: ## List Nix-Darwin generations
 nix-fmt: ## Format all .nix files
 	nix fmt $(DOTFILES)/nix
 
-test-nix-foundation: ## Run the Nix Foundation VM test (Tart)
+test-nix-vm-macos: ## Run the Nix Foundation VM test (macOS, Tart)
 	bash $(DOTFILES)/_test/vm-test-nix-foundation.sh
+
+test-nix-vm-linux: ## Run the Nix flake eval test (Linux, Lima)
+	bash $(DOTFILES)/_test/vm-test-nix-linux.sh
+
+test-nix-vm: ## Run the full Nix VM test matrix (macOS + Linux)
+	bash $(DOTFILES)/_test/vm-test-nix.sh
+
+test-nix-foundation: test-nix-vm-macos ## Backwards-compatible alias
 
 # ── Help ────────────────────────────────────────────────
 
