@@ -40,6 +40,9 @@ ch.nix-darwin.lib.darwinSystem {
   modules = [
     ch.home-manager.darwinModules.home-manager
     inputs.sops-nix.darwinModules.sops
+  ]
+  ++ lib.optional (host.role == "workstation") inputs.nix-homebrew.darwinModules.nix-homebrew
+  ++ [
     ../modules/darwin/options.nix
     ../roles/base.nix
     (../roles + "/${host.role}.nix")
