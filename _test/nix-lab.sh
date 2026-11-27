@@ -25,6 +25,11 @@
 #   check              sync + `nix flake check` (evaluates every host)
 #   verify [host]      run _test/lab-checks/*.sh against the VM (default: lab-mini); files
 #                      read $ROLE (server|workstation) and return early when they don't apply
+#   stow-rehearsal [host] [--rollback]
+#                      rehearse pikachu's Stow → Home Manager cutover (default: lab-workstation):
+#                      sync, stow the packages like pikachu, switch, _install/stow-to-hm.sh,
+#                      switch; --rollback also hands the links back and compares them. Needs a
+#                      VM before its cutover (reset); then: verify <host>
 #   status | stop | destroy
 #
 # Requires: tart, rsync, ssh-keygen. Apple Silicon host.
@@ -171,8 +176,14 @@ flake_ref() { echo "path:/Users/$GUEST_USER/$GUEST_REPO/nix"; }
 SWITCH_LOG="$STATE_DIR/$VM-last-switch.log"
 
 cmd_switch() {
-  local host="${1:-lab-mini}" rc=0
+  local host="${1:-lab-mini}"
   cmd_sync
+  switch_host "$host"
+}
+
+# Switches the tree that is in the VM now (no sync).
+switch_host() {
+  local host="$1" rc=0
   info "darwin-rebuild switch --flake $(flake_ref)#$host (log: $SWITCH_LOG)"
   if run 'test -x /run/current-system/sw/bin/darwin-rebuild' 2>/dev/null; then
     run "sudo -H /run/current-system/sw/bin/darwin-rebuild switch --flake '$(flake_ref)#$host'" 2>&1 \
@@ -272,6 +283,98 @@ cmd_verify() {
   [[ $FAIL -eq 0 ]]
 }
 
+# ── Stow → Home Manager rehearsal ────────────────────────────────────────
+# The packages pikachu has stowed (`just link` minus tmux and obsidian, never linked there).
+REHEARSAL_PACKAGES=(zsh git nvim lazygit k9s tuicr hunk worktrunk herdr claude ghostty zed cursor)
+
+# Lays out the guest's home like pikachu's, then stows (args: stow binary, packages). The apps
+# had created these directories before Stow ran on pikachu, so Stow linked the files inside.
+REHEARSAL_STOW='
+set -euo pipefail
+stow="$1"
+shift
+cd "$HOME"
+for dir in .config .local/bin .config/btop/themes .config/k9s/skins .config/lazygit .config/zim \
+  .config/herdr/plugins/config/cloudmanic.herdr-plus/projects \
+  .config/herdr/plugins/config/cloudmanic.herdr-plus/quick-actions \
+  .config/herdr/plugins/config/jhochenbaum.hunkdiff .config/herdr/plugins/config/persiyanov.reviewr \
+  .config/herdr/plugins/config/sessionizer .config/herdr/plugins/config/worktrunk \
+  .config/herdr/plugins/config/clauth .config/zed .cursor "Library/Application Support/Cursor/User"; do
+  mkdir -p "$dir"
+done
+# The image ships some of these as files; Stow refuses to replace them.
+for f in .zshrc .zshenv .zprofile .gitconfig; do
+  if [ -e "$f" ] && [ ! -L "$f" ]; then mv "$f" "$f.lab-image"; fi
+done
+# herdr-lazy rotates its lock next to the resolved file, inside the checkout; Stow links those too.
+cp .dotfiles/herdr/.config/herdr/plugins.lock .dotfiles/herdr/.config/herdr/plugins.lock.1
+"$stow" -d "$HOME/.dotfiles" -t "$HOME" "$@"
+# Stow skips btop themes today (zsh ignores themes/*); an older Stow run linked them on pikachu.
+for theme in .dotfiles/zsh/.config/btop/themes/*.theme; do
+  ln -sf "../../../$theme" ".config/btop/themes/${theme##*/}"
+done
+echo "stowed: $*"
+'
+
+# Links into the checkout below $HOME, "path -> target", sorted (Home Manager's point into the store).
+REHEARSAL_INVENTORY='cd "$HOME" && { find . \( -path ./Library -o -path ./.dotfiles -o -path ./.Trash -o -path ./.cache -o -path ./.local/state \) -prune -o -type l -print; find "./Library/Application Support/Cursor" -type l -print; } 2>/dev/null |
+  while IFS= read -r l; do t=$(readlink "$l"); case "$t" in /nix/store/*) ;; *.dotfiles/*) printf "%s -> %s\n" "${l#./}" "$t" ;; esac; done | LC_ALL=C sort'
+
+host_role() {
+  python3 -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))[sys.argv[2]]["role"])' \
+    "$REPO/nix/hosts/hosts.toml" "$1" 2>/dev/null || die "$1 is not in nix/hosts/hosts.toml"
+}
+
+# What the cutover on pikachu does, in the order it happens there: Stow links first, a switch
+# that must leave them alone (manageLinks = false), then _install/stow-to-hm.sh and a switch.
+# No sync after the cutover — it would revert the host file the script changed in the VM.
+cmd_stow_rehearsal() {
+  local host=lab-workstation rollback=0 arg stow before after cutover
+  for arg in "$@"; do
+    case "$arg" in
+      --rollback) rollback=1 ;;
+      -*) die "unknown option $arg" ;;
+      *) host="$arg" ;;
+    esac
+  done
+  [[ "$(host_role "$host")" == workstation ]] || die "$host is not a workstation"
+  cmd_sync
+  if run 'test -L "$HOME/.zshrc" && case "$(readlink "$HOME/.zshrc")" in /nix/store/*) true ;; *) false ;; esac'; then
+    die "the VM is past a cutover (Home Manager links ~/.zshrc) — reset it first: NIX_LAB_VM=$VM $0 reset"
+  fi
+  info "GNU Stow from the flake's nixpkgs (GC root ~/.cache/stow-rehearsal)"
+  stow="$(run "$NIX --extra-experimental-features 'nix-command flakes' build --print-out-paths \
+    --out-link \"\$HOME/.cache/stow-rehearsal\" --inputs-from '$(flake_ref)' nixpkgs#stow")/bin/stow"
+  info "Stowing like pikachu: ${REHEARSAL_PACKAGES[*]}"
+  run "bash -s -- $(printf '%q ' "$stow" "${REHEARSAL_PACKAGES[@]}")" <<<"$REHEARSAL_STOW"
+  info "Switch over the Stow home (manageLinks = false)"
+  switch_host "$host" || die "the switch over the Stow home failed (log: $SWITCH_LOG)"
+  run "bash ~/$GUEST_REPO/_install/stow-to-hm.sh --verify --host $host"
+  before="$(run "$REHEARSAL_INVENTORY")"
+  info "$(printf '%s\n' "$before" | grep -c .) Stow links before the cutover"
+
+  cutover="STOW=$(printf '%q' "$stow") bash ~/$GUEST_REPO/_install/stow-to-hm.sh --host $host --yes"
+  info "Cutover: _install/stow-to-hm.sh --host $host --yes"
+  run "$cutover"
+  info "Switch with Home Manager links (no sync)"
+  switch_host "$host" || die "the switch after the cutover failed (log: $SWITCH_LOG) — the guest has no dotfile links now"
+  run "bash ~/$GUEST_REPO/_install/stow-to-hm.sh --verify --host $host"
+
+  if [[ "$rollback" -eq 1 ]]; then
+    info "Rollback: _install/stow-to-hm.sh --rollback --host $host --yes"
+    run "$cutover --rollback"
+    switch_host "$host" || die "the switch after the rollback failed (log: $SWITCH_LOG)"
+    run "bash ~/$GUEST_REPO/_install/stow-to-hm.sh --verify --host $host"
+    after="$(run "$REHEARSAL_INVENTORY")"
+    if [[ "$before" != "$after" ]]; then
+      diff <(printf '%s\n' "$before") <(printf '%s\n' "$after") || true
+      die "the rollback did not restore the Stow links exactly (diff above: < before, > after)"
+    fi
+    info "The rollback restored all Stow links exactly"
+  fi
+  info "Rehearsal done. Next: NIX_LAB_VM=$VM $0 verify $host"
+}
+
 cmd_status() {
   tart list | grep -E "^(Source|local).*($VM|Name)" || true
   vm_running "$VM" && echo "IP: $(tart ip "$VM" 2>/dev/null || echo '?')"
@@ -290,8 +393,9 @@ case "${1:-}" in
   update) shift; cmd_update ;;
   check) shift; cmd_check ;;
   verify) shift; cmd_verify "$@" ;;
+  stow-rehearsal) shift; cmd_stow_rehearsal "$@" ;;
   status) cmd_status ;;
   stop) tart stop "$VM" ;;
   destroy) tart stop "$VM" 2>/dev/null || true; tart delete "$VM" ;;
-  *) sed -n '2,28p' "$0"; exit 1 ;;
+  *) sed -n '2,33p' "$0"; exit 1 ;;
 esac

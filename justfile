@@ -555,6 +555,18 @@ lab-ssh:
 lab-stop:
     bash {{ REPO }}/_test/nix-lab.sh stop
 
+# ── Stow → Home Manager ────────────────────────────────
+# Workstation cutover (runbook: _docs/workstation-cutover.md). Acts on ~/.dotfiles — the checkout
+# the links point into — from wherever it runs. Flags: --dry-run, --verify, --host <name>, --yes.
+
+# Hand this Mac's dotfile links from Stow to Home Manager (then: just nix-switch)
+stow-to-hm *flags:
+    bash {{ DOTFILES }}/_install/stow-to-hm.sh {{ flags }}
+
+# Hand this Mac's dotfile links back from Home Manager to Stow (then: just nix-switch)
+hm-to-stow *flags:
+    bash {{ DOTFILES }}/_install/stow-to-hm.sh --rollback {{ flags }}
+
 # ── Fleet ───────────────────────────────────────────────
 # Host registry, sops secrets and deploys (_install/fleet.sh, runbook: _docs/mac-mini-server.md).
 # Positional arguments; name=value works too: just host-add name=mini-01 role=server user=nico

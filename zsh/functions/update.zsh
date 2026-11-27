@@ -27,6 +27,7 @@
 #   update              Interactive mode (prompts per target)
 #   update -y           Update everything without prompting
 #   update brew         Only update Homebrew
+#   update nix          Update the flake inputs and switch (nix-darwin hosts)
 #   update brew zsh     Update Homebrew and Zsh
 #   update -y -d        Update everything + rebuild dock
 #   update -y -r        Update everything + restart herdr server if outdated
@@ -34,7 +35,7 @@
 #
 
 # ── Privileges ──────────────────────────────────────────────
-# No password caching here: only the `system` target needs sudo, and
+# No password caching here: only the `system` and `nix` targets need sudo, and
 # /etc/pam.d/sudo_local makes every sudo prompt a Touch ID tap (pam_tid,
 # with pam_reattach for tmux/herdr sessions). Casks that need elevated
 # rights prompt on their own the same way.
@@ -103,6 +104,34 @@ _update_system() {
   echo "Running macOS Software Update..."
   sudo softwareupdate -i -a
   _update_success "System"
+}
+
+# nix-darwin hosts: newer flake inputs (nix/flake.lock), then the same switch as
+# `just nix-switch`. Commit the lock afterwards so the other hosts follow.
+_update_nix() {
+  if ! command -v darwin-rebuild &>/dev/null; then
+    _update_not_found "Nix (nix-darwin)"
+    return
+  fi
+  _update_header "❄️" "Nix (nix-darwin)"
+  local flake="$HOME/.dotfiles/nix" host
+  host="$(scutil --get LocalHostName 2>/dev/null)"
+  if [[ -z "$host" ]]; then
+    _update_fail "Nix (no LocalHostName to pick the host)"
+    return
+  fi
+  echo "Updating flake inputs (nix/flake.lock)..."
+  if ! nix flake update --flake "$flake"; then
+    _update_fail "Nix (nix flake update failed)"
+    return
+  fi
+  echo "Switching ${host}..."
+  if ! sudo darwin-rebuild switch --flake "$flake#$host"; then
+    _update_fail "Nix (darwin-rebuild switch failed)"
+    return
+  fi
+  echo "Note: commit nix/flake.lock so the other hosts get the same inputs."
+  _update_success "Nix"
 }
 
 _update_brew() {
@@ -369,6 +398,7 @@ _update_herdr_server_check() {
 _update_run() {
   case "$1" in
     system) _update_system ;;
+    nix)    _update_nix ;;
     brew)   _update_brew ;;
     mas)    _update_mas ;;
     asdf)   _update_asdf ;;
@@ -388,6 +418,8 @@ _update_run() {
 typeset -ga _UPDATE_TARGETS=()
 # macOS-only: system updates (softwareupdate)
 [[ "$(uname -s)" == "Darwin" ]] && _UPDATE_TARGETS+=("system:🖥️:System")
+# macOS-only: nix-darwin (flake inputs + switch), before Homebrew
+[[ "$(uname -s)" == "Darwin" ]] && _UPDATE_TARGETS+=("nix:❄️:Nix (nix-darwin)")
 _UPDATE_TARGETS+=(
   "brew:🍺:Homebrew"
 )
@@ -420,6 +452,7 @@ _update_help() {
   echo "\033[1;37mTargets:\033[0m"
   if [[ "$(uname -s)" == "Darwin" ]]; then
     echo "  system       macOS Software Update"
+    echo "  nix          Nix flake inputs (nix flake update) + darwin-rebuild switch"
   fi
   echo "  brew         Homebrew (formulae + casks from Brewfile)"
   if [[ "$(uname -s)" == "Darwin" ]]; then
@@ -438,10 +471,12 @@ _update_help() {
   echo "  update            Interactive mode (prompts per target)"
   echo "  update -y         Update everything"
   echo "  update brew       Only update Homebrew"
+  echo "  update nix        Update the flake inputs and switch this Mac"
   echo "  update brew zsh   Update Homebrew and Zsh"
   echo "  update -y -d      Update everything + rebuild dock"
   echo ""
   echo "\033[1;37mInstalled tools:\033[0m"
+  command -v darwin-rebuild &>/dev/null && echo "  nix          $(nix --version 2>/dev/null | head -1)"
   command -v brew &>/dev/null   && echo "  brew         $(brew --version 2>/dev/null | head -1)"
   command -v mas &>/dev/null    && echo "  mas          $(mas version 2>/dev/null)"
   command -v asdf &>/dev/null   && echo "  asdf         $(asdf version 2>/dev/null)"
