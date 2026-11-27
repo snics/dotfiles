@@ -7,6 +7,11 @@
 }:
 let
   version = "0.1.14-nightly.20261127.5345";
+  # GitHub publishes the standalone CLI and its SHA-256 for each nightly.
+  archive = pkgs.fetchurl {
+    url = "https://github.com/pingdotgg/t3code/releases/download/v${version}/t3-${version}-darwin-arm64.tar.gz";
+    hash = "sha256-erB92cGgyAts+31u9T02NSRMgUr4zIMAcKoKAQNJqC8=";
+  };
   install = pkgs.writeShellApplication {
     name = "t3-install";
     runtimeInputs = [ pkgs.coreutils ];
@@ -29,7 +34,7 @@ in
       inherit (config.home) homeDirectory;
       # The T3 service copies the installer's PATH into its own LaunchAgent.
       # Include the same profiles as /etc/paths.d/10-nix for provider CLIs.
-      servicePath = "/etc/profiles/per-user/${host.user}/bin:/run/current-system/sw/bin:/nix/var/nix/profiles/default/bin:/usr/bin:/bin:/usr/sbin:/sbin";
+      servicePath = "/etc/profiles/per-user/${host.user}/bin:/run/current-system/sw/bin:/nix/var/nix/profiles/default/bin:/usr/bin:/bin:/usr/sbin:/sbin:${homeDirectory}/.local/bin";
     in
     {
       launchd.agents.t3-install = {
@@ -39,9 +44,11 @@ in
           ProgramArguments = [
             (lib.getExe install)
             version
+            servicePath
+            "${archive}"
           ];
           EnvironmentVariables = {
-            PATH = servicePath;
+            PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
             T3CODE_HOME = "${homeDirectory}/.t3";
             T3CODE_INSTALL_BIN_DIR = "${homeDirectory}/.local/bin";
           };

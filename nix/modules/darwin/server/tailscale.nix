@@ -7,8 +7,8 @@
   ...
 }:
 let
-  tailscaledLabel = "com.tailscale.tailscaled";
   prefsLabel = "com.dotfiles.tailscale-prefs";
+  recoverTailscaled = builtins.readFile ./tailscale-recover.sh;
   hasAuthKey = dotlib.hasSecret host "tailscale";
   runtimeInputs = [
     config.services.tailscale.package
@@ -33,6 +33,7 @@ let
     name = "tailscale-reconcile";
     inherit runtimeInputs;
     text = ''
+      ${recoverTailscaled}
       state="$(timeout 5s tailscale status --json --peers=false 2>/dev/null | jq -er .BackendState)" || exit 0
       case "$state" in
         Running) exec timeout 15s tailscale set ${prefs} ;;
@@ -61,8 +62,8 @@ in
     };
   };
 
-  # Reconcile after a switch and on a timer so interactive enrollment and
-  # temporary outages don't require another activation.
+  # This root job survives an interrupted switch over Tailscale SSH and
+  # restores access even when postActivation never runs (nix-darwin #1688).
   launchd.daemons.tailscale-prefs.serviceConfig = {
     Label = prefsLabel;
     ProgramArguments = [ (lib.getExe reconcile) ];
@@ -72,12 +73,9 @@ in
     StandardErrorPath = "/var/log/dotfiles-tailscale-prefs.log";
   };
 
-  # nix-darwin#1688: a switch can leave the installed daemon unloaded.
-  system.activationScripts.postActivation.text = lib.mkAfter ''
-    if ! /bin/launchctl print system/${tailscaledLabel} >/dev/null 2>&1; then
-      /bin/launchctl bootstrap system /Library/LaunchDaemons/${tailscaledLabel}.plist ||
-        echo 'Could not bootstrap tailscaled; check its LaunchDaemon.' >&2
-    fi
+  # Recover immediately on a completed switch, before Home Manager activation.
+  system.activationScripts.postActivation.text = lib.mkBefore ''
+    ${recoverTailscaled}
     /bin/launchctl kickstart system/${prefsLabel} >/dev/null 2>&1 || true
   '';
 }
