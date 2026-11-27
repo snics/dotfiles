@@ -42,10 +42,12 @@ in
     enableZshIntegration = false;
   };
 
-  environment.etc."paths.d/20-homebrew".text = ''
-    ${config.homebrew.prefix}/bin
-    ${config.homebrew.prefix}/sbin
-  '';
+  # Homebrew after the Nix profiles (order 1000), before /usr/local/bin and Apple's directories
+  # (1200), in every login shell. A /etc/paths.d entry would be a symlink, which path_helper skips.
+  environment.systemPath = lib.mkOrder 1100 [
+    "${config.homebrew.prefix}/bin"
+    "${config.homebrew.prefix}/sbin"
+  ];
 
   homebrew = {
     enable = true;

@@ -82,8 +82,22 @@ boot() {
   nohup tart run --no-graphics "$VM" >"$LOG" 2>&1 &
   disown || true
   vm_ip >/dev/null || die "VM did not get an IP (log: $LOG)"
-  for _ in $(seq 1 60); do tart exec "$VM" true 2>/dev/null && break; sleep 3; done
-  tart exec "$VM" true 2>/dev/null || die "guest agent unreachable"
+  for _ in $(seq 1 60); do guest_agent_ok && return 0; sleep 3; done
+  die "guest agent unreachable"
+}
+
+# `tart exec` can hang forever when the guest agent is wedged; bound each probe to 10 s.
+guest_agent_ok() {
+  local pid _
+  tart exec "$VM" true 2>/dev/null &
+  pid=$!
+  for _ in $(seq 1 10); do
+    kill -0 "$pid" 2>/dev/null || { wait "$pid"; return; }
+    sleep 1
+  done
+  kill "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  return 1
 }
 
 authorize_key() {
@@ -175,7 +189,6 @@ cmd_rebrew() {
     test -d /opt/homebrew.lab-disabled || { echo "no /opt/homebrew.lab-disabled (run reset first)" >&2; exit 1; }
     if [ -e /opt/homebrew ]; then echo "/opt/homebrew exists; run reset first" >&2; exit 1; fi
     sudo mv /opt/homebrew.lab-disabled /opt/homebrew
-    echo /opt/homebrew/bin | sudo tee /etc/paths.d/homebrew >/dev/null
     printf "taps: "; ls /opt/homebrew/Library/Taps | tr "\n" " "; echo
     /opt/homebrew/bin/brew --version | head -1'
   info "Official Homebrew restored — next: $0 switch lab-workstation"
@@ -277,7 +290,7 @@ check_not() {
   if run "$2" >/dev/null 2>&1; then echo "  FAIL  $1"; FAIL=$((FAIL + 1))
   else echo "  OK    $1"; PASS=$((PASS + 1)); fi
 }
-# Runs in a login shell of the host user (PATH comes from /etc/paths.d, like T3/ssh callers).
+# Runs in a login shell of the host user (PATH from nix-darwin's /etc/bashrc, like T3/ssh callers).
 check_user() { check "$1" "sh -lc $(printf '%q' "$2")"; }
 skip() { echo "  SKIP  $1 ($2)"; SKIP=$((SKIP + 1)); }
 

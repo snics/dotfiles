@@ -12,10 +12,14 @@ else
   check "workstations trust @admin in nix.conf" "grep -Eq '^trusted-users = .*@admin' /etc/nix/nix.conf"
 fi
 check "nix-gc and nix-optimise run from launchd" "test -f /Library/LaunchDaemons/org.nixos.nix-gc.plist -a -f /Library/LaunchDaemons/org.nixos.nix-optimise.plist"
-check "/etc/paths.d puts the user's Nix profile on login PATH" "grep -qx /etc/profiles/per-user/$HOST_USER/bin /etc/paths.d/10-nix"
+check_user "the login PATH has the user's Nix profiles" \
+  "case \":\$PATH:\" in *:/etc/profiles/per-user/$HOST_USER/bin:/run/current-system/sw/bin:*) ;; *) exit 1 ;; esac"
 check_user "a login shell finds nix and darwin-rebuild" "command -v nix && command -v darwin-rebuild"
 check "Home Manager generation for $HOST_USER is linked" "test -L /Users/$HOST_USER/.local/state/home-manager/gcroots/current-home"
-check "time zone is Europe/Berlin" "sudo systemsetup -gettimezone | grep -q Europe/Berlin"
+# Workstations follow the automatic time zone (50-workstation-defaults.sh checks none is pinned).
+if [[ "$ROLE" == server ]]; then
+  check "time zone is Europe/Berlin" "sudo systemsetup -gettimezone | grep -q Europe/Berlin"
+fi
 # Servers are Nix-only; workstations get Homebrew (casks, MAS) through nix-homebrew.
 if [[ "$ROLE" == server ]]; then
   check_not "no Homebrew on the login PATH" "sh -lc 'command -v brew'"

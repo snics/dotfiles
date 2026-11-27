@@ -40,7 +40,7 @@ in
     let
       inherit (config.home) homeDirectory;
       # The T3 service copies the installer's PATH into its own LaunchAgent.
-      # Include the same profiles as /etc/paths.d/10-nix for provider CLIs.
+      # Include the same Nix profiles as the login PATH (environment.systemPath) for provider CLIs.
       servicePath = "/etc/profiles/per-user/${host.user}/bin:/run/current-system/sw/bin:/nix/var/nix/profiles/default/bin:/usr/bin:/bin:/usr/sbin:/sbin:${homeDirectory}/.local/bin";
     in
     {

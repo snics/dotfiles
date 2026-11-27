@@ -11,7 +11,20 @@ check_user "workstation tools resolve to Nix on the login PATH" '
   done
 '
 
-check_user "nix-homebrew owns the brew launcher and prefix" '
+# A fresh login, as launchd services (T3) get it: an SSH session has already run nix-darwin's
+# set-environment, so a nested `sh -l` only reorders that PATH through path_helper.
+check_fresh_login() {
+  check "$1" "env -i HOME=\"\$HOME\" USER=\"\$USER\" LOGNAME=\"\$USER\" /bin/sh -lc $(printf '%q' "$2")"
+}
+
+check_fresh_login "Homebrew is on the login PATH after Nix and before Apple's directories" '
+  case ":$PATH:" in
+    *:/run/current-system/sw/bin:*:/opt/homebrew/bin:/opt/homebrew/sbin:*:/usr/bin:*) ;;
+    *) exit 1 ;;
+  esac
+'
+
+check_fresh_login "nix-homebrew owns the brew launcher and prefix" '
   test "$(command -v brew)" = /run/current-system/sw/bin/brew &&
     test -f /opt/homebrew/.managed_by_nix_darwin &&
     test "$(brew --prefix)" = /opt/homebrew

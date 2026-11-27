@@ -130,7 +130,8 @@ no channels); identity from the registry (`networking.{hostName,localHostName,co
 NetBIOS); `system.primaryUser`, `users.users.<user>.home`; `system.stateVersion = 7`;
 `system.configurationRevision` from the flake rev; `time.timeZone = "Europe/Berlin"`; startup
 chime off (not on VMs); nix-darwin zsh with `enableGlobalCompInit = false` (zimfw owns compinit);
-`/etc/paths.d` entry so `sh -lc` sees Nix profiles; unfree allowlist; sops wiring; HM wiring
+Nix profiles on the login PATH via `environment.systemPath` (`/etc/bashrc`, `/etc/zshenv`; path_helper
+skips the symlinked `/etc/paths.d` entries nix-darwin would create); unfree allowlist; sops wiring; HM wiring
 (`useGlobalPkgs`, `useUserPackages`, `backupFileExtension = "hm-backup"`, `home.stateVersion =
 "26.05"`); `programs.ssh.knownHosts` for github.com.
 
