@@ -44,7 +44,7 @@ git add nix/hosts/hosts.toml .sops.yaml && git commit -m "✨ feat(nix): add <ho
 2. macOS setup assistant: create the admin account `<user>` (short name must match the registry),
    sign in to the Apple ID only if you want to, **do not enable FileVault**.
 3. System Settings → Users & Groups → **Automatically log in as `<user>`** (only possible with
-   FileVault off). The auto-login session runs T3, clauth and Colima after every power loss.
+   FileVault off). The auto-login session runs T3 Code and Colima after every power loss.
 4. Quick hardware check in Terminal — the server role sets these, and a refusal would stop the
    first switch: `sudo systemsetup -getrestartpowerfailure -getrestartfreeze -getwakeonnetworkaccess`
    must print values (not "not supported").
@@ -58,7 +58,7 @@ curl -fsSL https://raw.githubusercontent.com/snics/dotfiles/feat/nix-server-migr
 
 It installs the Command Line Tools, clones `~/.dotfiles`, installs Nix (official installer) and
 runs the first `darwin-rebuild switch` (stable channel for servers). The first switch builds a few
-things locally (e.g. clauth) — expect 10–20 minutes. At the end it prints the host's **age key**
+things locally (e.g. the Claude Code package) — expect 10–20 minutes. At the end it prints the host's **age key**
 and the next steps. Re-running it just switches again.
 
 After this the mini has SSH (Remote Login) with your fleet key, never sleeps, restarts after a
@@ -82,14 +82,13 @@ and streams `~/Library/Logs/fleet-deploy.log`. Once the mini is on the tailnet, 
 
 ## 5. Sign-ins (mini, via `ssh <user>@<host>` or Screen Sharing)
 
-Prefer a **Screen Sharing** session for the Claude/clauth/Codex sign-ins: the services read the
+Prefer a **Screen Sharing** session for the Claude/Codex sign-ins: the services read the
 login Keychain of the auto-login session, which is unlocked there (over SSH, Claude Code falls
 back to a credentials file instead).
 
 | What | How |
 |---|---|
 | Tailscale (if no auth key was stored) | `sudo tailscale up` → open the URL. SSH, exit node and routes are applied automatically afterwards |
-| Claude Code accounts (clauth) | `clauth login <profile>` per account (profiles from `clauth/profiles.toml`); the clauth daemon starts on its own once a profile exists |
 | Claude Code inside T3 Code | T3 keeps one Claude home per account, each with its own login: `CLAUDE_CONFIG_DIR=~/.t3/userdata/providers/claudeAgent/<id>/home claude auth login` for each provider (`claudeAgent`, `claudeWork`; see `t3/AGENTS.md`) |
 | Codex | `codex login --device-auth` |
 | Claude Code settings / MCP servers | `bash ~/.dotfiles/_install/claude.sh` |
@@ -147,8 +146,7 @@ The first Nod start builds its images inside Colima (long, one-off); watch
 | tailscaled not running after a switch | the `com.dotfiles.tailscale-prefs` daemon reloads it within a minute; `sudo launchctl bootstrap system /Library/LaunchDaemons/com.tailscale.tailscaled.plist` |
 | Nod down | `~/Library/Logs/nod-up.log`, `colima status`, `~/Library/Logs/colima-default.log`; stuck VM after a macOS update: `colima stop -f && colima start` |
 | T3 not reachable | `~/.local/bin/t3 service status`, `~/.t3/userdata/logs/boot-service.log`, `tailscale serve status` |
-| clauth not rotating | `~/Library/Logs/clauth-daemon.log`; on servers Home Manager owns the agent (don't run `just clauth-daemon`) |
 | First switch: "Unexpected files in /etc" | move the listed files to `*.before-nix-darwin` and re-run bootstrap |
 
-Logs live in `~/Library/Logs/` (`nod-up`, `nod-backup`, `colima-default`, `clauth-daemon`,
+Logs live in `~/Library/Logs/` (`nod-up`, `nod-backup`, `colima-default`,
 `t3-install`, `agent-browser-install`, `fleet-deploy`).

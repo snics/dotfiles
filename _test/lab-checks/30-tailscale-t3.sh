@@ -90,9 +90,6 @@ check "T3's service uses stable profile paths" "
     *) exit 1 ;;
   esac
 "
-check_user "clauth is installed" 'clauth --version'
-check "clauth LaunchAgent is loaded in the GUI session" \
-  'launchctl print "gui/$(id -u)/com.dotfiles.clauth-daemon"'
 check_user "agent-browser is installed" 'agent-browser --version'
 check "agent-browser has an executable Chrome in its browser cache" '
   browsers="$HOME/.agent-browser/browsers"

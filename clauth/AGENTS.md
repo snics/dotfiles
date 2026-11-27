@@ -17,21 +17,6 @@ cannot cause that breakage.
 - **Sync back:** `just clauth-sync` after clauth has changed the live file
   (profile ordering, the active marker), then review the diff and commit.
 
-## On Nix servers
-
-Home Manager owns `com.dotfiles.clauth-daemon`. Manage it through
-`nix/modules/home/server/clauth.nix` and the fleet configuration. The legacy
-`_install/clauth-daemon.sh` installer skips both install and removal when it
-finds a managed plist.
-
-On the first switch, `prepareClauth` seeds a writable
-`~/.clauth/profiles.toml` with empty profile and fallback lists and
-`auto_update = false`. After seeding, `_install/clauth.sh` (`just clauth`)
-registers the Herdr plugin and skips the template copy. Enroll profiles on
-the server with `clauth login <name>` and configure them locally. Use
-`just clauth-sync` only when you intend to copy the live file into the shared
-workstation template. Change `prepareClauth` for fleet-wide seed defaults.
-
 ## Scope: profiles.toml only
 
 Never track, copy, or link anything else under `~/.clauth/`. OAuth tokens live

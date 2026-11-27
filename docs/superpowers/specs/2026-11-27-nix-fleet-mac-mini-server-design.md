@@ -1,6 +1,6 @@
 # Nix Fleet + Mac mini Server — Design
 
-**Status:** approved for implementation (2026-11-27) · **Branch:** `feat/nix-server-migration`
+**Status:** implemented and lab-verified (2026-11-27); first hardware run pending · **Branch:** `feat/nix-server-migration`
 **Supersedes:** the Determinate-based parts of `2026-05-27-nix-darwin-foundation-design.md`
 **Evidence & decisions:** `_planning/nix-research/findings-2026-11-27.md` (research §1–§12 + decisions log)
 
@@ -88,7 +88,7 @@ nix/
   modules/darwin/…       system modules used by roles/features
   modules/home/…         home-manager modules
   packages/*.nix         shared package lists: { pkgs, pkgsUnstable, lib } -> [ drv ]
-  pkgs/                  overlay with local packages (e.g. clauth)
+  pkgs/                  overlay with local packages (`pkgs/<name>/default.nix`)
   secrets/<host>/<group>.yaml   sops-encrypted, one file per secret group
   keys/                  public keys (admin age recipients, SSH authorized keys)
 ```
@@ -153,8 +153,8 @@ decisions log (macOS defaults, Dock, fonts, AeroSpace, firewall, Homebrew casks)
 - `t3-server` — installs the **nightly** `t3` CLI pinned to a version via the official installer
   (idempotent HM activation), runs it as T3's own background service (`t3 service install`,
   LaunchAgent, needs the auto-login session), publishes it via Tailscale Serve HTTPS on 443.
-  Claude Code + Codex from `pkgsUnstable`; `clauth` (local Nix package from the pinned git rev) with
-  a HM LaunchAgent replicating `_install/clauth-daemon.sh` (waits until a profile is enrolled).
+  Claude Code + Codex from `pkgsUnstable`. T3 Code manages the Claude accounts itself (one Claude
+  home per provider, each with its own login) — **no clauth on servers** (decided 2026-11-27).
 - `nod` — Colima VM (vz, docker runtime, 4 CPU / **8 GB** / 120 GB, only the Nod folder mounted
   read-only, `log-driver local`), Nod self-host stack from a pinned `nod-v*` tag synced to
   `~/.local/share/nod/src`, `.env` from sops (`nod` group) plus a runtime env file with
@@ -173,7 +173,7 @@ decisions log (macOS defaults, Dock, fonts, AeroSpace, firewall, Homebrew casks)
 `modules/home/` provides: package lists (`packages/*.nix`, nixpkgs names mapped from the Brewfiles
 for the server cut), and `dotfiles.nix` — an explicit table that links the Stow packages' files into
 `$HOME` with `mkOutOfStoreSymlink "${my.dotfiles.path}/<pkg>/<path>"` (directories linked whole,
-like Stow folding). Copy-based configs (`claude`, `clauth`, `t3`) stay imperative runbook steps
+like Stow folding). Copy-based configs (`claude`, `t3`) stay imperative runbook steps
 (`_install/*.sh`). The zsh config gets guards so it works without Homebrew (and unchanged with it).
 
 ### 5.7 Secrets
@@ -194,7 +194,7 @@ its SSH host key). A feature uses a secret group only if `nix/secrets/<host>/<gr
    `sops updatekeys`), `just nod-secrets <name>`, optional Tailscale auth key → commit, push,
    `just deploy <name>`.
 4. Mini, once: auto-login (System Settings), sign-ins (Tailscale if no auth key, `clauth`, Codex,
-   T3 pairing, Nod ChatGPT + Telegram), `_install/{claude,clauth,t3}.sh`.
+   T3 pairing, Nod ChatGPT + Telegram), `_install/{claude,t3}.sh`.
 5. Acceptance tests (§7).
 
 ### 5.9 Tooling
@@ -210,7 +210,7 @@ wrappers. All targets operate on the checkout they are run from (no hard-coded `
 - `_test/nix-lab.sh` (Tart macOS VM with the official installer): real `darwin-rebuild switch` of
   `lab-mini` (role server, same features as a mini) **over SSH**, plus assertions: hostname,
   sshd config, power settings, sudoers, PATH for `sh -lc`, packages, dotfile links, `zsh -lic exit`,
-  launchd jobs loaded (tailscaled, clauth, colima/nod defined), second switch is a no-op, rollback.
+  launchd jobs loaded (tailscaled, T3, colima/nod defined), second switch is a no-op, rollback.
 - `nix flake check` via `checks.aarch64-darwin.*`.
 
 ## 7. Acceptance on real hardware (runbook)

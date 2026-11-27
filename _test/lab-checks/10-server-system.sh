@@ -32,7 +32,7 @@ check "fleet-apply refuses a commit that is not on the fleet repo" \
 # 552b21dd is on github.com/snics/dotfiles master but unsigned: pushed is not enough.
 check "fleet-apply refuses a pushed but unsigned commit" \
   "sudo -n /run/current-system/sw/bin/fleet-apply 552b21ddcf8bc4bb622d1cbf68f57732c8e51b7d 2>&1 | grep -q 'not signed by a deploy signer'"
-check "fleet-apply's clone is root-owned" "test \"\$(stat -f %Su /var/lib/fleet/dotfiles)\" = root"
+check "fleet-apply's clone is root-owned" "test \"\$(/usr/bin/stat -f %Su /var/lib/fleet/dotfiles)\" = root"
 
 check "the nix-darwin sudoers file (deploy rule) parses" "sudo -n visudo -c -f /etc/sudoers.d/10-nix-darwin-extra-config"
 

@@ -496,28 +496,6 @@ EOF
   [[ -x "$TEST_CHROME" ]] || fail 'matching marker with missing Chrome must reinstall'
 )
 
-test_clauth() (
-  testHome="$testDir/clauth"
-  plist="$testHome/Library/LaunchAgents/com.dotfiles.clauth-daemon.plist"
-  mkdir -p "$(dirname "$plist")"
-  # Even if the ownership check regresses, the script cannot call real launchctl.
-  # shellcheck disable=SC2329
-  launchctl() { echo "clauth attempted launchctl $*" >&2; exit 98; }
-  export -f launchctl
-  check_protected() {
-    for action in '' --remove; do
-      out="$(HOME="$testHome" "$BASH" "$repo/_install/clauth-daemon.sh" "$action")"
-      [[ "$out" == *'Home Manager manages com.dotfiles.clauth-daemon'* ]] || fail 'clauth ownership message'
-      [[ -e "$plist" || -L "$plist" ]] || fail 'clauth removed a protected plist'
-    done
-  }
-  ln -s /nix/store/example-home-manager-files/Library/LaunchAgents/com.dotfiles.clauth-daemon.plist "$plist"
-  check_protected
-  rm "$plist"
-  touch "$plist"
-  chmod 444 "$plist"
-  check_protected
-)
 
 test_recovery
 echo 'PASS: tailscaled recovery'
@@ -531,5 +509,3 @@ test_nod_backup
 echo 'PASS: Nod backup space checks and retention'
 test_browser
 echo 'PASS: agent-browser Chrome version marker'
-test_clauth
-echo 'PASS: Home Manager clauth plist protection'

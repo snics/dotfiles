@@ -6,7 +6,6 @@
 let
   userLogs = [
     "agent-browser-install"
-    "clauth-daemon"
     "colima-default"
     "fleet-deploy"
     "nod-backup"
