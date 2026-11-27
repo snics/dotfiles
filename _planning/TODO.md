@@ -61,21 +61,19 @@
 > Erst starten wenn alle obigen Items erledigt oder bewusst deferred sind.
 > Plan refined 2026-05-27: 3 sequentielle Specs statt tier-based.
 
-### Spec 1 — Foundation [DESIGN COMPLETE — Codex-reviewed]
-Spec: `docs/superpowers/specs/2026-05-27-nix-darwin-foundation-design.md`
-- [ ] Nix installieren (Determinate Systems Installer, `--determinate` flag)
-- [ ] `nix/` Skelett: `flake.nix`, `lib/mkDarwin.nix`, `hosts/{pikachu,vm-test}.nix`, `users/nico.nix`
-- [ ] `modules/darwin/{touchid,system-defaults}.nix` (homebrew DEFERRED zu Spec 2)
-- [ ] `modules/home/symlinks.nix` + tier-stubs (alle leer)
-- [ ] `modules/shared/.gitkeep` (Cross-OS Vorbereitung)
-- [ ] `formatter.aarch64-darwin` = nixfmt-rfc-style
-- [ ] Host setzt `nix.enable = false` (Determinate ownt nix.conf)
-- [ ] `just nix-{build,switch,rollback,list}` Targets in Justfile + Makefile
-- [ ] `_install/nix.sh` thin wrapper für Determinate-Installer
-- [ ] VM-Test (Tart) gegen `#vm-test` Host (headless-safe Touch-ID-Check)
-- [ ] Lokales Apply auf `#pikachu`
-- [ ] Post-Checks: Stow + Brewfile + Homebrew unangetastet
-- [ ] 24-48h Smoke-Test
+### Spec 1 — Foundation → superseded by the fleet design [IMPLEMENTED 2026-11-27, branch `feat/nix-server-migration`]
+Spec: `docs/superpowers/specs/2026-11-27-nix-fleet-mac-mini-server-design.md` ·
+Plan: `docs/superpowers/plans/2026-11-27-nix-fleet-mac-mini-server.md` ·
+Decisions: `_planning/nix-research/findings-2026-11-27.md` · Runbook: `_docs/mac-mini-server.md`
+- [x] Official NixOS installer (replaces Determinate); nix-darwin manages Nix
+- [x] Host registry `nix/hosts/hosts.toml`, roles (base/server/workstation), features, per-host overrides
+- [x] Channels: servers on 26.05 (stable), workstations on unstable; AI/config-coupled tools from unstable
+- [x] Server role: power, updates, SSH (fleet keys), login window, deploy sudo rule, Tailscale, packages, HM dotfile links, zsh without Homebrew
+- [x] Features: `t3-server` (T3 nightly service + Tailscale Serve 443), `nod` (Colima + Nod self-host, watchdog, backups), `ai-browser`
+- [x] Fleet tooling: `host-add`, `host-register`, `secrets-*`, `nod-secrets`, `tailscale-authkey`, `fleet-key`, `deploy`, `bootstrap-nix.sh`
+- [x] Lab: `_test/nix-lab.sh` (Tart, real switch over SSH + checks), `_test/nix-eval.sh` (Lima, eval + nixfmt)
+- [ ] First real Mac mini: bootstrap + sign-ins + hardware acceptance tests (`_docs/mac-mini-server.md` §6)
+- [ ] Bump the stable channel to 26.11 once nixpkgs/nix-darwin/home-manager branches exist
 
 ### Spec 2 — Package Migration [PLANNED]
 - [ ] Inventur-Skript: jedes Brew gegen `nix search` prüfen
