@@ -2,10 +2,16 @@
 source ~/.dotfiles/zsh/conf.d/00-init.zsh
 
 # ── Homebrew ────────────────────────────
-if [[ -f "/opt/homebrew/bin/brew" ]]; then
+if [[ -x "/opt/homebrew/bin/brew" ]]; then
   eval "$(/opt/homebrew/bin/brew shellenv)"
-elif [[ -f "/home/linuxbrew/.linuxbrew/bin/brew" ]]; then
+elif [[ -x "/home/linuxbrew/.linuxbrew/bin/brew" ]]; then
   eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+elif (( $+commands[brew] )); then
+  eval "$(command brew shellenv)"
+elif [[ ! -t 0 || ${TERM:-dumb} == dumb ]]; then
+  # An SSH command can request an interactive shell without a usable terminal.
+  source ~/.dotfiles/zsh/conf.d/10-path.zsh
+  return
 fi
 
 # ── Zimfw ───────────────────────────────

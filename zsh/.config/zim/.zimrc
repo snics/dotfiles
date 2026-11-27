@@ -5,9 +5,11 @@ zmodule run-help
 zmodule archive
 zmodule direnv --if-command direnv
 zmodule magic-enter
-zmodule homebrew --if-command brew
+if (( $+commands[brew] )); then
+  zmodule homebrew --if-command brew
+fi
 zmodule asdf --if-command asdf  # after homebrew so shims take precedence
-zmodule k
+zmodule k --if-command kubectl
 
 # Completions and syntax highlighting
 zmodule zsh-users/zsh-syntax-highlighting
