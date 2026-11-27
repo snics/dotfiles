@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  pkgs,
   host,
   ...
 }:
@@ -26,6 +27,15 @@ let
     lib.filterAttrs (_: file: file.enable) config.home.file
   );
   hmPaths = lib.unique (lib.concatMap (target: ancestors target ++ [ target ]) hmTargets);
+
+  # The read-only check before anything of an activation writes (dotfiles-guard.sh: Stow links on
+  # Home Manager's paths, or manageLinks = false over Home Manager's dotfile links). `guard <home>`.
+  guard = pkgs.writeShellScript "dotfiles-guard" ''
+    export PATH=${lib.makeBinPath [ pkgs.coreutils ]}:$PATH
+    exec ${pkgs.bash}/bin/bash ${./dotfiles-guard.sh} "$1" ${lib.escapeShellArg cfg.path} ${lib.boolToString cfg.manageLinks} \
+      ${pkgs.writeText "hm-paths" (lib.concatLines hmPaths)} \
+      ${pkgs.writeText "dotfile-targets" (lib.concatLines (lib.attrNames cfg.links))}
+  '';
 
   # Fold package-owned config directories as Stow does. Keep shared and
   # generated directories (.config, .local/bin, .config/zim) writable.
@@ -77,8 +87,8 @@ let
   # (`just stow-to-hm`, _docs/workstation-cutover.md) swaps them one for one and backs up
   # nothing. btop, k9s and herdr had created these directories before Stow ran, so Stow
   # linked the files inside them; herdr also keeps every other plugin's state in
-  # plugins/config. (Stow skips btop's themes today — zsh's `themes/*` ignore matches any
-  # themes directory — but pikachu still has these links from an earlier run.)
+  # plugins/config. The packages' .stow-local-ignore files keep Stow to this table (zsh
+  # ignores only its own top-level themes/, zed its README).
   workstation =
     mirror "zsh" (
       map (flavor: ".config/btop/themes/catppuccin_${flavor}.theme") [
@@ -127,12 +137,21 @@ in
   };
 
   # Workstations link their configs with GNU Stow until the cutover: `just stow-to-hm`
-  # unstows the packages and sets this to true in nix/hosts/<host>.nix (the host's first
-  # switch must leave Stow's links alone). Servers let Home Manager create the links.
+  # unstows the packages, sets this to true in nix/hosts/<host>.nix and switches (the host's
+  # first switch must leave Stow's links alone). Servers let Home Manager create the links.
   options.my.dotfiles.manageLinks = lib.mkOption {
     type = lib.types.bool;
     default = host.role == "server";
     description = "Whether Home Manager creates the my.dotfiles.links symlinks on this host.";
+  };
+
+  # Workstations run it first in nix-darwin's preActivation (modules/darwin/workstation) and in
+  # Home Manager's activation below; nothing references it on servers.
+  options.my.dotfiles.guard = lib.mkOption {
+    type = lib.types.package;
+    readOnly = true;
+    internal = true;
+    description = "Read-only pre-activation check of the dotfile links: `guard <home>` exits 1 to refuse.";
   };
 
   config = {
@@ -162,32 +181,25 @@ in
       ''
     );
 
+    my.dotfiles.guard = guard;
+
     # Workstations still have GNU Stow links into the checkout until the cutover. Home Manager
     # must never meet one: it fails on a linked directory, and below a Stow-folded directory
     # it writes its links into the checkout and backs up the repo's own files. This holds for
-    # any module's home.file, before and after the cutover — stop before anything changes.
-    home.activation.refuseStowLinks = lib.mkIf isWorkstation (
-      lib.hm.dag.entryBefore [ "checkLinkTargets" ] ''
-        checkout=$(realpath -m ${lib.escapeShellArg cfg.path})
-        stowLinks=()
-        for rel in ${lib.escapeShellArgs hmPaths}; do
-          entry="$HOME/$rel"
-          if [[ -L "$entry" ]] && [[ "$(readlink "$entry")" != /nix/store/* ]]; then
-            resolved=$(realpath -m "$entry" 2>/dev/null) || continue
-            if [[ "$resolved" == "$checkout" || "$resolved" == "$checkout/"* ]]; then
-              stowLinks+=("$entry")
-            fi
-          fi
-        done
-        if [[ ''${#stowLinks[@]} -gt 0 ]]; then
-          errorEcho "Home Manager would link through these GNU Stow links into $checkout:"
-          for entry in "''${stowLinks[@]}"; do
-            errorEcho "  $entry"
-          done
-          errorEcho "Home Manager changed nothing. Unstow first: just stow-to-hm (_docs/workstation-cutover.md)."
-          exit 1
-        fi
-      ''
+    # any module's home.file, before and after the cutover. After the cutover, a generation
+    # without the links (a stale checkout, darwin-rebuild --rollback) must not delete them.
+    # First of all entries — before dropStaleDirectoryLinks, the first one that writes.
+    home.activation.dotfilesGuard = lib.mkIf isWorkstation (
+      lib.hm.dag.entryBefore
+        [
+          "checkFilesChanged"
+          "dropStaleDirectoryLinks"
+          "checkLinkTargets"
+          "writeBoundary"
+        ]
+        ''
+          ${guard} "$HOME"
+        ''
     );
   };
 }
