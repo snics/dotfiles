@@ -25,6 +25,12 @@ set -euo pipefail
 
 LABEL="com.dotfiles.clauth-daemon"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+
+if [[ -L "$PLIST" && "$(readlink "$PLIST")" == /nix/store/* ]] || [[ -e "$PLIST" && ! -w "$PLIST" ]]; then
+    echo "  Home Manager manages $LABEL. Use the Nix server configuration to change the agent."
+    exit 0
+fi
+
 DOMAIN="gui/$(id -u)"
 
 if [[ "${1:-}" == "--remove" ]]; then
