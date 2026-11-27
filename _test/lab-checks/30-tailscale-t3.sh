@@ -50,3 +50,4 @@ check "T3's service PATH includes the Nix user profile" "
 check_user "clauth is installed" 'clauth --version'
 check "clauth LaunchAgent is loaded in the GUI session" \
   'launchctl print "gui/$(id -u)/com.dotfiles.clauth-daemon"'
+check_user "agent-browser is installed" 'agent-browser --version'
