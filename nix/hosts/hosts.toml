@@ -1,0 +1,29 @@
+# Host registry — one table per machine; the single source of truth for names, roles and features.
+# Manage it with `just host-add` / `just host-register` (see nix/AGENTS.md); hand edits are fine too.
+#
+# Table name = host name: ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ (HostName, LocalHostName, flake attr, Tailscale name)
+#
+#   role            "server" | "workstation"                         (required)
+#   user            macOS short name of the admin account            (required)
+#   computerName    friendly name shown in Finder/Sharing            (default: table name)
+#   features        list of nix/features/<name>.nix                  (default: [])
+#   sshHost         address `just deploy` uses                       (default: table name)
+#   channel         "stable" | "unstable"                            (default: server=stable, workstation=unstable)
+#   vm              true for lab VMs (skips NVRAM/power hardware)    (default: false)
+#   age             host age key, written by `just host-register`    (default: none)
+#   tailscaleRoutes subnet routes this host advertises               (default: [])
+#   loginwindowText text on the login window                         (default: generated)
+#   dotfilesPath    absolute path of the checkout                    (default: /Users/<user>/.dotfiles)
+
+[pikachu]
+role = "workstation"
+user = "nico"
+computerName = "Pikachu"
+
+# Tart lab VM that mirrors a Mac mini (`_test/nix-lab.sh`); never a real machine.
+[lab-mini]
+role = "server"
+user = "admin"
+computerName = "Lab Mini"
+vm = true
+features = ["t3-server", "nod", "ai-browser"]
