@@ -539,6 +539,10 @@ lab-reset:
 lab-switch host="lab-mini":
     bash {{ REPO }}/_test/nix-lab.sh switch {{ host }}
 
+# Run bootstrap-nix.sh --local in the lab VM, like on a fresh Mac mini (default: lab-mini)
+lab-bootstrap host="lab-mini":
+    bash {{ REPO }}/_test/nix-lab.sh bootstrap {{ host }}
+
 # Run the lab assertions (_test/lab-checks) against the lab VM
 lab-verify host="lab-mini":
     bash {{ REPO }}/_test/nix-lab.sh verify {{ host }}
@@ -550,6 +554,50 @@ lab-ssh:
 # Stop the lab VM
 lab-stop:
     bash {{ REPO }}/_test/nix-lab.sh stop
+
+# ── Fleet ───────────────────────────────────────────────
+# Host registry, sops secrets and deploys (_install/fleet.sh, runbook: _docs/mac-mini-server.md).
+# Positional arguments; name=value works too: just host-add name=mini-01 role=server user=nico
+
+# Register a new host in nix/hosts/hosts.toml (features: space/comma separated)
+host-add name role user features="" computer_name="" ssh_host="":
+    @bash {{ REPO }}/_install/fleet.sh host-add {{ quote(name) }} {{ quote(role) }} {{ quote(user) }} {{ quote(features) }} {{ quote(computer_name) }} {{ quote(ssh_host) }}
+
+# Scan a bootstrapped host's SSH key → age key in the registry → .sops.yaml → sops updatekeys
+host-register host address="":
+    @bash {{ REPO }}/_install/fleet.sh host-register {{ quote(host) }} {{ quote(address) }}
+
+# Render .sops.yaml from the registry and nix/keys/admins.age
+sops-config:
+    @bash {{ REPO }}/_install/fleet.sh sops-config
+
+# Create this machine's admin age key (if missing) and add it to nix/keys/admins.age
+secrets-init:
+    @bash {{ REPO }}/_install/fleet.sh secrets-init
+
+# Edit a host's secret group with sops (nix/secrets/<host>/<group>.yaml)
+secrets-edit host group:
+    @bash {{ REPO }}/_install/fleet.sh secrets-edit {{ quote(host) }} {{ quote(group) }}
+
+# Generate Nod's .env into nix/secrets/<host>/nod.yaml (never overwrites without --force)
+nod-secrets host *flags:
+    @bash {{ REPO }}/_install/fleet.sh nod-secrets {{ quote(host) }} {{ flags }}
+
+# Store a Tailscale auth key (read from stdin) in nix/secrets/<host>/tailscale.yaml
+tailscale-authkey host:
+    @bash {{ REPO }}/_install/fleet.sh tailscale-authkey {{ quote(host) }}
+
+# Create ~/.ssh/id_ed25519_fleet (if missing) and publish its .pub in nix/keys/ssh/
+fleet-key:
+    @bash {{ REPO }}/_install/fleet.sh fleet-key
+
+# Deploy a host over SSH: git pull --ff-only + darwin-rebuild switch (pushed commits only)
+deploy host:
+    @bash {{ REPO }}/_install/fleet.sh deploy {{ quote(host) }}
+
+# Offline tests for the fleet tooling (temporary registry copy, fake sops/ssh)
+fleet-test:
+    @bash {{ REPO }}/_test/fleet-test.sh
 
 # ── Help ───────────────────────────────────────────────
 

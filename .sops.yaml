@@ -1,0 +1,11 @@
+# .sops.yaml — generated — do not edit.
+# Rendered by `just sops-config` (host-add, host-register and secrets-init run it too) from
+# nix/hosts/hosts.toml (host age keys) and nix/keys/admins.age (admin recipients): every
+# nix/secrets/<host>/<group>.yaml is encrypted to all admins plus that host's own key.
+creation_rules:
+  - path_regex: nix/secrets/pikachu/[^/]+\.yaml$
+    key_groups:
+      - age: []  # no recipients yet: just secrets-init, just host-register pikachu
+  - path_regex: nix/secrets/lab-mini/[^/]+\.yaml$
+    key_groups:
+      - age: []  # no recipients yet: just secrets-init, just host-register lab-mini

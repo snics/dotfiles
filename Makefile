@@ -25,7 +25,9 @@ ALL_PACKAGES := $(CLI_PACKAGES) $(GUI_PACKAGES)
         docker-dive docker-dive-ci \
         test-macos test-macos-gui test-linux test-linux-gui vm-clean \
         nix-install nix-build nix-switch nix-rollback nix-list nix-check nix-fmt nix-update \
-        lab-up lab-snapshot lab-reset lab-switch lab-verify lab-ssh lab-stop
+        lab-up lab-snapshot lab-reset lab-switch lab-bootstrap lab-verify lab-ssh lab-stop \
+        host-add host-register sops-config secrets-init secrets-edit nod-secrets tailscale-authkey \
+        fleet-key deploy fleet-test
 
 # ── Full Setup ──────────────────────────────────────────
 
@@ -448,6 +450,9 @@ lab-reset: ## Recreate the lab VM from the pristine base
 lab-switch: ## Apply a host to the lab VM over SSH (host=<name>, default: lab-mini)
 	bash $(REPO)/_test/nix-lab.sh switch $(or $(host),lab-mini)
 
+lab-bootstrap: ## Run bootstrap-nix.sh --local in the lab VM, like on a fresh Mac mini (host=<name>, default: lab-mini)
+	bash $(REPO)/_test/nix-lab.sh bootstrap $(or $(host),lab-mini)
+
 lab-verify: ## Run the lab assertions (_test/lab-checks) against the lab VM
 	bash $(REPO)/_test/nix-lab.sh verify $(or $(host),lab-mini)
 
@@ -456,6 +461,41 @@ lab-ssh: ## Open a shell in the lab VM
 
 lab-stop: ## Stop the lab VM
 	bash $(REPO)/_test/nix-lab.sh stop
+
+# ── Fleet ───────────────────────────────────────────────
+# Host registry, sops secrets and deploys (_install/fleet.sh, runbook: _docs/mac-mini-server.md).
+# make host-add name=mini-01 role=server user=nico features="t3-server nod" [computer_name=… ssh_host=…]
+# Arguments are read as "$$var": make exports command-line variables, so quotes in values survive.
+
+host-add: ## Register a new host in nix/hosts/hosts.toml (name= role= user= [features= computer_name= ssh_host=])
+	@bash $(REPO)/_install/fleet.sh host-add "$$name" "$$role" "$$user" "$$features" "$$computer_name" "$$ssh_host"
+
+host-register: ## Scan a bootstrapped host's SSH key → age key → .sops.yaml → sops updatekeys (host= [address=])
+	@bash $(REPO)/_install/fleet.sh host-register "$$host" "$$address"
+
+sops-config: ## Render .sops.yaml from the registry and nix/keys/admins.age
+	@bash $(REPO)/_install/fleet.sh sops-config
+
+secrets-init: ## Create this machine's admin age key (if missing) and add it to nix/keys/admins.age
+	@bash $(REPO)/_install/fleet.sh secrets-init
+
+secrets-edit: ## Edit a host's secret group with sops (host= group=)
+	@bash $(REPO)/_install/fleet.sh secrets-edit "$$host" "$$group"
+
+nod-secrets: ## Generate Nod's .env into nix/secrets/<host>/nod.yaml (host= [force=1]; never overwrites otherwise)
+	@bash $(REPO)/_install/fleet.sh nod-secrets "$$host" $(if $(force),--force,)
+
+tailscale-authkey: ## Store a Tailscale auth key (read from stdin) in nix/secrets/<host>/tailscale.yaml (host=)
+	@bash $(REPO)/_install/fleet.sh tailscale-authkey "$$host"
+
+fleet-key: ## Create ~/.ssh/id_ed25519_fleet (if missing) and publish its .pub in nix/keys/ssh/
+	@bash $(REPO)/_install/fleet.sh fleet-key
+
+deploy: ## Deploy a host over SSH: git pull --ff-only + darwin-rebuild switch (host=; pushed commits only)
+	@bash $(REPO)/_install/fleet.sh deploy "$$host"
+
+fleet-test: ## Offline tests for the fleet tooling (temporary registry copy, fake sops/ssh)
+	@bash $(REPO)/_test/fleet-test.sh
 
 # ── Help ────────────────────────────────────────────────
 

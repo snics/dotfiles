@@ -18,6 +18,7 @@
 #   sync               rsync the working tree into the VM (~/.dotfiles)
 #   ssh [cmd...]       open a shell or run a command in the VM
 #   switch [host]      sync + darwin-rebuild switch (default host: vm-test)
+#   bootstrap [host]   sync + _install/bootstrap-nix.sh --local in the VM (default: lab-mini)
 #   build [host]       sync + build the system closure without activating
 #   lock               sync + `nix flake lock`, copy flake.lock back to the repo
 #   update             sync + `nix flake update`, copy flake.lock back to the repo
@@ -186,6 +187,15 @@ cmd_switch() {
   return "$rc"
 }
 
+# What a fresh Mac mini runs, minus the clone: the synced tree is used as it is (--local,
+# path: flake). After `reset` this exercises the whole first-switch path of the bootstrap.
+cmd_bootstrap() {
+  local host="${1:-lab-mini}"
+  cmd_sync
+  info "bootstrap-nix.sh --local $host (inside the VM)"
+  run "bash ~/$GUEST_REPO/_install/bootstrap-nix.sh --local $(printf '%q' "$host")"
+}
+
 cmd_build() {
   local host="${1:-vm-test}"
   cmd_sync
@@ -270,6 +280,7 @@ case "${1:-}" in
   sync) shift; cmd_sync ;;
   ssh) shift; cmd_ssh "$@" ;;
   switch) shift; cmd_switch "$@" ;;
+  bootstrap) shift; cmd_bootstrap "$@" ;;
   build) shift; cmd_build "$@" ;;
   lock) shift; cmd_lock ;;
   update) shift; cmd_update ;;
@@ -278,5 +289,5 @@ case "${1:-}" in
   status) cmd_status ;;
   stop) tart stop "$VM" ;;
   destroy) tart stop "$VM" 2>/dev/null || true; tart delete "$VM" ;;
-  *) sed -n '2,27p' "$0"; exit 1 ;;
+  *) sed -n '2,28p' "$0"; exit 1 ;;
 esac

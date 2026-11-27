@@ -83,3 +83,9 @@ hunk/.config/hunk/state.json
 # nix-darwin / home-manager build outputs
 nix/result
 nix/result-*
+
+# Fleet tooling (_install/fleet*): temp files of atomic writes, gone unless killed mid-write
+# (next to secrets they only ever hold sops output, never plaintext)
+/.sops.yaml.tmp.*
+nix/**/.*.tmp.*
+__pycache__/

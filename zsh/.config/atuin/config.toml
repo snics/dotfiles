@@ -175,6 +175,7 @@ common_subcommands = [
   "dlv",
   "dprint",
   "op",
+  "sops",
   "oxfmt",
   "sesh",
   "taplo",
