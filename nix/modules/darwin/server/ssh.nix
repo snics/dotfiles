@@ -5,10 +5,15 @@ let
   keyFiles = lib.filter (name: entries.${name} == "regular" && lib.hasSuffix ".pub" name) (
     builtins.attrNames entries
   );
-  authorizedKeys = lib.filter (key: key != "") (
-    map (name: lib.trim (builtins.readFile (keyDir + "/${name}"))) keyFiles
+  contents = map (name: builtins.readFile (keyDir + "/${name}")) keyFiles;
+  # Only lines that look like OpenSSH public keys count: a comment-only, garbled or pasted
+  # private-key file must never switch password login off (that would lock us out).
+  isPublicKey = line: builtins.match "(sk-)?(ssh|ecdsa)-[^ ]+ [A-Za-z0-9+/=]+( .*)?" line != null;
+  authorizedKeys = lib.filter isPublicKey (
+    map lib.trim (lib.concatMap (lib.splitString "\n") contents)
   );
   hasKeys = authorizedKeys != [ ];
+  hasPrivateKey = lib.any (lib.hasInfix "PRIVATE KEY") contents;
 in
 {
   options.my.server.authorizedKeys = lib.mkOption {
@@ -36,5 +41,12 @@ in
     warnings = lib.optional (!hasKeys) (
       "${host.name}: SSH password authentication remains enabled. Run `just fleet-key` to add a public key under nix/keys/ssh/${host.user}/."
     );
+
+    assertions = [
+      {
+        assertion = !hasPrivateKey;
+        message = "nix/keys/ssh/${host.user}/ contains a PRIVATE KEY. Remove it from the repo (and its history) and rotate that key.";
+      }
+    ];
   };
 }

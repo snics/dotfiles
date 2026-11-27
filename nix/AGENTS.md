@@ -46,7 +46,9 @@ Decisions and research: `_planning/nix-research/findings-2026-11-27.md`.
   launchd agents/daemons, not in activation scripts. Only `preActivation`, `extraActivation` and
   `postActivation` script names run in nix-darwin; anything else is silently ignored. Activation runs
   under `set -e`: a refused `defaults write` aborts everything after it — never write domains that
-  need Full Disk Access (Safari, Mail, `universalaccess`) on servers.
+  need Full Disk Access (Safari, Mail, `universalaccess`) on servers. nix-darwin runs **shellcheck
+  over the generated activate script at build time**, so activation snippets must be shellcheck-clean
+  (quote expansions, no word splitting tricks).
 - **Do not apply to `pikachu`** (the daily-driver MacBook) until the workstation migration starts.
 - Format with nixfmt (`just nix-fmt`). Commit scope `nix` (gitmoji + Conventional Commits).
 
