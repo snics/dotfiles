@@ -39,17 +39,28 @@ check_user "The Colima mount directory and Nod log files are ready" '
     test -f "$HOME/Library/Logs/$log.log" || exit 1
   done
 '
-check_user "Nod watchdog receives the pinned source, tag, and revision" '
+check_user "Nod watchdog receives the pinned source and the Colima LaunchAgent label" '
   plist="$HOME/Library/LaunchAgents/com.dotfiles.nod-up.plist"
+  colima="$HOME/Library/LaunchAgents/org.nix-community.home.colima-default.plist"
+  label=$(plutil -extract Label raw -expect string -o - "$colima") || exit 1
   # Home Manager wraps the original arguments in a shell command that waits for the store.
   command=$(plutil -extract ProgramArguments.2 raw -expect string -o - "$plist") || exit 1
   case "$command" in
-    *"/nod-up.sh /nix/store/"*" nod-v0.10.1 d40b2663ae28066f51baaecb4fff90b883c70bff") ;;
+    *"/nod-up.sh /nix/store/"*" nod-v0.10.1 d40b2663ae28066f51baaecb4fff90b883c70bff $label") ;;
     *) exit 1 ;;
   esac
   source_tree=${command##*"/nod-up.sh "}
   source_tree=${source_tree%% *}
   test "$(shasum -a 256 "$source_tree/deployment/self-host/compose.yaml" | cut -d " " -f 1)" = 0ad6af9afef0bce74e92db654025c3f191c624819b6e7320fbf26a82086687a0
+'
+check_user "Nod watchdog can resolve Colima with its LaunchAgent PATH" '
+  agents="$HOME/Library/LaunchAgents"
+  colima_job="$agents/org.nix-community.home.colima-default.plist"
+  watchdog="$agents/com.dotfiles.nod-up.plist"
+  colima_path=$(plutil -extract EnvironmentVariables.PATH raw -expect string -o - "$colima_job") || exit 1
+  watchdog_path=$(plutil -extract EnvironmentVariables.PATH raw -expect string -o - "$watchdog") || exit 1
+  colima=$(PATH="$colima_path" command -v colima) &&
+    test "$colima" = "$(PATH="$watchdog_path" command -v colima)"
 '
 check_user "Nod watchdog and backup LaunchAgents are loaded" '
   domain="gui/$(id -u)"
@@ -73,4 +84,4 @@ check_user "Lab has no Nod .env or dangling secret link" '
   done
 '
 
-skip "Nod source sync, build, port recovery, Tailscale Serve and backups" "The lab has no Nod secrets and Tart lacks nested virtualization"
+skip "Nod source sync, build, Colima and service recovery, Tailscale Serve and backups" "The lab has no Nod secrets and Tart lacks nested virtualization"

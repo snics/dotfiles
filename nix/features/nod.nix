@@ -27,6 +27,7 @@ let
   logDir = "${homeDirectory}/Library/Logs";
   scripts = ./nod;
 
+  colima = pkgsUnstable.colima;
   # The nixpkgs Docker CLI wrapper discovers these plugins even outside a login shell.
   docker = pkgs.docker.override {
     buildxSupport = true;
@@ -36,6 +37,7 @@ let
     lib.makeBinPath [
       pkgs.bash
       pkgs.coreutils
+      colima
       docker
       pkgs.flock
       pkgs.curl
@@ -74,7 +76,7 @@ in
     services.colima = {
       enable = true;
       # The validated 0.10.3 package wraps its matching Lima from the same package set.
-      package = pkgsUnstable.colima;
+      package = colima;
       colimaHomeDir = ".colima";
       dockerPackage = docker;
       profiles.default = {
@@ -139,7 +141,8 @@ in
         '';
 
     launchd.agents = {
-      # A clean stop should stay stopped. Limit restart loops if the VM cannot boot.
+      # Limit launchd retries if the VM cannot boot. The Nod watchdog also handles a failed VM
+      # while Colima's foreground process is still running.
       colima-default.config = {
         KeepAlive = lib.mkForce { SuccessfulExit = false; };
         ThrottleInterval = 60;
@@ -148,10 +151,18 @@ in
           builtins.toJSON homeConfig.services.colima.profiles.default.settings
         );
       };
-      nod-up = nodAgent "nod-up" [ "${nodSource}" nodVersion nodRevision ] {
-        RunAtLoad = true;
-        StartInterval = 300;
-      };
+      nod-up =
+        nodAgent "nod-up"
+          [
+            "${nodSource}"
+            nodVersion
+            nodRevision
+            homeConfig.launchd.agents.colima-default.config.Label
+          ]
+          {
+            RunAtLoad = true;
+            StartInterval = 300;
+          };
       nod-backup = nodAgent "nod-backup" [ ] {
         StartCalendarInterval = [
           {
