@@ -1,0 +1,9 @@
+{
+  pkgs,
+  pkgsUnstable,
+  lib,
+}:
+[
+  pkgs.gitleaks
+  pkgs.gnupg
+]
