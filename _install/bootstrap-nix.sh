@@ -77,7 +77,9 @@ preflight() {
   [ "$(uname -m)" = arm64 ] || die "Apple Silicon only (uname -m: $(uname -m); a Rosetta shell? open a native one)"
   [ "$(id -u)" -ne 0 ] || die "run this as the Mac's admin user, not as root — it calls sudo itself"
   info "Bootstrapping $HOST as $(id -un) — sudo asks for the password once"
-  sudo -v || die "sudo failed — $(id -un) must be an administrator"
+  # `sudo -n true` first: with a NOPASSWD rule (lab VMs, re-runs over SSH) there is nothing to
+  # ask, and `sudo -v` would still demand a password unless every sudoers entry is NOPASSWD.
+  sudo -n true 2>/dev/null || sudo -v || die "sudo failed — $(id -un) must be an administrator"
   # Keep the sudo timestamp fresh: the Nix install and the first switch take a while.
   (while kill -0 "$$" 2>/dev/null; do sudo -n true 2>/dev/null; sleep 50; done) >/dev/null 2>&1 &
   KEEPALIVE_PID=$!
