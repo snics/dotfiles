@@ -76,11 +76,36 @@
         name: _: fleet.darwinConfigurations.${name}.system
       ) darwinHosts;
 
-      # Pinned bootstrap tool per channel for the first switch on a fresh Mac.
-      packages.aarch64-darwin = {
-        darwin-rebuild = inputs.nix-darwin.packages.aarch64-darwin.darwin-rebuild;
-        darwin-rebuild-stable = inputs.nix-darwin-stable.packages.aarch64-darwin.darwin-rebuild;
-      };
+      packages =
+        # Toolset of the snic/devenv Docker image (_images/devenv/Dockerfile).
+        lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (
+          system:
+          let
+            unfree = import ./lib/unfree.nix;
+            pkgs = import nixpkgs {
+              inherit system;
+              overlays = [ (import ./pkgs) ];
+              config = {
+                allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) unfree;
+                # Archived upstream; kept so the image still ships `mc` (see _images/README.md).
+                permittedInsecurePackages = [ "minio-client-2025-08-13T08-35-41Z" ];
+              };
+            };
+          in
+          {
+            devenv-env = import ./images/devenv-env.nix {
+              inherit pkgs lib;
+              pkgsUnstable = pkgs;
+            };
+          }
+        )
+        // {
+          # Pinned bootstrap tool per channel for the first switch on a fresh Mac.
+          aarch64-darwin = {
+            darwin-rebuild = inputs.nix-darwin.packages.aarch64-darwin.darwin-rebuild;
+            darwin-rebuild-stable = inputs.nix-darwin-stable.packages.aarch64-darwin.darwin-rebuild;
+          };
+        };
 
       formatter = forAllSystems (system: nixpkgs.legacyPackages.${system}.nixfmt);
     };
