@@ -1,5 +1,22 @@
 {
   "nodes": {
+    "brew-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795051546,
+        "narHash": "sha256-8qp8StbMuOtXNqnfLa2ABjB+pIdHJBax5LJCs2eMhKQ=",
+        "owner": "Homebrew",
+        "repo": "brew",
+        "rev": "3e47189a707c739ee1278a28a3b845f5834574e6",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Homebrew",
+        "ref": "7.0.15",
+        "repo": "brew",
+        "type": "github"
+      }
+    },
     "home-manager": {
       "inputs": {
         "nixpkgs": [
@@ -39,6 +56,86 @@
         "owner": "nix-community",
         "ref": "release-26.05",
         "repo": "home-manager",
+        "type": "github"
+      }
+    },
+    "homebrew-cask": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795811189,
+        "narHash": "sha256-G/YFbH4tGVYH00fJf75kEELCKJal/OzTtqfYb86fX+M=",
+        "owner": "Homebrew",
+        "repo": "homebrew-cask",
+        "rev": "4467d74f84ddac61d842d09c2c578e52bfdbbe97",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Homebrew",
+        "repo": "homebrew-cask",
+        "type": "github"
+      }
+    },
+    "homebrew-core": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795813039,
+        "narHash": "sha256-W5Arm7xT8zlyTKuUGWJxxDDJBanHqAQ0sHtHTk1mqY8=",
+        "owner": "Homebrew",
+        "repo": "homebrew-core",
+        "rev": "0f64cd8ed1dc6ef7192edfa37165a12650ad5707",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Homebrew",
+        "repo": "homebrew-core",
+        "type": "github"
+      }
+    },
+    "homebrew-herdrctx": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1790581961,
+        "narHash": "sha256-WOdo3dSM6A9T7rSPNqdgtZnmlh/FSJEtutYvX18fVzM=",
+        "owner": "j0urneyk",
+        "repo": "homebrew-tap",
+        "rev": "1151caccffcb572c2c4fb37a9f77a77086e02f4e",
+        "type": "github"
+      },
+      "original": {
+        "owner": "j0urneyk",
+        "repo": "homebrew-tap",
+        "type": "github"
+      }
+    },
+    "homebrew-holmesgpt": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795694571,
+        "narHash": "sha256-Jp1bHweWqMUqJDAYNitL3nKEw6SSQEV9UcACnDKkABw=",
+        "owner": "robusta-dev",
+        "repo": "homebrew-holmesgpt",
+        "rev": "39e6258b763446a79caf886513043bd3832e2eae",
+        "type": "github"
+      },
+      "original": {
+        "owner": "robusta-dev",
+        "repo": "homebrew-holmesgpt",
+        "type": "github"
+      }
+    },
+    "homebrew-webfonttools": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1629306937,
+        "narHash": "sha256-LT7IOO5FMKb0qCCs9n4CZCNrKUQFaEtrrWf/yUTiMzM=",
+        "owner": "bramstein",
+        "repo": "homebrew-webfonttools",
+        "rev": "850c18b5b3d0aa0cd19b26f3d0b213c50757f93a",
+        "type": "github"
+      },
+      "original": {
+        "owner": "bramstein",
+        "repo": "homebrew-webfonttools",
         "type": "github"
       }
     },
@@ -84,6 +181,24 @@
         "type": "github"
       }
     },
+    "nix-homebrew": {
+      "inputs": {
+        "brew-src": "brew-src"
+      },
+      "locked": {
+        "lastModified": 1795755327,
+        "narHash": "sha256-qpfNQ5tFivEE9t7CsQcir3FTCr6zYji53YS9pm3AzyA=",
+        "owner": "zhaofengli",
+        "repo": "nix-homebrew",
+        "rev": "b279e781fbfede43b2b20e7278cf3c5312ca3301",
+        "type": "github"
+      },
+      "original": {
+        "owner": "zhaofengli",
+        "repo": "nix-homebrew",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1795371335,
@@ -120,8 +235,14 @@
       "inputs": {
         "home-manager": "home-manager",
         "home-manager-stable": "home-manager-stable",
+        "homebrew-cask": "homebrew-cask",
+        "homebrew-core": "homebrew-core",
+        "homebrew-herdrctx": "homebrew-herdrctx",
+        "homebrew-holmesgpt": "homebrew-holmesgpt",
+        "homebrew-webfonttools": "homebrew-webfonttools",
         "nix-darwin": "nix-darwin",
         "nix-darwin-stable": "nix-darwin-stable",
+        "nix-homebrew": "nix-homebrew",
         "nixpkgs": "nixpkgs",
         "nixpkgs-stable": "nixpkgs-stable",
         "sops-nix": "sops-nix"

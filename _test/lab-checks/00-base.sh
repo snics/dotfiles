@@ -16,4 +16,7 @@ check "/etc/paths.d puts the user's Nix profile on login PATH" "grep -qx /etc/pr
 check_user "a login shell finds nix and darwin-rebuild" "command -v nix && command -v darwin-rebuild"
 check "Home Manager generation for $HOST_USER is linked" "test -L /Users/$HOST_USER/.local/state/home-manager/gcroots/current-home"
 check "time zone is Europe/Berlin" "sudo systemsetup -gettimezone | grep -q Europe/Berlin"
-check_not "no Homebrew on the login PATH" "sh -lc 'command -v brew'"
+# Servers are Nix-only; workstations get Homebrew (casks, MAS) through nix-homebrew.
+if [[ "$ROLE" == server ]]; then
+  check_not "no Homebrew on the login PATH" "sh -lc 'command -v brew'"
+fi
