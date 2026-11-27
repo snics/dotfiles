@@ -22,11 +22,18 @@ let
     name = "fleet-apply";
     runtimeInputs = [
       pkgs.coreutils
+      pkgs.flock
       pkgs.git
       # Default (binary-cached) gnupg: fleet-apply only verifies signatures, no pinentry.
       pkgs.gnupg
     ];
     text = ''
+      # sudo keeps the caller's HOME on macOS. Root git must never read the admin user's
+      # (user-writable) git config — a hook, core.hooksPath or core.fsmonitor there would
+      # run as root.
+      export HOME=/var/root GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+      unset XDG_CONFIG_HOME GIT_DIR GIT_WORK_TREE GIT_CONFIG_PARAMETERS
+
       rev=''${1:-}
       if [[ ! "$rev" =~ ^[0-9a-f]{40}$ ]]; then
         echo "usage: sudo fleet-apply <40-character commit sha>" >&2
@@ -37,6 +44,14 @@ let
         exit 2
       fi
       umask 022
+
+      # One deploy at a time: a retried deploy must not race a switch that is still running.
+      # The lock stays held by darwin-rebuild after the final exec.
+      exec 9>/var/run/fleet-apply.lock
+      if ! flock -n 9; then
+        echo "fleet-apply: another deploy is still running on this host" >&2
+        exit 75
+      fi
 
       if [[ ! -d ${checkout}/.git ]]; then
         mkdir -p "$(dirname ${checkout})"
@@ -55,6 +70,17 @@ let
       export GNUPGHOME
       trap 'rm -rf "$GNUPGHOME"' EXIT
       gpg --quiet --batch --import ${cfg.signers} 2>/dev/null
+
+      # An expired signer refuses every deploy, including the one that would ship its
+      # extension (then only a password `sudo darwin-rebuild switch` on the host helps).
+      soon=$(($(date +%s) + 60 * 86400))
+      while IFS=: read -r type _ _ _ keyid _ expires _; do
+        if [[ $type == pub && -n $expires && $expires -lt $soon ]]; then
+          echo "WARNING: deploy signer $keyid expires on $(date -d "@$expires" +%F). Extend it" \
+            "(gpg --quick-set-expire), re-export it into nix/keys/gpg/deploy-signers.asc and deploy before then." >&2
+        fi
+      done < <(gpg --batch --with-colons --list-keys 2>/dev/null)
+
       status=$(git -C ${checkout} -c gpg.program=gpg log -1 --format=%G? "$rev")
       case "$status" in
         G | U) ;;
@@ -65,6 +91,9 @@ let
       esac
 
       git -C ${checkout} -c advice.detachedHead=false checkout --quiet --force --detach "$rev"
+      # exec replaces the shell, so the EXIT trap would never clean the keyring up.
+      rm -rf "$GNUPGHOME"
+      trap - EXIT
       echo "==> fleet-apply: switching ${host.name} to $rev"
       exec /run/current-system/sw/bin/darwin-rebuild switch \
         --flake "git+file://${checkout}?dir=nix&rev=$rev#${host.name}"

@@ -68,3 +68,20 @@ if [[ "$HOST" == lab-mini && -s "${LAB_SWITCH_LOG:-}" ]]; then
     echo "  FAIL  evaluation warns that password SSH stays on without fleet keys"; FAIL=$((FAIL + 1))
   fi
 fi
+
+# Root git must ignore the admin user's git config. Plant a post-checkout hook through
+# core.hooksPath in the (linked) ~/.gitconfig, run fleet-apply on a pushed, signed commit
+# (master's 610601ce — its switch then fails because master has no lab-mini host), and make
+# sure the hook did not run.
+check "fleet-apply accepts a pushed, signed commit and ignores the user's git hooks" '
+  hooks=$HOME/.fleet-pwn-hooks; flag=/tmp/fleet-apply-pwned; cfg=$HOME/.dotfiles/git/.gitconfig
+  sudo rm -f "$flag"; mkdir -p "$hooks"
+  printf "#!/bin/sh\ntouch %s\n" "$flag" >"$hooks/post-checkout"; chmod +x "$hooks/post-checkout"
+  cp "$cfg" "$cfg.bak"; printf "[core]\n\thooksPath = %s\n" "$hooks" >>"$cfg"
+  out=$(sudo -n /run/current-system/sw/bin/fleet-apply 610601ceb62117a374627e98d449f25812a9e5b5 2>&1)
+  mv "$cfg.bak" "$cfg"; rm -rf "$hooks"
+  printf "%s" "$out" | grep -q "fleet-apply: switching" && test ! -e "$flag"
+'
+
+check "newsyslog rotates the fleet logs" \
+  "grep -q '/Library/Logs/nod-up.log' /etc/newsyslog.d/dotfiles.conf && sudo -n newsyslog -n -f /etc/newsyslog.d/dotfiles.conf"

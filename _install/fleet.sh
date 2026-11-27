@@ -424,6 +424,16 @@ cmd_fleet_key() {
 DEPLOY_SCRIPT='set -e
 # $1 checkout (configs), $2 host, $3 commit to deploy, $4 workstation branch
 cd "$1"
+# Follow the branch of the workstation (e.g. master after the feature branch is merged), so the
+# configs Home Manager links from here match the system fleet-apply builds.
+cur=$(git rev-parse --abbrev-ref HEAD)
+if [ "$cur" != "$4" ]; then
+  if git fetch --quiet origin "$4" && { git switch --quiet "$4" 2>/dev/null || git switch --quiet --track "origin/$4"; }; then
+    echo "==> $1: switched from $cur to $4"
+  else
+    echo "WARNING: could not switch $1 from $cur to $4 — the configs it links stay on $cur" >&2
+  fi
+fi
 if git pull --ff-only; then :; else
   echo "WARNING: could not fast-forward $1 — the configs it links stay as they are" >&2
 fi
@@ -440,11 +450,22 @@ mkdir -p "$HOME/Library/Logs"
 rm -f "$status"
 : >"$log"
 tmux=$(command -v tmux || echo "/etc/profiles/per-user/$(id -un)/bin/tmux")
-"$tmux" new-session -d -s "fleet-deploy-$$" -e "REV=$3" -e "LOG=$log" -e "STATUS=$status" \
+if "$tmux" has-session -t fleet-deploy 2>/dev/null; then
+  echo "A deploy is still running on this host: tmux attach -t fleet-deploy (log: $log)" >&2
+  exit 75
+fi
+"$tmux" new-session -d -s fleet-deploy -e "REV=$3" -e "LOG=$log" -e "STATUS=$status" \
   "sudo -n /run/current-system/sw/bin/fleet-apply \"\$REV\" >>\"\$LOG\" 2>&1; echo \$? >\"\$STATUS\""
 tail -n +1 -f "$log" &
 tailer=$!
-while [ ! -s "$status" ]; do sleep 2; done
+while [ ! -s "$status" ]; do
+  if ! "$tmux" has-session -t fleet-deploy 2>/dev/null && [ ! -s "$status" ]; then
+    kill "$tailer" 2>/dev/null || true
+    echo "The deploy session ended without an exit status — see $log" >&2
+    exit 1
+  fi
+  sleep 2
+done
 sleep 1
 kill "$tailer" 2>/dev/null || true
 exit "$(cat "$status")"'

@@ -45,6 +45,9 @@ git add nix/hosts/hosts.toml .sops.yaml && git commit -m "✨ feat(nix): add <ho
    sign in to the Apple ID only if you want to, **do not enable FileVault**.
 3. System Settings → Users & Groups → **Automatically log in as `<user>`** (only possible with
    FileVault off). The auto-login session runs T3, clauth and Colima after every power loss.
+4. Quick hardware check in Terminal — the server role sets these, and a refusal would stop the
+   first switch: `sudo systemsetup -getrestartpowerfailure -getrestartfreeze -getwakeonnetworkaccess`
+   must print values (not "not supported").
 
 ## 3. Bootstrap (mini, in Terminal)
 
@@ -125,7 +128,9 @@ The first Nod start builds its images inside Colima (long, one-off); watch
 
 | Task | How |
 |---|---|
-| Change config | edit, commit, push, `just deploy <host>` |
+| Change config | edit, commit (signed — the default on the MacBook), push, `just deploy <host>` |
+| After merging this branch | nothing extra: `deploy` switches the mini's `~/.dotfiles` to the branch you deploy from (e.g. `master`) |
+| Signing key expiry | the deploy key `D525A868E8801ADC` expires **2027-07-28**; `fleet-apply` warns 60 days ahead. Extend it (`gpg --quick-set-expire`), re-export into `nix/keys/gpg/deploy-signers.asc`, commit, deploy — before it expires (afterwards only `sudo darwin-rebuild switch` on the mini itself helps) |
 | Update all inputs | `just nix-update` (MacBook: runs in the lab VM), check with `just nix-check`, commit, deploy |
 | Bump Nod | `nodVersion`/`nodRevision`/`hash` at the top of `nix/features/nod.nix`; `nod-up` backs up, then builds; downgrades are refused |
 | Bump T3 Code | the pin at the top of `nix/features/t3-server.nix` |

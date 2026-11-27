@@ -514,7 +514,11 @@ t_grep "host checkout and name passed to the remote script" "$FAKE_LOG_DIR/ssh.l
 # shellcheck disable=SC2016 # literal text of the remote script
 t_grep "deploys exactly the workstation's commit" "$FAKE_LOG_DIR/ssh.log" '-e "REV=$3"'
 # shellcheck disable=SC2016 # literal text of the remote script
-t_grep "runs the switch detached in tmux (survives a dropped SSH session)" "$FAKE_LOG_DIR/ssh.log" 'new-session -d -s "fleet-deploy-'
+t_grep "runs the switch detached in tmux (survives a dropped SSH session)" "$FAKE_LOG_DIR/ssh.log" 'new-session -d -s fleet-deploy'
+# shellcheck disable=SC2016 # literal text of the remote script
+t_grep "refuses to start a second deploy while one runs" "$FAKE_LOG_DIR/ssh.log" 'has-session -t fleet-deploy'
+# shellcheck disable=SC2016 # literal text of the remote script
+t_grep "follows the workstation's branch on the host" "$FAKE_LOG_DIR/ssh.log" 'git switch --quiet "$4"'
 printf 'change\n' > "$ROOT/change.txt"
 git -C "$ROOT" add change.txt
 git -C "$ROOT" commit -qm "unpushed change"
