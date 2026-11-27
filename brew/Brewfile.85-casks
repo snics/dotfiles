@@ -62,6 +62,7 @@ cask "stats" if OS.mac? # A utility to get your macOS statistics. [Stats](https:
 cask "superhuman" # Fastest email experience ever made. [Superhuman](https://superhuman.com/)
 cask "t3-code@nightly" # Minimal GUI for AI code agents (nightly channel). [T3 Code Nightly](https://t3.codes/)
 cask "the-unarchiver" # Unarchiving tool for many different archive formats. [The Unarchiver](https://theunarchiver.com/)
+cask "thebrowsercompany-dia" # AI-first web browser by The Browser Company. [Dia](https://www.diabrowser.com/)
 cask "todoist-app" # Task manager and to-do list. [Todoist](https://todoist.com/)
 cask "tor-browser" # Anonymity online. [Tor Browser](https://www.torproject.org/)
 cask "transmit" # File transfer client for FTP, SFTP, S3 and cloud storage. [Transmit](https://panic.com/transmit/)
