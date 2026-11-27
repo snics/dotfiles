@@ -29,9 +29,10 @@
 #                      read $ROLE (server|workstation) and return early when they don't apply
 #   stow-rehearsal [host] [--rollback]
 #                      rehearse pikachu's Stow → Home Manager cutover (default: lab-workstation):
-#                      sync, stow the packages like pikachu, switch, _install/stow-to-hm.sh,
-#                      switch; --rollback also hands the links back and compares them. Needs a
-#                      VM before its cutover (reset); then: verify <host>
+#                      sync, stow the packages like pikachu, switch, prove that a manageLinks = true
+#                      switch over the Stow links stops before it changes anything, then
+#                      _install/stow-to-hm.sh (it switches itself); --rollback also hands the links
+#                      back and compares them. Needs a VM before its cutover (reset); then: verify <host>
 #   status | stop | destroy
 #
 # Requires: tart, rsync, ssh-keygen. Apple Silicon host.
@@ -320,7 +321,8 @@ cmd_verify() {
 REHEARSAL_PACKAGES=(zsh git nvim lazygit k9s tuicr hunk worktrunk herdr claude ghostty zed cursor)
 
 # Lays out the guest's home like pikachu's, then stows (args: stow binary, packages). The apps
-# had created these directories before Stow ran on pikachu, so Stow linked the files inside.
+# had created these directories before Stow ran on pikachu (Claude Code its ~/.claude), so Stow
+# linked the files inside.
 REHEARSAL_STOW='
 set -euo pipefail
 stow="$1"
@@ -331,7 +333,7 @@ for dir in .config .local/bin .config/btop/themes .config/k9s/skins .config/lazy
   .config/herdr/plugins/config/cloudmanic.herdr-plus/quick-actions \
   .config/herdr/plugins/config/jhochenbaum.hunkdiff .config/herdr/plugins/config/persiyanov.reviewr \
   .config/herdr/plugins/config/sessionizer .config/herdr/plugins/config/worktrunk \
-  .config/herdr/plugins/config/clauth .config/zed .cursor "Library/Application Support/Cursor/User"; do
+  .config/herdr/plugins/config/clauth .config/zed .cursor "Library/Application Support/Cursor/User" .claude; do
   mkdir -p "$dir"
 done
 # The image ships some of these as files; Stow refuses to replace them.
@@ -341,11 +343,25 @@ done
 # herdr-lazy rotates its lock next to the resolved file, inside the checkout; Stow links those too.
 cp .dotfiles/herdr/.config/herdr/plugins.lock .dotfiles/herdr/.config/herdr/plugins.lock.1
 "$stow" -d "$HOME/.dotfiles" -t "$HOME" "$@"
-# Stow skips btop themes today (zsh ignores themes/*); an older Stow run linked them on pikachu.
-for theme in .dotfiles/zsh/.config/btop/themes/*.theme; do
-  ln -sf "../../../$theme" ".config/btop/themes/${theme##*/}"
-done
+# zed ignores its README now; an older Stow run linked it on pikachu (stow -D skips it).
+ln -s .dotfiles/zed/README.md README.md
 echo "stowed: $*"
+'
+
+# Sets manageLinks = true in the synced host file (a copy stays in <file>.rehearsal) — a switch of
+# it must stop at the dotfile guard. Args: host.
+REHEARSAL_OPT_IN='
+set -euo pipefail
+f="$HOME/.dotfiles/nix/hosts/$1.nix"
+cp "$f" "$f.rehearsal"
+if grep -Eq "^[^#]*my\.dotfiles\.manageLinks[[:space:]]*=" "$f"; then
+  sed -E -i "" "s/(my\.dotfiles\.manageLinks[[:space:]]*=[[:space:]]*)(true|false)/\1true/" "$f"
+else
+  awk "{ line[NR] = \$0 } \$0 == \"}\" { last = NR }
+    END { for (i = 1; i <= NR; i++) { if (i == last) print \"  home-manager.sharedModules = [ { my.dotfiles.manageLinks = true; } ];\"; print line[i] } }" \
+    "$f.rehearsal" >"$f"
+fi
+grep -n "manageLinks" "$f"
 '
 
 # Links into the checkout below $HOME, "path -> target", sorted (Home Manager's point into the store).
@@ -358,10 +374,10 @@ host_role() {
 }
 
 # What the cutover on pikachu does, in the order it happens there: Stow links first, a switch
-# that must leave them alone (manageLinks = false), then _install/stow-to-hm.sh and a switch.
+# that must leave them alone (manageLinks = false), then _install/stow-to-hm.sh, which switches.
 # No sync after the cutover — it would revert the host file the script changed in the VM.
 cmd_stow_rehearsal() {
-  local host=lab-workstation rollback=0 arg stow before after cutover
+  local host=lab-workstation rollback=0 arg stow before after cutover rc=0
   for arg in "$@"; do
     case "$arg" in
       --rollback) rollback=1 ;;
@@ -385,17 +401,34 @@ cmd_stow_rehearsal() {
   before="$(run "$REHEARSAL_INVENTORY")"
   info "$(printf '%s\n' "$before" | grep -c .) Stow links before the cutover"
 
+  # The guard (nix/modules/darwin/workstation/dotfiles-guard.nix) opens the activation: a switch
+  # that would meet these Stow links stops before nix-homebrew, Homebrew or Home Manager run.
+  info "Rejected activation: manageLinks = true over the Stow links must change nothing"
+  run "bash -s -- $(printf '%q' "$host")" <<<"$REHEARSAL_OPT_IN"
+  switch_host "$host" || rc=$?
+  run "mv ~/$GUEST_REPO/nix/hosts/$host.nix.rehearsal ~/$GUEST_REPO/nix/hosts/$host.nix"
+  [[ "$rc" -ne 0 ]] || die "a manageLinks = true switch over the Stow links succeeded — the guard did not stop it"
+  grep -q 'Home Manager would link through these GNU Stow links' "$SWITCH_LOG" ||
+    die "the switch failed, but not at the dotfile guard (log: $SWITCH_LOG)"
+  if grep -Eq 'setting up Homebrew prefixes|Homebrew bundle|Activating home-manager' "$SWITCH_LOG"; then
+    die "the switch got past the guard before it stopped (log: $SWITCH_LOG)"
+  fi
+  after="$(run "$REHEARSAL_INVENTORY")"
+  [[ "$before" == "$after" ]] || {
+    diff <(printf '%s\n' "$before") <(printf '%s\n' "$after") || true
+    die "the rejected activation changed the Stow links (diff above)"
+  }
+  info "The rejected activation stopped at the guard and left every Stow link alone"
+
+  # The script switches itself (sudo darwin-rebuild switch of ~/.dotfiles/nix) and verifies.
   cutover="STOW=$(printf '%q' "$stow") bash ~/$GUEST_REPO/_install/stow-to-hm.sh --host $host --yes"
-  info "Cutover: _install/stow-to-hm.sh --host $host --yes"
-  run "$cutover"
-  info "Switch with Home Manager links (no sync)"
-  switch_host "$host" || die "the switch after the cutover failed (log: $SWITCH_LOG) — the guest has no dotfile links now"
+  info "Cutover: _install/stow-to-hm.sh --host $host --yes (switches; log: $SWITCH_LOG)"
+  run "$cutover" 2>&1 | tee "$SWITCH_LOG" || die "the cutover failed (log: $SWITCH_LOG) — see its last lines for what it put back"
   run "bash ~/$GUEST_REPO/_install/stow-to-hm.sh --verify --host $host"
 
   if [[ "$rollback" -eq 1 ]]; then
-    info "Rollback: _install/stow-to-hm.sh --rollback --host $host --yes"
-    run "$cutover --rollback"
-    switch_host "$host" || die "the switch after the rollback failed (log: $SWITCH_LOG)"
+    info "Rollback: _install/stow-to-hm.sh --rollback --host $host --yes (switches)"
+    run "$cutover --rollback" 2>&1 | tee "$SWITCH_LOG" || die "the rollback failed (log: $SWITCH_LOG)"
     run "bash ~/$GUEST_REPO/_install/stow-to-hm.sh --verify --host $host"
     after="$(run "$REHEARSAL_INVENTORY")"
     if [[ "$before" != "$after" ]]; then

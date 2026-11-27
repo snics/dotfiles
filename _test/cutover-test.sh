@@ -1,0 +1,754 @@
+#!/usr/bin/env bash
+# cutover-test — offline tests for the Stow ↔ Home Manager cutover and the guards around it:
+#   _install/stow-to-hm.sh                   cutover, rollback, --verify, recovery journal
+#   nix/modules/home/base/dotfiles-guard.sh  the read-only check that opens every activation
+#   plus the nix-homebrew guards (zsh startup, `update`, just/make, install.sh, claude.sh),
+#   bootstrap's host detection, the packages' Stow ignore lists and the font-cask retirement.
+#
+# Every case runs in a throwaway $HOME with a small checkout in ~/.dotfiles: Stow packages with
+# the link shapes pikachu has (top-level files, a folded directory, files inside directories the
+# apps made, a path with spaces, an ignored README an older Stow run linked), the script under
+# test and its host file. nix, sudo, scutil and darwin-rebuild are fakes — the fake switch runs
+# the real guard first, can fail or be interrupted where a case asks, and then links like Home
+# Manager into a fake store. GNU Stow is real and only ever targets the fake home. Nothing here
+# touches the real $HOME, Homebrew or nix-darwin.
+#
+# Run it with the bash under test (the scripts run under the same interpreter):
+#   bash _test/cutover-test.sh        # Homebrew bash
+#   /bin/bash _test/cutover-test.sh   # macOS bash 3.2
+# Needs GNU Stow, GNU coreutils (grealpath), git, zsh, jq and python3 >= 3.11.
+set -euo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+SH="${BASH:-bash}"
+GUARD="$REPO/nix/modules/home/base/dotfiles-guard.sh"
+TAB="$(printf '\t')"
+
+die() { echo "ERROR: $*" >&2; exit 1; }
+need() { command -v "$1" >/dev/null 2>&1 || die "$1 not found — $2"; }
+need stow "brew install stow"
+need git "Command Line Tools"
+need zsh "macOS ships it"
+need jq "brew install jq"
+REALPATH_GNU="$(command -v grealpath || true)"
+if [ -z "$REALPATH_GNU" ] && realpath -m / >/dev/null 2>&1; then REALPATH_GNU="$(command -v realpath)"; fi
+[ -n "$REALPATH_GNU" ] || die "GNU realpath not found — brew install coreutils"
+PY=""
+for p in python3 python3.14 python3.13 python3.12 python3.11 /opt/homebrew/bin/python3; do
+  if command -v "$p" >/dev/null 2>&1 && "$p" -c 'import tomllib' 2>/dev/null; then PY="$(command -v "$p")"; break; fi
+done
+[ -n "$PY" ] || die "Python >= 3.11 (tomllib) required"
+STOW_BIN="$(command -v stow)"
+
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/cutover-test.XXXXXX")"
+trap 'chmod -R u+w "$TMP" 2>/dev/null; rm -rf "$TMP"' EXIT
+TMP="$(cd "$TMP" && pwd -P)"
+mkdir -p "$TMP/bin" "$TMP/gnu" "$TMP/logs" "$TMP/store"
+ln -s "$REALPATH_GNU" "$TMP/gnu/realpath"
+LOGS="$TMP/logs"
+export FAKE_LOG="$LOGS" FAKE_GNU="$TMP/gnu" GUARD NIX_STORE_DIR="$TMP/store"
+export FAKE_USER="$(id -un)" FAKE_HOST=testhost DARWIN_REBUILD="$TMP/bin/darwin-rebuild" STOW="$STOW_BIN"
+unset XDG_STATE_HOME XDG_CONFIG_HOME XDG_CACHE_HOME HOMEBREW_BUNDLE_FILE
+
+# ── Fakes ────────────────────────────────────────────────────────────────
+cat >"$TMP/bin/scutil" <<'EOF'
+#!/usr/bin/env bash
+if [ "$*" = "--get LocalHostName" ]; then echo "${FAKE_LOCALHOSTNAME:-testhost}"; exit 0; fi
+exit 1
+EOF
+cat >"$TMP/bin/sudo" <<'EOF'
+#!/usr/bin/env bash
+# fake sudo: logs argv; -n true / -v succeed unless FAKE_SUDO_FAIL; -H <cmd> runs it as is.
+printf '%s\n' "$*" >>"$FAKE_LOG/sudo.log"
+case "${1:-}" in
+  -n) [ "${2:-}" = true ] && [ -z "${FAKE_SUDO_FAIL:-}" ]; exit $? ;;
+  -v) [ -z "${FAKE_SUDO_FAIL:-}" ]; exit $? ;;
+  -H) shift; exec "$@" ;;
+esac
+echo "fake sudo: unsupported: $*" >&2
+exit 1
+EOF
+cat >"$TMP/bin/nix" <<'EOF'
+#!/usr/bin/env bash
+# fake nix: the queries of stow-to-hm.sh, answered from $FAKE_TABLE and the host file (which is
+# evaluated for its manageLinks line; an empty or broken one fails like Nix would).
+printf '%s\n' "$*" >>"$FAKE_LOG/nix.log"
+cmd="" ref=""
+for a in "$@"; do
+  case "$a" in
+    eval | build) [ -n "$cmd" ] || cmd="$a" ;;
+    *'#'*) [ -n "$ref" ] || ref="$a" ;;
+  esac
+done
+flake="${ref%%#*}" attr="${ref#*#}"
+flake="${flake#path:}"
+manage() {
+  local f="$flake/hosts/$FAKE_HOST.nix" v
+  [ -f "$f" ] || { echo false; return 0; }
+  if ! grep -q '^{' "$f" || ! grep -q '^}' "$f"; then echo "error: syntax error in $f" >&2; return 1; fi
+  v="$(grep -E '^[^#]*manageLinks[[:space:]]*=[[:space:]]*(true|false)' "$f" | sed -E 's/.*=[[:space:]]*(true|false).*/\1/' | tail -n 1)"
+  echo "${v:-false}"
+}
+case "$cmd:$attr" in
+  eval:lib.hosts)
+    case "$*" in *"hasAttr \"$FAKE_HOST\""*) printf yes ;; *) printf no ;; esac ;;
+  eval:lib.hosts.*) printf 'workstation\t%s' "$FAKE_USER" ;;
+  eval:darwinConfigurations.*.my.dotfiles)
+    m="$(manage)" || exit 1
+    printf 'manage\t%s\npath\t%s' "$m" "$FAKE_DOTFILES"
+    while IFS= read -r line; do printf '\nlink\t%s' "$line"; done <"$FAKE_TABLE" ;;
+  build:darwinConfigurations.*.system)
+    manage >/dev/null || exit 1
+    if [ -n "${FAKE_BUILD_FAIL:-}" ]; then echo "error: build failed (fake)" >&2; exit 1; fi ;;
+  *) echo "fake nix: unsupported: $*" >&2; exit 1 ;;
+esac
+EOF
+cat >"$TMP/bin/darwin-rebuild" <<'EOF'
+#!/usr/bin/env bash
+# fake darwin-rebuild switch: the real guard first (like preActivation), then the steps before
+# Home Manager (FAKE_SWITCH_FAIL/FAKE_SWITCH_INTERRUPT=pre), then Home Manager's links (partial:
+# after two of them), then the rest (post). Interrupting signals the caller like a Ctrl-C would.
+printf '%s\n' "$*" >>"$FAKE_LOG/darwin-rebuild.log"
+[ "${1:-}" = switch ] && [ "${2:-}" = --flake ] || { echo "fake darwin-rebuild: unsupported: $*" >&2; exit 2; }
+ref="$3" flake="${ref%%#*}"
+flake="${flake#path:}"
+TAB="$(printf '\t')"
+home="$FAKE_HOME" store="$NIX_STORE_DIR"
+hostfile="$flake/hosts/$FAKE_HOST.nix" manage=false
+if [ -f "$hostfile" ] && grep -Eq '^[^#]*manageLinks[[:space:]]*=[[:space:]]*true' "$hostfile"; then manage=true; fi
+step() {
+  if [ "${FAKE_SWITCH_FAIL:-}" = "$1" ]; then echo "error: activation failed at '$1' (fake)" >&2; exit 1; fi
+  if [ "${FAKE_SWITCH_INTERRUPT:-}" = "$1" ]; then kill -INT "$PPID"; exit 130; fi
+}
+mkdir -p "$FAKE_STATE"
+cut -f1 "$FAKE_TABLE" >"$FAKE_STATE/targets"
+{
+  printf '%s\n' .local .local/state .local/state/.keep
+  if [ "$manage" = true ]; then
+    while IFS= read -r t; do
+      a=""
+      rest="$t"
+      while case "$rest" in */*) true ;; *) false ;; esac; do
+        a="${a:+$a/}${rest%%/*}" rest="${rest#*/}"
+        printf '%s\n' "$a"
+      done
+      printf '%s\n' "$t"
+    done <"$FAKE_STATE/targets"
+  fi
+} | LC_ALL=C sort -u >"$FAKE_STATE/hm-paths"
+PATH="$FAKE_GNU:$PATH" bash "$GUARD" "$home" "$FAKE_DOTFILES" "$manage" "$FAKE_STATE/hm-paths" "$FAKE_STATE/targets" || exit 1
+# Something of the activation writes a file where a recorded Stow link goes (an undo cannot finish).
+if [ -n "${FAKE_SWITCH_CLOBBER:-}" ]; then echo clobbered >"$home/$FAKE_SWITCH_CLOBBER"; fi
+step pre
+n="$(cat "$store/.gen" 2>/dev/null || echo 0)"
+n=$((n + 1))
+echo "$n" >"$store/.gen"
+gen="$store/$(printf '%032d' "$n")-home-manager-files"
+old="$(cat "$FAKE_STATE/current" 2>/dev/null || true)"
+mkdir -p "$gen"
+if [ "$manage" = true ]; then
+  while IFS="$TAB" read -r t s; do
+    mkdir -p "$(dirname "$gen/$t")"
+    ln -s "$FAKE_DOTFILES/$s" "$gen/$t"
+  done <"$FAKE_TABLE"
+  while IFS="$TAB" read -r t s; do
+    if [ -L "$home/$t" ] || [ -e "$home/$t" ]; then
+      case "$(readlink "$home/$t" 2>/dev/null)" in
+        "$store"/*-home-manager-files/*) ;;
+        *) echo "Existing file '$home/$t' is in the way of '$gen/$t' (fake: refusing)" >&2; exit 1 ;;
+      esac
+    fi
+  done <"$FAKE_TABLE"
+  i=0
+  while IFS="$TAB" read -r t s; do
+    mkdir -p "$(dirname "$home/$t")"
+    ln -sfn "$gen/$t" "$home/$t"
+    i=$((i + 1))
+    if [ "$i" -eq 2 ]; then step partial; fi
+  done <"$FAKE_TABLE"
+else
+  while IFS="$TAB" read -r t s; do
+    [ -L "$home/$t" ] || continue
+    case "$(readlink "$home/$t")" in
+      "$old"/*) rm -f "$home/$t" ;;
+      *) echo "Existing file '$home/$t' does not link into a Home Manager generation. Skipping delete." ;;
+    esac
+  done <"$FAKE_TABLE"
+fi
+echo "$gen" >"$FAKE_STATE/current"
+step post
+echo "fake switch: done (manageLinks = $manage)"
+EOF
+chmod +x "$TMP/bin/"*
+export PATH="$TMP/bin:$PATH"
+export GIT_CONFIG_GLOBAL="$TMP/gitconfig" GIT_CONFIG_NOSYSTEM=1
+printf '[user]\n\tname = cutover-test\n\temail = cutover-test@example.invalid\n[init]\n\tdefaultBranch = main\n[commit]\n\tgpgsign = false\n' >"$GIT_CONFIG_GLOBAL"
+
+# ── Harness ──────────────────────────────────────────────────────────────
+PASS=0 FAIL=0 OUT="" RC=0 H="" DOT="" STATE="" TABLE="" HOSTFILE=""
+
+pass() { PASS=$((PASS + 1)); echo "  OK    $1"; }
+fail() {
+  FAIL=$((FAIL + 1))
+  echo "  FAIL  $1"
+  if [ -n "${2:-}" ]; then printf '%s\n' "$2" | sed 's/^/        | /'; fi
+}
+t_rc0() { if [ "$RC" -eq 0 ]; then pass "$1"; else fail "$1 (exit $RC)" "$OUT"; fi; }
+t_rc1() { if [ "$RC" -ne 0 ]; then pass "$1"; else fail "$1 (unexpected success)" "$OUT"; fi; }
+t_out() { case "$OUT" in *"$2"*) pass "$1" ;; *) fail "$1 (output lacks '$2')" "$OUT" ;; esac; }
+t_no_out() { case "$OUT" in *"$2"*) fail "$1 (output has '$2')" "$OUT" ;; *) pass "$1" ;; esac; }
+t_eq() { if [ "$2" = "$3" ]; then pass "$1"; else fail "$1" "expected: $2"$'\n'"actual:   $3"; fi; }
+t_true() { local d="$1"; shift; if "$@"; then pass "$d"; else fail "$d"; fi; }
+t_grep() { if grep -qF -- "$3" "$2" 2>/dev/null; then pass "$1"; else fail "$1 ('$3' not in ${2#"$TMP"/})"; fi; }
+section() { echo "── $1"; }
+
+# The fixture: a home laid out like pikachu's before the cutover, stowed by real GNU Stow.
+new_home() { # <name> [git]
+  H="$TMP/h.$1"
+  DOT="$H/.dotfiles" STATE="$H/.local/state/stow-to-hm" TABLE="$H/.fake/table"
+  HOSTFILE="$DOT/nix/hosts/testhost.nix"
+  rm -rf "$H"
+  mkdir -p "$H/.fake" "$DOT/_install" "$DOT/nix/hosts"
+  cp "$REPO/_install/stow-to-hm.sh" "$DOT/_install/"
+  printf '%s\n' '# testhost — per-host overrides (fixture).' '{ host, ... }:' '{' \
+    '  # Stow → Home Manager cutover (_docs/workstation-cutover.md).' \
+    '  home-manager.users.${host.user}.my.dotfiles.manageLinks = false;' '}' >"$HOSTFILE"
+  mkdir -p "$DOT/zsh/.config/atuin" "$DOT/zsh/.config/btop/themes" "$DOT/zsh/themes" "$DOT/git" \
+    "$DOT/zed/.config/zed" "$DOT/claude/.claude" "$DOT/cursor/Library/Application Support/Cursor/User"
+  echo 'zshrc' >"$DOT/zsh/.zshrc"
+  echo 'atuin' >"$DOT/zsh/.config/atuin/config.toml"
+  echo 'btop' >"$DOT/zsh/.config/btop/btop.conf"
+  echo 'theme' >"$DOT/zsh/.config/btop/themes/mocha.theme"
+  echo 'sourced' >"$DOT/zsh/themes/syntax.zsh"
+  printf '%s\n' '^/themes' 'AGENTS\.md' >"$DOT/zsh/.stow-local-ignore"
+  echo 'gitconfig' >"$DOT/git/.gitconfig"
+  echo '{}' >"$DOT/zed/.config/zed/settings.json"
+  echo 'readme' >"$DOT/zed/README.md"
+  printf '%s\n' '^/README.*' 'AGENTS\.md' >"$DOT/zed/.stow-local-ignore"
+  echo '{}' >"$DOT/claude/mcp-servers.json"
+  echo '{}' >"$DOT/claude/.claude/settings.json"
+  printf '%s\n' 'settings\.json' '^/README.*' >"$DOT/claude/.stow-local-ignore"
+  echo '{}' >"$DOT/cursor/Library/Application Support/Cursor/User/settings.json"
+  printf '%s\n' '\.git' '^/README.*' '^/AGENTS\.md' >"$H/.stow-global-ignore"
+  printf '%s\t%s\n' \
+    .zshrc zsh/.zshrc \
+    .config/atuin zsh/.config/atuin \
+    .config/btop/btop.conf zsh/.config/btop/btop.conf \
+    .config/btop/themes/mocha.theme zsh/.config/btop/themes/mocha.theme \
+    .gitconfig git/.gitconfig \
+    .config/zed/settings.json zed/.config/zed/settings.json \
+    "Library/Application Support/Cursor/User/settings.json" "cursor/Library/Application Support/Cursor/User/settings.json" \
+    >"$TABLE"
+  # The apps made these directories before Stow ran; Zed keeps its state next to its settings,
+  # Claude Code its copied settings.json in ~/.claude.
+  mkdir -p "$H/.config/btop/themes" "$H/.config/zed/conversations" "$H/Library/Application Support/Cursor/User" "$H/.claude"
+  echo 'state' >"$H/.config/zed/conversations/c1"
+  echo '{}' >"$H/.claude/settings.json"
+  if [ "${2:-}" = git ]; then
+    git -C "$DOT" init -q && git -C "$DOT" add -A && git -C "$DOT" commit -q -m fixture
+  fi
+  HOME="$H" "$STOW_BIN" -d "$DOT" -t "$H" zsh git zed claude cursor
+  ln -s .dotfiles/zed/README.md "$H/README.md" # an older Stow run, before zed ignored READMEs
+  : >"$LOGS/sudo.log"
+  : >"$LOGS/darwin-rebuild.log"
+  : >"$LOGS/nix.log"
+  export FAKE_HOME="$H" FAKE_DOTFILES="$DOT" FAKE_STATE="$H/.fake" FAKE_TABLE="$TABLE"
+}
+
+# stow-to-hm.sh of the fixture, as the user would run it (no terminal).
+run_s() {
+  set +e
+  OUT="$(cd "$H" && HOME="$H" "$SH" "$DOT/_install/stow-to-hm.sh" --host testhost "$@" 2>&1 </dev/null)"
+  RC=$?
+  set -e
+}
+
+# Every symlink of the fixture home but the checkout and the state: "path -> target", sorted.
+inventory() {
+  (cd "$H" && find . \( -path ./.dotfiles -o -path ./.fake -o -path ./.local/state \) -prune -o -type l -print |
+    sed 's#^\./##' | LC_ALL=C sort | while IFS= read -r l; do printf '%s -> %s\n' "$l" "$(readlink "$l")"; done)
+}
+
+all_hm() { # every table target is Home Manager's link and resolves into the checkout
+  local t s
+  while IFS="$TAB" read -r t s; do
+    [ -L "$H/$t" ] || return 1
+    case "$(readlink "$H/$t")" in "$NIX_STORE_DIR"/*-home-manager-files/*) ;; *) return 1 ;; esac
+    [ "$(realpath "$H/$t")" = "$(realpath "$DOT/$s")" ] || return 1
+  done <"$TABLE"
+}
+no_stow_links() { ! inventory | grep -q -- '-> .*\.dotfiles/'; }
+no_journal() { [ ! -e "$STATE/testhost.journal" ]; }
+no_temp_files() { [ -z "$(find "$DOT/nix/hosts" "$H/.local/state" -name '.*.??????' 2>/dev/null)" ]; }
+host_file_is() { [ "$(cat "$HOSTFILE")" = "$1" ]; }
+cut_over() { # a fixture home after a clean cutover
+  new_home "$@"
+  run_s --yes
+  [ "$RC" -eq 0 ] || { fail "fixture cutover for $1 (exit $RC)" "$OUT"; return 1; }
+}
+
+# ── Round trip ───────────────────────────────────────────────────────────
+section "cutover and rollback (round trip)"
+new_home roundtrip
+base="$(inventory)" orig="$(cat "$HOSTFILE")"
+t_eq "fixture: Stow made 8 links, an older run the README" 9 "$(printf '%s\n' "$base" | grep -c .)"
+run_s --verify
+t_rc0 "--verify before the cutover"
+t_out "--verify reports Stow" "OK: Stow links the dotfiles of testhost (9 Stow links; manageLinks = false)"
+run_s --dry-run
+t_rc0 "--dry-run"
+t_out "the plan names the switch" "Switch:              sudo -H $DARWIN_REBUILD switch --flake path:$DOT/nix#testhost"
+t_eq "--dry-run changes no link" "$base" "$(inventory)"
+t_true "--dry-run writes no state" test ! -e "$STATE"
+t_true "--dry-run leaves the host file" host_file_is "$orig"
+run_s --yes
+t_rc0 "cutover"
+t_out "cutover reports switched and verified" "(switched and verified)"
+t_true "every dotfile target is Home Manager's link into the checkout" all_hm
+t_true "no Stow link is left (the ignored README included)" no_stow_links
+t_true "the journal is closed" no_journal
+t_grep "the record ends with its entry count" "$STATE/testhost.links" "# end: 9 entries"
+t_grep "the switch goes through sudo -H and the absolute darwin-rebuild" "$LOGS/sudo.log" "-H $DARWIN_REBUILD switch --flake path:$DOT/nix#testhost"
+t_true "the switch uses the absolute flake path of the checkout" grep -qF -- "--flake path:$DOT/nix#testhost" "$LOGS/darwin-rebuild.log"
+t_grep "the host file says true" "$HOSTFILE" "manageLinks = true;"
+t_true "the switch transcript is kept" test -s "$STATE/testhost.switch.log"
+run_s --verify
+t_rc0 "--verify after the cutover"
+t_out "--verify reports Home Manager" "OK: Home Manager links all 7 dotfile paths"
+run_s --yes
+t_rc0 "a second cutover run is a no-op"
+t_out "… and says so" "already hands its dotfile links to Home Manager"
+
+section "a rerun keeps the record (Stow links again after the cutover)"
+cp "$STATE/testhost.links" "$TMP/record.roundtrip"
+echo '{}' >"$DOT/claude/extra.json"
+HOME="$H" "$STOW_BIN" -d "$DOT" -t "$H" claude # _install/claude.sh used to do this
+t_true "fixture: ~/mcp-servers.json is back, ~/extra.json is new" test -L "$H/mcp-servers.json" -a -L "$H/extra.json"
+run_s --yes
+t_rc0 "rerun with Stow links"
+t_true "the record is unchanged, byte for byte" cmp -s "$TMP/record.roundtrip" "$STATE/testhost.links"
+t_grep "the link the record lacks is logged with its target" "$STATE/testhost.log" "stray Stow link ~/extra.json -> .dotfiles/claude/extra.json"
+t_true "both links are gone" test ! -L "$H/mcp-servers.json" -a ! -L "$H/extra.json"
+t_true "Home Manager still owns every dotfile link" all_hm
+rm "$DOT/claude/extra.json"
+run_s --rollback --dry-run
+t_rc0 "rollback --dry-run"
+t_out "the plan replays the whole record" "9 replayed exactly from $STATE/testhost.links"
+run_s --rollback --yes
+t_rc0 "rollback"
+t_out "rollback reports the replay" "all 9 recorded links in place (switched and verified)"
+t_eq "the rollback restores the links from before the cutover exactly" "$base" "$(inventory)"
+t_true "the host file is back byte for byte" host_file_is "$orig"
+t_true "the journal is closed" no_journal
+t_grep "the fake Home Manager skipped the Stow links" "$STATE/testhost.switch.log" "does not link into a Home Manager generation. Skipping delete."
+run_s --verify
+t_rc0 "--verify after the rollback"
+t_out "--verify checks the record" "all 9 recorded ones in place"
+run_s --rollback --yes
+t_rc0 "a second rollback run is a no-op"
+t_out "… and says so" "Stow already links the dotfiles of testhost"
+mv "$H/.gitconfig" "$TMP/gitconfig.link"
+run_s --verify
+t_rc1 "--verify fails when a recorded link is missing"
+t_out "… and names it" "~/.gitconfig is missing (recorded: .dotfiles/git/.gitconfig)"
+ln -s .dotfiles/zsh/.zshrc "$H/.gitconfig"
+run_s --verify
+t_rc1 "--verify fails when a recorded link points elsewhere"
+t_out "… and names it" "~/.gitconfig links to .dotfiles/zsh/.zshrc, recorded: .dotfiles/git/.gitconfig"
+rm "$H/.gitconfig" && mv "$TMP/gitconfig.link" "$H/.gitconfig"
+
+section "a new cycle archives the last record"
+run_s --yes
+t_rc0 "second cutover from the clean Stow home"
+t_true "the last cycle's record is archived" test "$(find "$STATE" -name 'testhost.links.*' | wc -l | tr -d ' ')" -eq 1
+t_grep "a new record is written" "$STATE/testhost.links" "# end: 9 entries"
+run_s --rollback --yes
+t_rc0 "second rollback"
+t_eq "the second round trip restores the links exactly" "$base" "$(inventory)"
+
+section "git checkout: a new host file is staged and removed again"
+new_home gitnew git
+git -C "$DOT" rm -q --cached nix/hosts/testhost.nix && rm "$HOSTFILE" && git -C "$DOT" commit -q -m "no host file"
+base="$(inventory)"
+run_s --yes
+t_rc0 "cutover without a host file"
+t_true "the created host file is staged (a git flake sees only tracked files)" test -n "$(git -C "$DOT" diff --cached --name-only -- nix/hosts/testhost.nix)"
+t_true "the switch uses the git flake path" grep -qF -- "--flake $DOT/nix#testhost" "$LOGS/darwin-rebuild.log"
+FAKE_SWITCH_FAIL=pre run_s --rollback --yes
+t_rc1 "rollback whose switch fails"
+t_out "… still restores Stow (verified)" "Stow links the dotfiles again all the same (verified)"
+t_eq "… exactly" "$base" "$(inventory)"
+t_true "… and drops the opt-in again (host file false)" grep -q 'manageLinks = false;' "$HOSTFILE"
+
+# ── Failures and interrupts in the cutover ───────────────────────────────
+section "cutover: the switch fails before Home Manager runs (Homebrew)"
+new_home prefail
+base="$(inventory)" orig="$(cat "$HOSTFILE")"
+FAKE_SWITCH_FAIL=pre run_s --yes
+t_rc1 "the cutover fails"
+t_out "it puts things back" "Back as before: Stow links the dotfiles of testhost"
+t_out "it says to switch again later" "switch again once its cause is fixed"
+t_eq "every Stow link is back exactly" "$base" "$(inventory)"
+t_true "the host file is back byte for byte" host_file_is "$orig"
+t_true "the journal is closed" no_journal
+run_s --verify
+t_rc0 "--verify passes on the restored home"
+
+section "cutover: an undo that cannot finish keeps the journal"
+new_home stuck
+base="$(inventory)" orig="$(cat "$HOSTFILE")"
+FAKE_SWITCH_CLOBBER=.gitconfig FAKE_SWITCH_FAIL=pre run_s --yes
+t_rc1 "the cutover fails"
+t_out "it says what is in the way" "~/.gitconfig is missing (recorded: .dotfiles/git/.gitconfig)"
+t_eq "the recovery ran once" 1 "$(printf '%s\n' "$OUT" | grep -c 'could not put everything back')"
+t_true "the journal stays" test -f "$STATE/testhost.journal"
+run_s --verify
+t_rc1 "--verify fails meanwhile"
+rm "$H/.gitconfig"
+run_s --rollback --yes
+t_rc0 "--rollback settles it once the path is free"
+t_eq "every Stow link is back exactly" "$base" "$(inventory)"
+t_true "the host file is back byte for byte" host_file_is "$orig"
+t_true "the journal is closed" no_journal
+
+section "cutover: the switch fails after Home Manager linked everything"
+new_home postfail
+FAKE_SWITCH_FAIL=post run_s --yes
+t_rc1 "the cutover reports the failed switch"
+t_out "… but keeps the verified result" "The cutover itself is complete (verified)"
+t_true "Home Manager owns every dotfile link" all_hm
+t_true "the journal is closed" no_journal
+
+section "cutover: Home Manager links half, then the switch fails"
+new_home partial
+base="$(inventory)" orig="$(cat "$HOSTFILE")"
+FAKE_SWITCH_FAIL=partial run_s --yes
+t_rc1 "the cutover fails"
+t_eq "every Stow link is back exactly" "$base" "$(inventory)"
+t_true "the host file is back byte for byte" host_file_is "$orig"
+
+section "cutover: the build fails"
+new_home buildfail
+base="$(inventory)" orig="$(cat "$HOSTFILE")"
+FAKE_BUILD_FAIL=1 run_s --yes
+t_rc1 "the cutover fails"
+t_eq "no link changed" "$base" "$(inventory)"
+t_true "the host file is back byte for byte" host_file_is "$orig"
+t_true "nothing was switched" test ! -s "$LOGS/darwin-rebuild.log"
+
+section "cutover: sudo is refused"
+new_home nosudo
+base="$(inventory)" orig="$(cat "$HOSTFILE")"
+FAKE_SUDO_FAIL=1 run_s --yes
+t_rc1 "the cutover stops"
+t_out "… before changing anything" "nothing changed"
+t_eq "no link changed" "$base" "$(inventory)"
+t_true "the host file is untouched" host_file_is "$orig"
+t_true "no journal was started" no_journal
+
+for point in publish-host-file publish-manifest unstow switch; do
+  section "cutover: Ctrl-C at $point"
+  new_home "int-$point"
+  base="$(inventory)" orig="$(cat "$HOSTFILE")"
+  STOW_TO_HM_TEST_SIGNAL_AT="$point" run_s --yes
+  t_rc1 "the cutover stops"
+  t_out "it reports the interrupt" "interrupted (SIGINT)"
+  t_eq "every Stow link is back exactly" "$base" "$(inventory)"
+  t_true "the host file is back byte for byte" host_file_is "$orig"
+  t_true "the journal is closed" no_journal
+  t_true "no temporary file is left" no_temp_files
+done
+
+section "cutover: Ctrl-C while Home Manager links"
+new_home int-partial
+base="$(inventory)" orig="$(cat "$HOSTFILE")"
+FAKE_SWITCH_INTERRUPT=partial run_s --yes
+t_rc1 "the cutover stops"
+t_eq "every Stow link is back exactly" "$base" "$(inventory)"
+t_true "the host file is back byte for byte" host_file_is "$orig"
+
+section "cutover: Ctrl-C after Home Manager linked everything"
+new_home int-post
+FAKE_SWITCH_INTERRUPT=post run_s --yes
+t_rc1 "the run reports the interrupted switch"
+t_true "the verified result stays" all_hm
+t_true "the journal is closed" no_journal
+
+# ── Interrupts in the rollback ───────────────────────────────────────────
+for point in publish-hm-record relink replay; do
+  section "rollback: Ctrl-C at $point"
+  cut_over "rint-$point" || continue
+  hm="$(inventory)" cut="$(cat "$HOSTFILE")"
+  STOW_TO_HM_TEST_SIGNAL_AT="$point" run_s --rollback --yes
+  t_rc1 "the rollback stops"
+  t_eq "Home Manager's links are back exactly" "$hm" "$(inventory)"
+  t_true "the host file is back byte for byte (true)" host_file_is "$cut"
+  t_true "the journal is closed" no_journal
+  run_s --verify
+  t_rc0 "--verify passes (Home Manager)"
+done
+
+section "rollback: Ctrl-C as the switch starts (the links are Stow's already)"
+cut_over rint-switch
+STOW_TO_HM_TEST_SIGNAL_AT=switch run_s --rollback --yes
+t_rc1 "the run reports the interrupt"
+t_out "… keeps the verified Stow links" "Stow links the dotfiles again all the same (verified)"
+t_true "the journal is closed" no_journal
+t_true "the host file says false" grep -q 'manageLinks = false;' "$HOSTFILE"
+
+section "rollback: Ctrl-C after the switch ran"
+cut_over rint-post
+FAKE_SWITCH_INTERRUPT=post run_s --rollback --yes
+t_rc1 "the run reports the interrupted switch"
+t_true "Stow's links stay (verified)" no_journal
+run_s --verify
+t_rc0 "--verify passes (Stow)"
+
+# ── A killed run ─────────────────────────────────────────────────────────
+section "a killed cutover leaves the journal; --rollback undoes it"
+new_home killed
+base="$(inventory)" orig="$(cat "$HOSTFILE")"
+STOW_TO_HM_TEST_SIGNAL=KILL STOW_TO_HM_TEST_SIGNAL_AT=unstow run_s --yes
+t_eq "the run was killed" 137 "$RC"
+t_true "the journal stays" test -f "$STATE/testhost.journal"
+run_s --verify
+t_rc1 "--verify fails while an operation is unfinished"
+t_out "… and says which" "an unfinished cutover of testhost (phase unstow"
+run_s --rollback --yes
+t_rc0 "--rollback undoes the killed cutover"
+t_eq "every Stow link is back exactly" "$base" "$(inventory)"
+t_true "the host file is back byte for byte" host_file_is "$orig"
+t_true "the journal is closed" no_journal
+
+section "a killed cutover; the next cutover run finishes it"
+new_home killed2
+STOW_TO_HM_TEST_SIGNAL=KILL STOW_TO_HM_TEST_SIGNAL_AT=unstow run_s --yes
+t_eq "the run was killed" 137 "$RC"
+run_s --dry-run
+t_out "the next run takes the journal over" "Takes over:          an unfinished cutover of testhost"
+run_s --yes
+t_rc0 "the cutover finishes"
+t_true "Home Manager owns every dotfile link" all_hm
+t_true "the journal is closed" no_journal
+
+section "a cutover killed before it recorded anything"
+new_home killed3
+base="$(inventory)" orig="$(cat "$HOSTFILE")"
+STOW_TO_HM_TEST_SIGNAL=KILL STOW_TO_HM_TEST_SIGNAL_AT=publish-manifest run_s --yes
+t_eq "the run was killed" 137 "$RC"
+run_s --rollback --yes
+t_rc0 "--rollback puts the host file back"
+t_true "the host file is back byte for byte" host_file_is "$orig"
+t_eq "no link changed" "$base" "$(inventory)"
+t_true "the journal is closed" no_journal
+
+section "a killed rollback; the cutover direction undoes it"
+cut_over killed4
+hm="$(inventory)"
+STOW_TO_HM_TEST_SIGNAL=KILL STOW_TO_HM_TEST_SIGNAL_AT=replay run_s --rollback --yes
+t_eq "the run was killed" 137 "$RC"
+run_s --yes
+t_rc0 "the cutover run takes the rollback back"
+t_true "Home Manager owns every dotfile link" all_hm
+t_true "the journal is closed" no_journal
+
+# ── State files ──────────────────────────────────────────────────────────
+section "state: no writes through symlinks"
+new_home symdir
+base="$(inventory)"
+mkdir -p "$H/.local/state" "$TMP/elsewhere"
+ln -s "$TMP/elsewhere" "$STATE"
+run_s --yes
+t_rc1 "a symlinked state directory is refused"
+t_out "… with the reason" "must be a real directory"
+t_eq "no link changed" "$base" "$(inventory)"
+t_true "nothing was written through the link" test -z "$(ls -A "$TMP/elsewhere")"
+
+new_home symfile
+base="$(inventory)"
+mkdir -p "$STATE"
+echo precious >"$TMP/precious"
+ln -s "$TMP/precious" "$STATE/testhost.links"
+run_s --yes
+t_rc1 "a symlinked record is refused"
+t_eq "the file behind it is untouched" precious "$(cat "$TMP/precious")"
+t_eq "no link changed" "$base" "$(inventory)"
+
+new_home symtmp
+echo precious >"$TMP/precious2"
+mkdir -p "$STATE"
+ln -s "$TMP/precious2" "$STATE/testhost.links.tmp" # the old fixed temp name
+run_s --yes
+t_rc0 "a planted symlink at the old temp name is harmless"
+t_eq "the file behind it is untouched" precious "$(cat "$TMP/precious2")"
+t_grep "the record is written" "$STATE/testhost.links" "# end: 9 entries"
+
+new_home symhost
+base="$(inventory)"
+mv "$HOSTFILE" "$TMP/hostfile.real"
+ln -s "$TMP/hostfile.real" "$HOSTFILE"
+run_s --yes
+t_rc1 "a symlinked host file is refused"
+t_eq "no link changed" "$base" "$(inventory)"
+
+# ── Rollback preflight ───────────────────────────────────────────────────
+section "rollback preflight: recorded paths stay inside \$HOME"
+cut_over redirect
+hm="$(inventory)"
+mv "$H/.config/zed" "$TMP/outside-zed"
+ln -s "$TMP/outside-zed" "$H/.config/zed"
+before_outside="$(ls -A "$TMP/outside-zed")"
+run_s --rollback --yes
+t_rc1 "a redirected directory above a recorded link is refused"
+t_out "… before anything changed" "the directory ~/.config/zed above it is a symlink"
+t_eq "nothing was written outside the home" "$before_outside" "$(ls -A "$TMP/outside-zed")"
+t_true "the opt-in is untouched (true)" grep -q 'manageLinks = true;' "$HOSTFILE"
+rm "$H/.config/zed" && mv "$TMP/outside-zed" "$H/.config/zed"
+t_eq "Home Manager's links are untouched" "$hm" "$(inventory)"
+
+echo occupied >"$H/README.md"
+run_s --rollback --yes
+t_rc1 "an occupied recorded path is refused"
+t_out "… and named" "~/README.md exists"
+t_eq "Home Manager's links are untouched" "$hm" "$(inventory)"
+rm "$H/README.md"
+
+cp "$STATE/testhost.links" "$TMP/record.redirect"
+printf 'zsh\t../outside\t.dotfiles/zsh/.zshrc\n' >>"$STATE/testhost.links"
+run_s --rollback --yes
+t_rc1 "a tampered record is refused"
+t_out "… as damaged" "is damaged"
+cp "$TMP/record.redirect" "$STATE/testhost.links"
+sed -i.bak '$d' "$STATE/testhost.links" && rm -f "$STATE/testhost.links.bak"
+run_s --rollback --yes
+t_rc1 "a record without its end line is refused"
+t_out "… as cut short" "cut short"
+cp "$TMP/record.redirect" "$STATE/testhost.links"
+t_eq "Home Manager's links are untouched" "$hm" "$(inventory)"
+
+section "rollback --restow: a refused Stow run fails and goes back"
+cut_over restow
+hm="$(inventory)"
+mkdir -p "$DOT/zsh/.config/newtool" "$H/.config/newtool"
+echo new >"$DOT/zsh/.config/newtool/config"
+echo mine >"$H/.config/newtool/config"
+run_s --rollback --restow --yes
+t_rc1 "the rollback fails"
+t_out "… because stow refused" "stow refused"
+t_no_out "… without a success message" "Stow links the dotfiles of testhost again"
+t_eq "Home Manager's links are back exactly" "$hm" "$(inventory)"
+t_eq "the conflicting file is untouched" mine "$(cat "$H/.config/newtool/config")"
+rm -rf "$H/.config/newtool"
+run_s --rollback --restow --yes
+t_rc0 "--restow without a conflict"
+t_true "stow linked the new file" test -L "$H/.config/newtool"
+
+section "a failing rerun from a cut-over home stays with Home Manager"
+cut_over rerunfail
+hm="$(inventory)" cut="$(cat "$HOSTFILE")"
+echo '{}' >"$DOT/claude/extra.json"
+HOME="$H" "$STOW_BIN" -d "$DOT" -t "$H" claude
+with_strays="$(inventory)"
+FAKE_BUILD_FAIL=1 run_s --yes
+t_rc1 "the rerun fails (build)"
+t_out "… and goes back to Home Manager, not to Stow" "Back as before: Home Manager links the dotfiles of testhost"
+t_eq "the links are as before the rerun" "$with_strays" "$(inventory)"
+t_true "the host file still says true" host_file_is "$cut"
+t_true "the journal is closed" no_journal
+STOW_TO_HM_TEST_SIGNAL_AT=unstow run_s --yes
+t_rc1 "a rerun interrupted after stow -D"
+t_true "Home Manager still owns every dotfile link" all_hm
+t_true "the journal is closed" no_journal
+rm "$DOT/claude/extra.json"
+
+section "a reversal that fails keeps the side from before the first operation"
+cut_over reversal
+STOW_TO_HM_TEST_SIGNAL=KILL STOW_TO_HM_TEST_SIGNAL_AT=replay run_s --rollback --yes
+t_eq "the rollback was killed" 137 "$RC"
+FAKE_BUILD_FAIL=1 run_s --yes
+t_rc1 "the cutover run that takes it back fails (build)"
+t_true "Home Manager owns every dotfile link again (the side before the rollback)" all_hm
+t_true "the journal is closed" no_journal
+
+section "rollback without a record"
+cut_over norecord
+rm "$STATE/testhost.links"
+run_s --rollback --yes
+t_rc1 "is refused"
+t_out "… pointing at --restow" "--restow lets Stow recreate the links"
+
+# ── The activation guard ─────────────────────────────────────────────────
+guard() { # <manage> <paths…> — runs dotfiles-guard.sh against the fixture home (targets: the table)
+  local manage="$1"
+  shift
+  printf '%s\n' "$@" >"$H/.fake/paths"
+  cut -f1 "$TABLE" >"$H/.fake/targets"
+  set +e
+  OUT="$(PATH="$TMP/gnu:$PATH" bash "$GUARD" "$H" "$DOT" "$manage" "$H/.fake/paths" "$H/.fake/targets" 2>&1)"
+  RC=$?
+  set -e
+}
+
+section "guard: Stow links on Home Manager's paths"
+new_home guard
+base="$(inventory)"
+guard true .zshrc .config .config/atuin .config/atuin/config.toml .local .local/state
+t_rc1 "Stow links (a file, a folded directory above a path) are refused"
+t_out "… listed" "$H/.zshrc -> .dotfiles/zsh/.zshrc"
+t_out "… the folded directory too" "$H/.config/atuin -> ../.dotfiles/zsh/.config/atuin"
+t_eq "the refusal changes nothing" "$base" "$(inventory)"
+guard false .local .local/state .local/state/.keep
+t_rc0 "a Stow home passes when Home Manager links nothing there"
+guard true "Library/Application Support/Cursor/User/settings.json"
+t_rc1 "a path with spaces is checked"
+
+section "guard: manageLinks = false over Home Manager's links"
+cut_over guard2
+hm="$(inventory)"
+guard true .zshrc .config/atuin
+t_rc0 "Home Manager's own links pass"
+guard false .local
+t_rc1 "a generation without the links over Home Manager's links is refused"
+t_out "… naming them" "manageLinks = false, but these dotfiles are Home Manager's links"
+t_eq "the refusal changes nothing" "$hm" "$(inventory)"
+
+section "guard: rejected activations change nothing"
+new_home guard3
+base="$(inventory)"
+sed -i.bak 's/manageLinks = false;/manageLinks = true;/' "$HOSTFILE" && rm -f "$HOSTFILE.bak"
+set +e
+OUT="$("$DARWIN_REBUILD" switch --flake "path:$DOT/nix#testhost" 2>&1)"
+RC=$?
+set -e
+t_rc1 "a switch with manageLinks = true over the Stow home is refused"
+t_out "… by the guard" "Home Manager would link through these GNU Stow links"
+t_eq "the refused activation leaves the links as they were" "$base" "$(inventory)"
+cut_over guard4
+hm="$(inventory)"
+mkdir -p "$TMP/stale/nix/hosts"
+sed 's/manageLinks = true;/manageLinks = false;/' "$HOSTFILE" >"$TMP/stale/nix/hosts/testhost.nix"
+set +e
+OUT="$("$DARWIN_REBUILD" switch --flake "path:$TMP/stale/nix#testhost" 2>&1)"
+RC=$?
+set -e
+t_rc1 "a switch from a checkout without the cutover is refused"
+t_eq "Home Manager's links stay" "$hm" "$(inventory)"
+
+# ── Stow ignore lists of the real packages ───────────────────────────────
+section "Stow ignore lists of the real packages match the Home Manager table"
+fake="$TMP/ignore-home"
+mkdir -p "$fake/.config/btop/themes" "$fake/.config/zed"
+planned="$(HOME="$fake" "$STOW_BIN" -n -v -d "$REPO" -t "$fake" zsh zed 2>&1 | sed -n 's/^LINK: \([^=]*\) => .*/\1/p' | LC_ALL=C sort)"
+planned_has() { printf '%s\n' "$planned" | grep -qxF -- "$1"; }
+planned_lacks() { ! planned_has "$1"; }
+for flavor in frappe latte macchiato mocha; do
+  t_true "Stow links btop's $flavor theme (zsh ignores only its own themes/)" planned_has ".config/btop/themes/catppuccin_$flavor.theme"
+done
+t_true "Stow links Zed's settings file by file" planned_has .config/zed/settings.json
+for p in themes conf.d functions README.md AGENTS.md; do
+  t_true "Stow leaves ~/$p alone" planned_lacks "$p"
+done
+
+echo
+echo "==> $PASS passed, $FAIL failed"
+[ "$FAIL" -eq 0 ]

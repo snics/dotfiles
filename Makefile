@@ -28,7 +28,7 @@ ALL_PACKAGES := $(CLI_PACKAGES) $(GUI_PACKAGES)
         lab-up lab-snapshot lab-reset lab-switch lab-bootstrap lab-verify lab-ssh lab-stop \
         stow-to-hm hm-to-stow \
         host-add host-register sops-config secrets-init secrets-edit nod-secrets tailscale-authkey \
-        fleet-key deploy fleet-test nix-test
+        fleet-key deploy fleet-test cutover-test nix-test
 
 # ── Full Setup ──────────────────────────────────────────
 
@@ -508,7 +508,10 @@ deploy: ## Deploy a host over SSH via fleet-apply (host= [address=]; pushed + si
 fleet-test: ## Offline tests for the fleet tooling (temporary registry copy, fake sops/ssh)
 	@bash $(REPO)/_test/fleet-test.sh
 
-nix-test: fleet-test ## All offline fleet tests: fleet tooling, server agent scripts, Dock list sync
+cutover-test: ## Offline tests for the Stow ↔ Home Manager cutover and its guards (throwaway homes, fake switch)
+	@bash $(REPO)/_test/cutover-test.sh
+
+nix-test: fleet-test cutover-test ## All offline fleet tests: fleet tooling, cutover, server agent scripts, Dock list sync
 	@bash $(REPO)/_test/server-agents-test.sh
 	@bash $(REPO)/_test/dock-sync-test.sh
 
