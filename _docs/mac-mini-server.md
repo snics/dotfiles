@@ -9,9 +9,12 @@ commands marked **mini** run on the Mac mini.
 
 ## 0. Once per fleet (MacBook)
 
-1. **Tailscale admin console:** enable MagicDNS and HTTPS certificates. Add an SSH rule for tagged
-   devices if you tag the minis (the default `autogroup:self` rule does not cover tagged devices).
-   Optional: create a reusable, pre-approved auth key for the minis.
+1. **Tailscale admin console:** enable MagicDNS and HTTPS certificates. Prefer **tagged** minis
+   (e.g. `tag:server`): tagged devices never hit node-key expiry, and you add an `ssh` ACL rule for
+   them (the default `autogroup:self` rule does not cover tagged devices). Create a reusable,
+   pre-approved auth key with that tag for `just tailscale-authkey`. If you enroll a mini
+   interactively instead, **disable key expiry** for it in the admin console — otherwise it drops
+   off the tailnet (SSH, T3, Nod) when the key expires.
 2. **Fleet SSH key:** `just fleet-key` — creates `~/.ssh/id_ed25519_fleet` (asks for a passphrase)
    and adds the public key under `nix/keys/ssh/<user>/`. Servers only switch password SSH off once
    such a key exists.
@@ -23,6 +26,10 @@ commands marked **mini** run on the Mac mini.
    the MacBook/iPhone WireGuard app. It reaches the LAN even when Tailscale is down.
 5. Commit and push (`git push`) — the minis pull the configuration from GitHub. Until this branch
    is merged, bootstrap and deploy track `feat/nix-server-migration`.
+
+Deploys only apply commits that are **pushed and signed** by a key in
+`nix/keys/gpg/deploy-signers.asc` (your MacBook's commit-signing key; every commit made there is
+signed). Merges done in the GitHub web UI are signed by GitHub and are refused — merge locally.
 
 ## 1. Register the host (MacBook)
 
@@ -61,18 +68,26 @@ just host-register <host> <lan-ip-or-name>   # keyscan → age key into hosts.to
 just nod-secrets <host>                      # generates Nod's .env (+ optional Telegram bot token/user id)
 just tailscale-authkey <host>                # optional: headless Tailscale enrollment (reads the key from stdin)
 git add -A nix .sops.yaml && git commit -m "🔒 chore(nix): secrets for <host>" && git push
-just deploy <host>
+just deploy <host> <host>.local              # first deploy over the LAN (Bonjour name or IP)
 ```
 
-`deploy` refuses unpushed commits; on the mini it pulls, then runs the switch in a detached tmux
-session (a Tailscale restart cannot kill it) and streams `~/Library/Logs/fleet-deploy.log`.
+`deploy` refuses unpushed commits and offers `~/.ssh/id_ed25519_fleet`. On the mini it
+fast-forwards `~/.dotfiles` (the configs it links), then runs `sudo fleet-apply <your HEAD>` — the
+only passwordless root command — in a detached tmux session (a Tailscale restart cannot kill it)
+and streams `~/Library/Logs/fleet-deploy.log`. Once the mini is on the tailnet, plain
+`just deploy <host>` works (or set `sshHost` in the registry).
 
 ## 5. Sign-ins (mini, via `ssh <user>@<host>` or Screen Sharing)
+
+Prefer a **Screen Sharing** session for the Claude/clauth/Codex sign-ins: the services read the
+login Keychain of the auto-login session, which is unlocked there (over SSH, Claude Code falls
+back to a credentials file instead).
 
 | What | How |
 |---|---|
 | Tailscale (if no auth key was stored) | `sudo tailscale up` → open the URL. SSH, exit node and routes are applied automatically afterwards |
-| Claude Code accounts | `clauth login <profile>` per account (profiles from `clauth/profiles.toml`); the clauth daemon starts on its own once a profile exists |
+| Claude Code accounts (clauth) | `clauth login <profile>` per account (profiles from `clauth/profiles.toml`); the clauth daemon starts on its own once a profile exists |
+| Claude Code inside T3 Code | T3 keeps one Claude home per account, each with its own login: `CLAUDE_CONFIG_DIR=~/.t3/userdata/providers/claudeAgent/<id>/home claude auth login` for each provider (`claudeAgent`, `claudeWork`; see `t3/AGENTS.md`) |
 | Codex | `codex login --device-auth` |
 | Claude Code settings / MCP servers | `bash ~/.dotfiles/_install/claude.sh` |
 | T3 Code per-account homes and overlays | `bash ~/.dotfiles/_install/t3.sh` |
@@ -110,7 +125,8 @@ The first Nod start builds its images inside Colima (long, one-off); watch
 
 | Symptom | Look at / do |
 |---|---|
-| Deploy hangs at sudo | the host has not applied the server role yet — run bootstrap on it |
+| Deploy fails at sudo | the host has not applied the server role yet — run bootstrap on it |
+| `fleet-apply` refuses the commit | push it, and make sure it is signed by a key in `nix/keys/gpg/deploy-signers.asc` (`git log --show-signature -1`) |
 | SSH over the tailnet refused | Tailscale ACL `ssh` rule for tagged devices; LAN SSH still works |
 | tailscaled not running after a switch | the `com.dotfiles.tailscale-prefs` daemon reloads it within a minute; `sudo launchctl bootstrap system /Library/LaunchDaemons/com.tailscale.tailscaled.plist` |
 | Nod down | `~/Library/Logs/nod-up.log`, `colima status`, `~/Library/Logs/colima-default.log`; stuck VM after a macOS update: `colima stop -f && colima start` |
