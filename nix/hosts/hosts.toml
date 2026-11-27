@@ -27,3 +27,10 @@ user = "admin"
 computerName = "Lab Mini"
 vm = true
 features = ["t3-server", "nod", "ai-browser"]
+
+# Tart lab VM that mirrors a workstation (`NIX_LAB_VM=nix-lab-ws _test/nix-lab.sh …`); never a real machine.
+[lab-workstation]
+role = "workstation"
+user = "admin"
+computerName = "Lab Workstation"
+vm = true

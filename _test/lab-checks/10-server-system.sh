@@ -1,6 +1,7 @@
 # shellcheck shell=bash disable=SC2016
 # Server baseline. Sourced by `_test/nix-lab.sh verify`.
 # Sleep timers and pmset apply in the lab too; restart-after-power-failure needs hardware.
+[[ "$ROLE" == server ]] || return 0
 check "computer sleep is disabled" "pmset -g | grep -Eq '^[[:space:]]+sleep[[:space:]]+0([[:space:]]|$)'"
 check "disk sleep is disabled" "pmset -g | grep -Eq '^[[:space:]]+disksleep[[:space:]]+0([[:space:]]|$)'"
 check "Power Nap is off (or unsupported on this Mac)" \

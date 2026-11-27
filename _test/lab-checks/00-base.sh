@@ -6,7 +6,11 @@ check "a nix-darwin generation is active" "/run/current-system/sw/bin/darwin-ver
 check "nix.conf is managed by nix-darwin" "test -L /etc/nix/nix.conf"
 check "flakes are enabled" "grep -Eq '^experimental-features = .*flakes' /etc/nix/nix.conf"
 # Servers trust only root (the admin account also runs AI agents); workstations add @admin.
-check "trusted Nix users match the role (lab-mini is a server: root only)" "grep -Eq '^trusted-users = root\$' /etc/nix/nix.conf"
+if [[ "$ROLE" == server ]]; then
+  check "servers trust only root in nix.conf" "grep -Eq '^trusted-users = root\$' /etc/nix/nix.conf"
+else
+  check "workstations trust @admin in nix.conf" "grep -Eq '^trusted-users = .*@admin' /etc/nix/nix.conf"
+fi
 check "nix-gc and nix-optimise run from launchd" "test -f /Library/LaunchDaemons/org.nixos.nix-gc.plist -a -f /Library/LaunchDaemons/org.nixos.nix-optimise.plist"
 check "/etc/paths.d puts the user's Nix profile on login PATH" "grep -qx /etc/profiles/per-user/$HOST_USER/bin /etc/paths.d/10-nix"
 check_user "a login shell finds nix and darwin-rebuild" "command -v nix && command -v darwin-rebuild"

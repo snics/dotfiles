@@ -9,3 +9,6 @@ creation_rules:
   - path_regex: nix/secrets/lab-mini/[^/]+\.yaml$
     key_groups:
       - age: []  # no recipients yet: just secrets-init, just host-register lab-mini
+  - path_regex: nix/secrets/lab-workstation/[^/]+\.yaml$
+    key_groups:
+      - age: []  # no recipients yet: just secrets-init, just host-register lab-workstation

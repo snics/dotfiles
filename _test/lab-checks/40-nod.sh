@@ -1,5 +1,6 @@
 # shellcheck shell=bash disable=SC2016
 # Nod on lab-mini. The Tart guest can check definitions and run the no-secrets path.
+[[ "$ROLE" == server ]] || return 0
 check_user "Colima and Docker are on the login PATH" 'command -v colima && command -v docker'
 check_user "Docker discovers the Compose and Buildx plugins" 'docker compose version && docker buildx version'
 

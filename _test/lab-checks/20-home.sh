@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2016 # The commands are expanded by the remote login shell.
 # Home Manager on a server without Homebrew. Sourced by nix-lab.sh verify.
+[[ "$ROLE" == server ]] || return 0
 check_user "zsh login exits without writing to stderr" '
   stderr=$(zsh -lic exit 2>&1 >/dev/null) && test -z "$stderr"
 '

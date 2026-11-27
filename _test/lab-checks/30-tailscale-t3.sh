@@ -2,6 +2,7 @@
 # Server access and AI tools. Sourced by _test/nix-lab.sh verify.
 # Commands passed to check expand in the guest shell.
 # shellcheck disable=SC2016
+[[ "$ROLE" == server ]] || return 0
 check "tailscaled is running in the system launchd domain" \
   "sudo launchctl print system/com.tailscale.tailscaled | grep -Eq '^[[:space:]]*state = running$'"
 check "tailscaled has KeepAlive enabled" \

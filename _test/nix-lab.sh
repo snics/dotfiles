@@ -23,7 +23,8 @@
 #   lock               sync + `nix flake lock`, copy flake.lock back to the repo
 #   update             sync + `nix flake update`, copy flake.lock back to the repo
 #   check              sync + `nix flake check` (evaluates every host)
-#   verify [host]      run _test/lab-checks/*.sh against the VM (default: lab-mini)
+#   verify [host]      run _test/lab-checks/*.sh against the VM (default: lab-mini); files
+#                      read $ROLE (server|workstation) and return early when they don't apply
 #   status | stop | destroy
 #
 # Requires: tart, rsync, ssh-keygen. Apple Silicon host.
@@ -253,9 +254,12 @@ skip() { echo "  SKIP  $1 ($2)"; SKIP=$((SKIP + 1)); }
 cmd_verify() {
   HOST="${1:-lab-mini}"
   HOST_USER="${LAB_USER:-$GUEST_USER}"
+  # Role from the registry, so check files can skip what does not apply (server/workstation).
+  ROLE="$(python3 -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))[sys.argv[2]]["role"])' \
+    "$REPO/nix/hosts/hosts.toml" "$HOST")" || die "$HOST is not in nix/hosts/hosts.toml"
   # Transcript of the last `switch` (checks may assert on activation output).
   LAB_SWITCH_LOG="${LAB_SWITCH_LOG:-$SWITCH_LOG}"
-  export HOST HOST_USER LAB_SWITCH_LOG
+  export HOST HOST_USER ROLE LAB_SWITCH_LOG
   boot
   wait_ssh
   local f
