@@ -83,6 +83,11 @@ boot() {
   disown || true
   vm_ip >/dev/null || die "VM did not get an IP (log: $LOG)"
   for _ in $(seq 1 60); do guest_agent_ok && return 0; sleep 3; done
+  # A VM whose agent lost its binary (see keep_guest_agent) is still usable over SSH.
+  if wait_ssh 2>/dev/null; then
+    echo "WARNING: guest agent unreachable, continuing over SSH" >&2
+    return 0
+  fi
   die "guest agent unreachable"
 }
 
@@ -122,9 +127,28 @@ wait_ssh() {
 # neither. Move them aside so the lab proves the shell and tools work from Nix alone
 # and Home Manager meets an untouched home directory.
 debrew() {
+  keep_guest_agent
   run 'if [ -d /opt/homebrew ]; then sudo mv /opt/homebrew /opt/homebrew.lab-disabled; fi; sudo rm -f /etc/paths.d/homebrew
     for f in .zprofile .profile .gitconfig; do
       if [ -e "$HOME/$f" ] || [ -L "$HOME/$f" ]; then mv "$HOME/$f" "$HOME/$f.lab-image"; fi
+    done'
+}
+
+# Tart's guest agent (`tart exec`, used by boot) is a Homebrew formula in the image. Copy the
+# self-contained binary out of the prefix and point its launchd jobs at the copy, or the agent is
+# gone after the next reboot once debrew has moved /opt/homebrew away.
+keep_guest_agent() {
+  run 'set -e
+    agent=/usr/local/libexec/tart-guest-agent
+    if [ ! -x "$agent" ]; then
+      for src in /opt/homebrew/bin/tart-guest-agent /opt/homebrew.lab-disabled/bin/tart-guest-agent; do
+        if [ -e "$src" ]; then sudo mkdir -p /usr/local/libexec; sudo cp -L "$src" "$agent"; break; fi
+      done
+    fi
+    [ -x "$agent" ] || exit 0
+    for plist in /Library/LaunchDaemons/org.cirruslabs.tart-guest-daemon.plist \
+      /Library/LaunchAgents/org.cirruslabs.tart-guest-agent.plist; do
+      [ -f "$plist" ] && sudo plutil -replace ProgramArguments.0 -string "$agent" "$plist"
     done'
 }
 
