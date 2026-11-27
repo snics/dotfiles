@@ -1,3 +1,9 @@
+# Pair as the fleet user after the agent publishes HTTPS on the tailnet.
+# Warm the certificate first so T3's initial HTTPS probe reuses the existing mapping.
+# dns_name=$(tailscale status --json --peers=false | jq -er '.Self.DNSName | rtrimstr(".")') &&
+#   curl -fsS --noproxy '*' --retry 5 --retry-all-errors --retry-max-time 60 --max-time 10 \
+#     "https://$dns_name/.well-known/t3/environment" >/dev/null &&
+#   ~/.local/bin/t3 pair --base-dir "$HOME/.t3" --tailscale --tailscale-serve-port 443
 {
   config,
   host,
@@ -22,6 +28,7 @@ let
     runtimeInputs = [
       config.services.tailscale.package
       pkgs.coreutils
+      pkgs.curl
       pkgs.jq
     ];
     text = builtins.readFile ./t3-server/serve.sh;
@@ -60,10 +67,7 @@ in
       };
 
       # The admin user may configure the open-source tailscaled via its socket.
-      # Use foreground Serve so launchd unloads the route with this feature.
       # MagicDNS and HTTPS certificates must be enabled on the tailnet.
-      # Pair as the logged-in user after Serve is up:
-      #   ~/.local/bin/t3 pair --tailscale --tailscale-serve-port 443
       launchd.agents.t3-tailscale-serve = {
         enable = true;
         config = {
@@ -71,8 +75,7 @@ in
           ProgramArguments = [ (lib.getExe serve) ];
           EnvironmentVariables.PATH = servicePath;
           RunAtLoad = true;
-          KeepAlive = true;
-          ThrottleInterval = 30;
+          StartInterval = 30;
           ProcessType = "Background";
         };
       };

@@ -49,7 +49,6 @@ nod_prepare_source() {
     return 1
   fi
 
-  nod_wait_for_docker
   if [[ -z "$pending_version" && "$source_version" == "$version" && -f compose.yaml && -s source-revision ]]; then
     if [[ $(<source-revision) != "$revision" ]]; then
       nod_log "refusing a different source revision for installed Nod tag $version" >&2

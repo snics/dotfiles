@@ -64,14 +64,14 @@ nod_wait_for_docker() {
 
 nod_write_marker() {
   local path=$1 value=$2
-  printf '%s\n' "$value" > "$path.tmp"
+  printf '%s\n' "$value" > "$path.tmp" || return 1
   mv -T -- "$path.tmp" "$path"
 }
 
 # Run under the caller's lock. The subshell keeps staging cleanup local to the backup.
 nod_backup() (
   export LC_ALL=C
-  local backup_root="$HOME/Backups/nod" destination staging path index
+  local backup_root="$HOME/Backups/nod" destination staging path usage size available required index=0
   local -a backups=()
   mkdir -p "$backup_root"
 
@@ -89,6 +89,44 @@ nod_backup() (
     return 1
   fi
 
+  # Timestamp names sort oldest first. Count only successfully published backups.
+  for path in "$backup_root"/*; do
+    if [[ -d "$path" && ! -L "$path" && ${path##*/} =~ ^[0-9]{8}T[0-9]{6}Z$ &&
+      -f "$path/complete" && $(<"$path/complete") == nod-self-host-backup-v1 ]]; then
+      backups+=("$path")
+    fi
+  done
+  if ((${#backups[@]} > 0)); then
+    if ! usage=$(du -sk -- "${backups[${#backups[@]} - 1]}"); then
+      nod_log "could not measure the latest complete Nod backup" >&2
+      return 1
+    fi
+    size=${usage%%$'\t'*}
+    if [[ ! "$size" =~ ^[0-9]+$ ]]; then
+      nod_log "could not read the latest complete Nod backup size" >&2
+      return 1
+    fi
+    # Allow 20 percent growth and 64 MiB of additional headroom, in KiB.
+    required=$((size + size / 5 + 64 * 1024))
+    while true; do
+      if ! available=$(df -k --output=avail -- "$backup_root" | awk 'NR == 2 { print $1 }') ||
+        [[ ! "$available" =~ ^[0-9]+$ ]]; then
+        nod_log "could not determine free space for Nod backups" >&2
+        return 1
+      fi
+      if ((available >= required)); then
+        break
+      fi
+      if ((${#backups[@]} - index <= 2)); then
+        nod_log "insufficient space for Nod backup: need $required KiB, have $available KiB; keeping the remaining complete backups" >&2
+        return 1
+      fi
+      nod_log "pruning oldest Nod backup to free space: ${backups[index]}"
+      rm -rf -- "${backups[index]}"
+      index=$((index + 1))
+    done
+  fi
+
   # Publish only complete backups. Upstream backup.sh requires a new destination.
   staging=$(mktemp -d "$backup_root/.pending.XXXXXX")
   trap 'rm -rf -- "$staging"' EXIT
@@ -103,14 +141,8 @@ nod_backup() (
   fi
   mv -T -- "$staging/backup" "$destination"
 
-  # Keep the new backup even if the wall clock moved back. Other timestamps sort oldest first.
-  for path in "$backup_root"/*; do
-    if [[ "$path" != "$destination" && -d "$path" && ! -L "$path" && ${path##*/} =~ ^[0-9]{8}T[0-9]{6}Z$ &&
-      -f "$path/complete" && $(<"$path/complete") == nod-self-host-backup-v1 ]]; then
-      backups+=("$path")
-    fi
-  done
-  for ((index = 0; index + 6 < ${#backups[@]}; index++)); do
+  # Keep the new backup and the six newest remaining snapshots, even if the clock moved back.
+  for ((; index + 6 < ${#backups[@]}; index++)); do
     rm -rf -- "${backups[index]}"
   done
   nod_log "backup ready at $destination"

@@ -6,7 +6,57 @@ source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 # shellcheck source=nix/features/nod/sync-source.sh
 source "$(dirname "${BASH_SOURCE[0]}")/sync-source.sh"
 
+claim_recovery() {
+  local marker=$1 interval=$2 action=$3 last=0 now
+  now=$(date +%s) || return 1
+  if [[ -s "$marker" ]]; then
+    last=$(<"$marker") || return 1
+  fi
+  if [[ "$last" =~ ^[0-9]+$ ]] && ((now - 10#$last < interval)); then
+    nod_log "$action is limited to once every $((interval / 60)) minutes" >&2
+    return 1
+  fi
+  # Record the attempt before making changes so failed attempts are also rate limited.
+  nod_write_marker "$marker" "$now"
+}
+
+recover_colima() {
+  local label=$1 status code=0
+  status=$(COLIMA_HOME="$HOME/.colima" timeout --kill-after=1s 15s colima status default 2>&1) || code=$?
+  case "$code" in
+    0)
+      rm -f -- "$colima_failure"
+      nod_log "Colima reports its VM is running; the next watchdog run will check Docker again"
+      return
+      ;;
+    1) nod_log "Colima VM status failed: $status" >&2 ;;
+    *)
+      rm -f -- "$colima_failure"
+      nod_log "could not determine Colima's VM status (exit $code): $status" >&2
+      return
+      ;;
+  esac
+
+  if [[ ! -f "$colima_failure" ]]; then
+    touch "$colima_failure"
+    nod_log "will restart Colima if its VM is still unhealthy on the next watchdog run"
+    return
+  fi
+  claim_recovery "$nod_dir/last-colima-restart" 1800 "Colima agent restart" || return
+  rm -f -- "$colima_failure"
+  nod_log "restarting Colima's LaunchAgent after two consecutive failed VM status checks"
+  if ! timeout --kill-after=1s 30s launchctl kickstart -k "gui/$UID/$label"; then
+    nod_log "could not kickstart Colima's LaunchAgent ($label)" >&2
+  fi
+}
+
 nod_begin -n
+colima_failure="$nod_dir/colima-status-failed"
+if ! nod_wait_for_docker; then
+  recover_colima "$4"
+  exit 1
+fi
+rm -f -- "$colima_failure"
 nod_prepare_source "$1" "$2" "$3"
 
 backend_url=http://127.0.0.1:4310
@@ -43,7 +93,10 @@ if [[ -f "$build_marker" && $(<"$build_marker") == "$version" ]]; then
     nod_log "could not resolve Nod's locally built images" >&2
     exit 1
   fi
-  mapfile -t local_images <<< "$image_names"
+  local_images=()
+  while IFS= read -r image; do
+    local_images+=("$image")
+  done <<< "$image_names"
   if ! timeout --kill-after=1s 30s docker image inspect "${local_images[@]}" >/dev/null 2>&1; then
     nod_log "locally built Nod images are missing from Colima"
     recreate=(--force-recreate)
@@ -56,8 +109,42 @@ if ((${#recreate[@]})); then
   timeout --kill-after=15s 60m "${compose[@]}" build
 fi
 
+restart_unhealthy_services() {
+  local services service
+  local -a unhealthy=()
+  if ! services=$(timeout --kill-after=1s 30s "${compose[@]}" ps --format json --orphans=false | jq -rs '
+    [.[] | if type == "array" then .[] else . end
+      | select(.State == "running" and .Health == "unhealthy")
+      | .Service | strings | select(length > 0)] | unique[]
+  '); then
+    nod_log "could not inspect Nod Compose service health" >&2
+    return 1
+  fi
+  if [[ -z "$services" ]]; then
+    nod_log "Nod Compose reported no running unhealthy services" >&2
+    return 1
+  fi
+  while IFS= read -r service; do
+    unhealthy+=("$service")
+  done <<< "$services"
+  claim_recovery "$nod_dir/last-health-restart" 3600 "Nod unhealthy service restart" || return 1
+  nod_log "restarting unhealthy Nod services: ${unhealthy[*]}"
+  if ! timeout --kill-after=5s 2m "${compose[@]}" restart --no-deps -- "${unhealthy[@]}"; then
+    nod_log "could not restart the unhealthy Nod services" >&2
+    return 1
+  fi
+}
+
 # Recreate after a build to pick up the new images and refresh the runtime's bind mount.
-timeout --kill-after=15s 20m "${compose[@]}" up -d --no-build --wait --wait-timeout 600 "${recreate[@]}"
+up=(timeout --kill-after=15s 20m "${compose[@]}" up -d --no-build --wait --wait-timeout 600)
+if ! "${up[@]}" ${recreate[@]+"${recreate[@]}"}; then
+  nod_log "Nod Compose up failed; checking for unhealthy services" >&2
+  restart_unhealthy_services
+  if ! "${up[@]}"; then
+    nod_log "Nod Compose up still fails after restarting the unhealthy services" >&2
+    exit 1
+  fi
+fi
 if ((${#recreate[@]})); then
   nod_write_marker "$build_marker" "$version"
 fi
@@ -101,16 +188,7 @@ case "$probe_status" in
   0) ;;
   7|28|52|56)
     check_port_owner
-    last_recreate="$nod_dir/last-port-recreate"
-    last=0
-    [[ ! -s "$last_recreate" ]] || last=$(<"$last_recreate")
-    now=$(date +%s)
-    if [[ "$last" =~ ^[0-9]+$ ]] && ((now - 10#$last < 3600)); then
-      nod_log "Nod's loopback connection failed, server recreation is limited to once per hour" >&2
-      exit 1
-    fi
-    # Record the attempt before making changes so failed recreations are also rate limited.
-    nod_write_marker "$last_recreate" "$now"
+    claim_recovery "$nod_dir/last-port-recreate" 3600 "Nod server recreation after a loopback failure"
     nod_log "Nod's loopback connection failed (curl exit $probe_status), recreating the server (Colima #1660)"
     timeout --kill-after=15s 12m "${compose[@]}" up -d --no-build --no-deps --force-recreate --wait --wait-timeout 600 server
     if ! probe; then

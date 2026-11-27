@@ -65,6 +65,19 @@ check_user "T3's GUI service is running and serving its loopback environment" '
 '
 check "T3's Serve agent is loaded in the GUI session" \
   'launchctl print "gui/$(id -u)/com.dotfiles.t3-tailscale-serve" >/dev/null'
+check_user "T3's Serve agent reconciles at login and every 30 seconds" '
+  plist="$HOME/Library/LaunchAgents/com.dotfiles.t3-tailscale-serve.plist"
+  test "$(plutil -extract RunAtLoad raw -expect bool -o - "$plist")" = true &&
+    test "$(plutil -extract StartInterval raw -expect integer -o - "$plist")" = 30 &&
+    ! plutil -extract KeepAlive raw -o - "$plist" >/dev/null 2>&1
+'
+if [[ "$HOST" == lab-mini ]]; then
+  check_user "T3's Serve agent exits successfully while Tailscale is logged out" '
+    job="gui/$(id -u)/com.dotfiles.t3-tailscale-serve"
+    launchctl print "$job" | grep -Eq "^[[:space:]]*last exit code = 0$"
+  '
+  skip "T3 HTTPS mapping and pairing" "The lab is logged out of Tailscale"
+fi
 check "T3's service uses stable profile paths" "
   service_path=\$(/usr/libexec/PlistBuddy -c 'Print :EnvironmentVariables:PATH' \
     \"\$HOME/Library/LaunchAgents/com.t3tools.t3code.service.plist\") || exit 1
