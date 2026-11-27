@@ -8,12 +8,13 @@ terminal or browser.
 ```
 debian:bookworm-slim
   └── snic/nvim                          NeoVim + Treesitter + Mason LSPs
-       └── snic/devenv                   CLI/TUI tools (zsh, tmux, brew, starship, lazygit...)
+       └── snic/devenv                   CLI/TUI tools (zsh, tmux, starship, lazygit...)
             ├── snic/devenv-web-terminal  + ttyd (browser terminal, Catppuccin Macchiato)
             └── snic/devenv-web-desktop   + XFCE4 desktop via Selkies WebSocket streaming
 ```
 
-All images share a single user (`developer`) and PATH. No tool duplication.
+The images share the `developer` account and inherit their parent image's tool
+paths.
 
 ## Images
 
@@ -29,8 +30,34 @@ docker run -it --rm -v "$(pwd):/home/developer" snic/nvim
 
 ### snic/devenv
 
-Full CLI/TUI development environment. Adds Homebrew-based tools on top of nvim:
-zsh, tmux, starship, lazygit, delta, ripgrep, fd, bat, fzf, and more.
+Full CLI/TUI development environment with zsh, tmux, Starship, Lazygit, Delta,
+ripgrep, fd, bat, and fzf. The Debian base supplies NeoVim and the prebuilt
+Mason tools.
+
+A pinned `nixos/nix` builder copies `nix/` from the repository root and builds
+`path:/src/nix#devenv-env` using `nix/flake.lock`. The flake exposes
+`packages.x86_64-linux.devenv-env` and `packages.aarch64-linux.devenv-env`.
+The final stage copies the environment's runtime closure at its original
+`/nix/store` paths and links it at `/opt/devenv`. The environment supplies the
+CLI paths, a UTF-8 locale archive, and the CA bundle.
+
+To add a CLI shared with Home Manager, edit its list in [`nix/packages/`](../nix/packages/).
+The environment definition in [`devenv-env.nix`](../nix/images/devenv-env.nix)
+adds image-specific tools and filters packages by Linux architecture.
+[`container-exclude.nix`](../nix/images/container-exclude.nix) covers packages
+provided by a Debian layer or omitted from the image.
+
+Most tools from the old Brewfile build come directly from nixpkgs. Debian
+provides `/bin/zsh`, `knock` and `knockd` (from `knockd`), and `sfnt2woff` (from
+`woff-tools`). The Nix environment builds Cifer from pinned source and packages
+checksummed upstream releases of `pkgx`, `pdfcraft-cli`, and `photocraft-cli`.
+For the pinned Worktrunk 0.82.0, it uses the matching upstream Linux binaries
+to avoid the memory demand of the uncached Rust build.
+The Dockerfile installs the pinned Kimi CLI release with `uv` as `developer`.
+The image's nixpkgs import permits the pinned, archived community MinIO client
+to preserve `mc`, and allows the unfree tools needed by the image. The Nix
+builder packages checksummed HashiCorp releases of Packer, Terraform, and Vault
+because those BSL-licensed packages lack public Nix cache entries.
 
 ```bash
 # Interactive shell with workspace mounted
@@ -116,6 +143,9 @@ alias dlg='docker run -it --rm -v "$(pwd):/home/developer/workspace" snic/devenv
 ```
 
 ## Build & Test
+
+Run these commands from the repository root. The smoke workflow builds and
+tests all four images on native amd64 and arm64 runners with local image tags.
 
 ```bash
 # Build all images (order matters: nvim -> devenv -> web-*)
