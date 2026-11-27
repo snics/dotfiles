@@ -1,4 +1,5 @@
 # Security and networking tools
+brew "age" # Simple, modern and secure file encryption (admin keys for the fleet's sops secrets). [age](https://age-encryption.org/)
 brew "aircrack-ng" # A suite of tools to assess WiFi network security. [Aircrack-ng](https://www.aircrack-ng.org/)
 brew "binutils" # GNU binary tools for native development. [Binutils](https://www.gnu.org/software/binutils/)
 brew "binwalk" # Firmware analysis tool. [Binwalk](https://github.com/ReFirmLabs/binwalk)
@@ -18,6 +19,7 @@ brew "openssh" # OpenBSD freely-licensed SSH connectivity tools. [OpenSSH](https
 brew "pass" # The standard unix password manager. [Pass](https://www.passwordstore.org/)
 brew "pwgen" # Password generator. [Pwgen](https://github.com/tytso/pwgen)
 brew "socat" # Multipurpose relay (SOcket CAT). [Socat](http://www.dest-unreach.org/socat/)
+brew "sops" # Editor of encrypted files (nix/secrets, managed with _install/fleet.sh). [SOPS](https://getsops.io/)
 brew "sqlmap" # Automatic SQL injection and database takeover tool. [Sqlmap](https://sqlmap.org/)
 brew "ssh-copy-id" # Add a public key to a remote machine's authorized_keys file. [Ssh-copy-id](https://www.openssh.com/manual.html)
 brew "sysdig" # System-level exploration and troubleshooting tool. [Sysdig](https://sysdig.com/)
