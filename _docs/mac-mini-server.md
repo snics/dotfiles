@@ -91,8 +91,19 @@ back to a credentials file instead).
 | Codex | `codex login --device-auth` |
 | Claude Code settings / MCP servers | `bash ~/.dotfiles/_install/claude.sh` |
 | T3 Code per-account homes and overlays | `bash ~/.dotfiles/_install/t3.sh` |
-| T3 Code pairing | `~/.local/bin/t3 pair --tailscale --tailscale-serve-port 443`, scan/open on the MacBook desktop app and the iPhone app |
+| T3 Code pairing | once the mini is on the tailnet: see the snippet below; scan/open the pairing link in the MacBook desktop app and the iPhone app |
 | Nod | Open `https://<host>.<tailnet>.ts.net:8443`, log in with `NOD_AUTH_TOKEN` (see `just secrets-edit <host> nod`), connect **ChatGPT** (paste the callback URL when the browser ends on a dead page), connect Telegram |
+
+T3 Code pairing (as `<user>` on the mini). A LaunchAgent keeps a persistent Tailscale Serve route
+`https://<host>.<tailnet>.ts.net` → T3; the first request warms its certificate so `t3 pair` reuses
+that route instead of trying to create its own:
+
+```bash
+dns_name=$(tailscale status --json --peers=false | jq -er '.Self.DNSName | rtrimstr(".")') &&
+  curl -fsS --noproxy '*' --retry 5 --retry-all-errors --retry-max-time 60 --max-time 10 \
+    "https://$dns_name/.well-known/t3/environment" >/dev/null &&
+  ~/.local/bin/t3 pair --base-dir "$HOME/.t3" --tailscale --tailscale-serve-port 443
+```
 
 The first Nod start builds its images inside Colima (long, one-off); watch
 `~/Library/Logs/nod-up.log`.
