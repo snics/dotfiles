@@ -2,9 +2,27 @@
   config,
   host,
   inputs,
+  lib,
   ...
 }:
+let
+  homebrewTaps = lib.escapeShellArg "${
+    config.nix-homebrew.prefixes.${config.nix-homebrew.defaultArm64Prefix}.library
+  }/Taps";
+in
 {
+  # An official Homebrew keeps its taps in Library/Taps, git-ignored, so autoMigrate leaves them
+  # behind; with immutable taps nix-homebrew then stops with "Taps is in the way" — after it has
+  # already removed bin/brew, which aborts the whole activation. Move a real Taps directory aside
+  # first (once: afterwards Taps is a link into the store). The declared taps replace it.
+  system.activationScripts.setup-homebrew.text = lib.mkBefore ''
+    if [[ -d ${homebrewTaps} && ! -L ${homebrewTaps} ]]; then
+      homebrew_taps_backup=${homebrewTaps}.pre-nix-$(/bin/date +%Y%m%d%H%M%S)
+      echo "moving the existing Homebrew taps aside to $homebrew_taps_backup" >&2
+      /bin/mv ${homebrewTaps} "$homebrew_taps_backup"
+    fi
+  '';
+
   nix-homebrew = {
     enable = true;
     inherit (host) user;

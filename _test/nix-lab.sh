@@ -15,6 +15,8 @@
 #   up                 create (if needed) and boot the VM, install Nix
 #   snapshot           save the current VM as the pristine base (after `up`)
 #   reset              recreate the VM from the pristine base (fresh Mac + Nix)
+#   rebrew             put the image's official Homebrew (with third-party taps) back, so the
+#                      next workstation switch rehearses nix-homebrew's migration (after reset)
 #   sync               rsync the working tree into the VM (~/.dotfiles)
 #   ssh [cmd...]       open a shell or run a command in the VM
 #   switch [host]      sync + darwin-rebuild switch (default host: vm-test)
@@ -158,6 +160,22 @@ cmd_reset() {
   info "Reset done — fresh Mac with Nix, nothing applied yet"
 }
 
+# The image's Homebrew is an official install with third-party taps in Library/Taps, like a
+# MacBook before the cutover: `reset && rebrew && switch lab-workstation` rehearses autoMigrate.
+cmd_rebrew() {
+  boot
+  authorize_key
+  wait_ssh
+  run 'set -e
+    test -d /opt/homebrew.lab-disabled || { echo "no /opt/homebrew.lab-disabled (run reset first)" >&2; exit 1; }
+    if [ -e /opt/homebrew ]; then echo "/opt/homebrew exists; run reset first" >&2; exit 1; fi
+    sudo mv /opt/homebrew.lab-disabled /opt/homebrew
+    echo /opt/homebrew/bin | sudo tee /etc/paths.d/homebrew >/dev/null
+    printf "taps: "; ls /opt/homebrew/Library/Taps | tr "\n" " "; echo
+    /opt/homebrew/bin/brew --version | head -1'
+  info "Official Homebrew restored — next: $0 switch lab-workstation"
+}
+
 cmd_sync() {
   boot
   local ip
@@ -282,6 +300,7 @@ case "${1:-}" in
   up) shift; cmd_up "$@" ;;
   snapshot) shift; cmd_snapshot ;;
   reset) shift; cmd_reset ;;
+  rebrew) shift; cmd_rebrew ;;
   sync) shift; cmd_sync ;;
   ssh) shift; cmd_ssh "$@" ;;
   switch) shift; cmd_switch "$@" ;;
@@ -294,5 +313,5 @@ case "${1:-}" in
   status) cmd_status ;;
   stop) tart stop "$VM" ;;
   destroy) tart stop "$VM" 2>/dev/null || true; tart delete "$VM" ;;
-  *) sed -n '2,28p' "$0"; exit 1 ;;
+  *) sed -n '2,30p' "$0"; exit 1 ;;
 esac
