@@ -1,4 +1,4 @@
-# shellcheck shell=bash
+# shellcheck shell=bash disable=SC2016
 # Base role — every host. Sourced by `_test/nix-lab.sh verify`; helpers: check, check_not, check_user, skip.
 check "LocalHostName is $HOST" "test \"\$(scutil --get LocalHostName)\" = $HOST"
 check "HostName is $HOST" "test \"\$(scutil --get HostName)\" = $HOST"

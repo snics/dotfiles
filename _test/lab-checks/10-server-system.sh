@@ -1,4 +1,4 @@
-# shellcheck shell=bash
+# shellcheck shell=bash disable=SC2016
 # Server baseline. Sourced by `_test/nix-lab.sh verify`.
 if [[ "$HOST" == lab-mini ]]; then
   skip "computer sleep is disabled" "vm"
@@ -30,16 +30,22 @@ check "guest login is disabled" "test \"\$(defaults read /Library/Preferences/co
 check "console login is disabled" "test \"\$(defaults read /Library/Preferences/com.apple.loginwindow DisableConsoleAccess)\" = 1"
 check_user "Ghostty terminfo is available" "infocmp xterm-ghostty"
 
-# Capture `_test/nix-lab.sh switch lab-mini 2>&1 | tee <file>`, then pass LAB_SWITCH_LOG=<file> to verify.
+# Activation warnings, asserted against the transcript `_test/nix-lab.sh switch` saves
+# ($LAB_SWITCH_LOG). The warning must appear exactly when the VM really lacks auto-login.
 if [[ "$HOST" == lab-mini ]]; then
   skip "activation warns when FileVault is enabled" "vm"
-  if [[ -z "${LAB_SWITCH_LOG:-}" ]]; then
-    skip "activation warns when auto-login is unset" "set LAB_SWITCH_LOG to the switch transcript"
-  elif grep -Fxq 'WARNING: Automatic login is not configured. Enable it for unattended server restarts.' "$LAB_SWITCH_LOG"; then
-    echo "  OK    activation warns when auto-login is unset"
-    PASS=$((PASS + 1))
+  autologin_warning='WARNING: Automatic login is not configured. Enable it for unattended server restarts.'
+  if [[ ! -s "${LAB_SWITCH_LOG:-}" ]]; then
+    skip "activation warns exactly when auto-login is unset" "no switch transcript; run switch first"
+  elif run 'test -n "$(defaults read /Library/Preferences/com.apple.loginwindow autoLoginUser 2>/dev/null)"' 2>/dev/null; then
+    if grep -Fxq "$autologin_warning" "$LAB_SWITCH_LOG"; then
+      echo "  FAIL  no auto-login warning when auto-login is set"; FAIL=$((FAIL + 1))
+    else
+      echo "  OK    no auto-login warning when auto-login is set"; PASS=$((PASS + 1))
+    fi
+  elif grep -Fxq "$autologin_warning" "$LAB_SWITCH_LOG"; then
+    echo "  OK    activation warns when auto-login is unset"; PASS=$((PASS + 1))
   else
-    echo "  FAIL  activation warns when auto-login is unset"
-    FAIL=$((FAIL + 1))
+    echo "  FAIL  activation warns when auto-login is unset"; FAIL=$((FAIL + 1))
   fi
 fi

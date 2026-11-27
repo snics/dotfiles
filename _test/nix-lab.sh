@@ -162,15 +162,24 @@ cmd_sync() {
 
 flake_ref() { echo "path:/Users/$GUEST_USER/$GUEST_REPO/nix"; }
 
+SWITCH_LOG="$STATE_DIR/$VM-last-switch.log"
+
 cmd_switch() {
-  local host="${1:-vm-test}"
+  local host="${1:-lab-mini}" rc=0
   cmd_sync
-  info "darwin-rebuild switch --flake $(flake_ref)#$host"
+  info "darwin-rebuild switch --flake $(flake_ref)#$host (log: $SWITCH_LOG)"
   if run 'test -x /run/current-system/sw/bin/darwin-rebuild' 2>/dev/null; then
-    run "sudo -H /run/current-system/sw/bin/darwin-rebuild switch --flake '$(flake_ref)#$host'"
+    run "sudo -H /run/current-system/sw/bin/darwin-rebuild switch --flake '$(flake_ref)#$host'" 2>&1 \
+      | tee "$SWITCH_LOG" || rc=$?
   else
-    run "sudo -H $NIX --extra-experimental-features 'nix-command flakes' run '$(flake_ref)#darwin-rebuild' -- switch --flake '$(flake_ref)#$host'"
+    # First switch: use the darwin-rebuild that matches the host's channel.
+    local attr=darwin-rebuild channel
+    channel="$(run "$NIX --extra-experimental-features 'nix-command flakes' eval --raw '$(flake_ref)#lib.hosts.$host.channel'")"
+    [[ "$channel" == stable ]] && attr=darwin-rebuild-stable
+    run "sudo -H $NIX --extra-experimental-features 'nix-command flakes' run '$(flake_ref)#$attr' -- switch --flake '$(flake_ref)#$host'" 2>&1 \
+      | tee "$SWITCH_LOG" || rc=$?
   fi
+  return "$rc"
 }
 
 cmd_build() {
@@ -230,7 +239,9 @@ skip() { echo "  SKIP  $1 ($2)"; SKIP=$((SKIP + 1)); }
 cmd_verify() {
   HOST="${1:-lab-mini}"
   HOST_USER="${LAB_USER:-$GUEST_USER}"
-  export HOST HOST_USER
+  # Transcript of the last `switch` (checks may assert on activation output).
+  LAB_SWITCH_LOG="${LAB_SWITCH_LOG:-$SWITCH_LOG}"
+  export HOST HOST_USER LAB_SWITCH_LOG
   boot
   wait_ssh
   local f
