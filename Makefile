@@ -483,7 +483,7 @@ secrets-edit: ## Edit a host's secret group with sops (host= group=)
 	@bash $(REPO)/_install/fleet.sh secrets-edit "$$host" "$$group"
 
 nod-secrets: ## Generate Nod's .env into nix/secrets/<host>/nod.yaml (host= [force=1]; never overwrites otherwise)
-	@bash $(REPO)/_install/fleet.sh nod-secrets "$$host" $(if $(force),--force,)
+	@bash $(REPO)/_install/fleet.sh nod-secrets "$$host" $(if $(filter 1 true yes,$(force)),--force,)
 
 tailscale-authkey: ## Store a Tailscale auth key (read from stdin) in nix/secrets/<host>/tailscale.yaml (host=)
 	@bash $(REPO)/_install/fleet.sh tailscale-authkey "$$host"
@@ -491,8 +491,8 @@ tailscale-authkey: ## Store a Tailscale auth key (read from stdin) in nix/secret
 fleet-key: ## Create ~/.ssh/id_ed25519_fleet (if missing) and publish its .pub in nix/keys/ssh/
 	@bash $(REPO)/_install/fleet.sh fleet-key
 
-deploy: ## Deploy a host over SSH: git pull --ff-only + darwin-rebuild switch (host=; pushed commits only)
-	@bash $(REPO)/_install/fleet.sh deploy "$$host"
+deploy: ## Deploy a host over SSH via fleet-apply (host= [address=]; pushed + signed commits only)
+	@bash $(REPO)/_install/fleet.sh deploy "$$host" $${address:+"$$address"}
 
 fleet-test: ## Offline tests for the fleet tooling (temporary registry copy, fake sops/ssh)
 	@bash $(REPO)/_test/fleet-test.sh

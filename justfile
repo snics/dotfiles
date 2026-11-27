@@ -592,8 +592,8 @@ fleet-key:
     @bash {{ REPO }}/_install/fleet.sh fleet-key
 
 # Deploy a host over SSH: git pull --ff-only + darwin-rebuild switch (pushed commits only)
-deploy host:
-    @bash {{ REPO }}/_install/fleet.sh deploy {{ quote(host) }}
+deploy host address="":
+    @bash {{ REPO }}/_install/fleet.sh deploy {{ quote(host) }} {{ if address == "" { "" } else { quote(address) } }}
 
 # Offline tests for the fleet tooling (temporary registry copy, fake sops/ssh)
 fleet-test:

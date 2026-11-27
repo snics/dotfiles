@@ -16,7 +16,7 @@
 #                              Nod's .env (setup.sh format) → nix/secrets/<host>/nod.yaml (key env)
 #   tailscale-authkey <host>   auth key from stdin → nix/secrets/<host>/tailscale.yaml (key authkey)
 #   fleet-key                  create ~/.ssh/id_ed25519_fleet if missing and publish its .pub
-#   deploy <host>              over SSH: git pull --ff-only + darwin-rebuild switch on the host
+#   deploy <host> [address]    over SSH: pull the host's checkout, then sudo fleet-apply <your HEAD>
 #
 # Arguments may also be written key=value (name= role= user= features= computer-name=
 # ssh-host= host= address= group=): `just host-add name=mini-01 role=server user=nico`.
@@ -422,24 +422,26 @@ cmd_fleet_key() {
 # Runs on the host via `sh -c`: $1 checkout, $2 host, $3 local commit, $4 local branch.
 # shellcheck disable=SC2016 # expanded on the host
 DEPLOY_SCRIPT='set -e
+# $1 checkout (configs), $2 host, $3 commit to deploy, $4 workstation branch
 cd "$1"
-git pull --ff-only
-rev=$(git rev-parse HEAD)
-echo "==> $2 at $(git rev-parse --abbrev-ref HEAD) $(git log -1 --format="%h %s")"
-if [ "$rev" != "$3" ]; then
-  echo "WARNING: $2 is at $rev, your checkout ($4) at $3 - deploying what $2 tracks" >&2
+if git pull --ff-only; then :; else
+  echo "WARNING: could not fast-forward $1 — the configs it links stay as they are" >&2
 fi
-# darwin-rebuild may restart tailscaled, and with Tailscale SSH this very session lives inside
-# it. Run the switch in a detached tmux session so a dropped connection cannot kill it halfway;
-# stream its log meanwhile. Log: ~/Library/Logs/fleet-deploy.log (exit code in *.status).
+if [ "$(git rev-parse HEAD)" != "$3" ]; then
+  echo "WARNING: $1 is at $(git rev-parse --short HEAD), not $(echo "$3" | cut -c1-12) ($4) — the system is switched to $3 regardless" >&2
+fi
+# fleet-apply (root, the only passwordless sudo command) switches to exactly this signed,
+# pushed commit from a root-owned clone. It may restart tailscaled, and with Tailscale SSH
+# this very session lives inside it: run it in a detached tmux session so a dropped
+# connection cannot kill it, and stream its log. Log: ~/Library/Logs/fleet-deploy.log.
 log="$HOME/Library/Logs/fleet-deploy.log"
 status="$log.status"
 mkdir -p "$HOME/Library/Logs"
 rm -f "$status"
 : >"$log"
 tmux=$(command -v tmux || echo "/etc/profiles/per-user/$(id -un)/bin/tmux")
-"$tmux" new-session -d -s "fleet-deploy-$$" -e "FLAKE=$1/nix#$2" -e "LOG=$log" -e "STATUS=$status" \
-  "sudo -n -H /run/current-system/sw/bin/darwin-rebuild switch --flake \"\$FLAKE\" >>\"\$LOG\" 2>&1; echo \$? >\"\$STATUS\""
+"$tmux" new-session -d -s "fleet-deploy-$$" -e "REV=$3" -e "LOG=$log" -e "STATUS=$status" \
+  "sudo -n /run/current-system/sw/bin/fleet-apply \"\$REV\" >>\"\$LOG\" 2>&1; echo \$? >\"\$STATUS\""
 tail -n +1 -f "$log" &
 tailer=$!
 while [ ! -s "$status" ]; do sleep 2; done
@@ -448,15 +450,18 @@ kill "$tailer" 2>/dev/null || true
 exit "$(cat "$status")"'
 
 cmd_deploy() {
-  parse_args "host" "$@"
+  parse_args "host address" "$@"
   local host="$A_host" ssh_host user path branch upstream ahead rev rc
+  local ssh_opts=(-o ConnectTimeout=15)
   [ -n "$host" ] || die "usage: deploy <host>"
   need_host "$host"
   if [ "$(reg get -- "$host" vm)" = true ]; then
     die "$host is a lab VM — apply it with _test/nix-lab.sh switch $host (just lab-switch $host)"
   fi
-  ssh_host="$(reg get -- "$host" sshHost)"
+  ssh_host="${A_address:-$(reg get -- "$host" sshHost)}"
   user="$(reg get -- "$host" user)"
+  # The fleet key is not one of ssh's default identities; offer it explicitly.
+  if [ -f "$HOME/.ssh/id_ed25519_fleet" ]; then ssh_opts+=(-i "$HOME/.ssh/id_ed25519_fleet"); fi
   path="$(reg get -- "$host" dotfilesPath)"
   case "$ssh_host" in -*) die "refusing sshHost '$ssh_host' (looks like an ssh option)" ;; esac
   git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1 ||
@@ -475,13 +480,14 @@ cmd_deploy() {
   rev="$(git -C "$ROOT" rev-parse HEAD)"
   info "Deploying $host as $user@$ssh_host ($branch at ${rev:0:12})"
   set +e
-  ssh -l "$user" -o ConnectTimeout=15 "$ssh_host" \
+  ssh -l "$user" "${ssh_opts[@]}" "$ssh_host" \
     "sh -c $(shell_quote "$DEPLOY_SCRIPT") fleet-deploy $(shell_quote "$path") $(shell_quote "$host") $rev $(shell_quote "$branch")"
   rc=$?
   set -e
   [ "$rc" -eq 0 ] || die "deploy of $host failed (exit $rc). If the connection dropped, the switch keeps" \
-    "running on $host — see ~/Library/Logs/fleet-deploy.log there. If sudo wanted a password, the host has" \
-    "not applied the server role yet (passwordless darwin-rebuild) — run bootstrap-nix.sh on it first."
+    "running on $host — see ~/Library/Logs/fleet-deploy.log there. fleet-apply refuses commits that are" \
+    "not pushed or not signed by a key in nix/keys/gpg/deploy-signers.asc. If sudo wanted a password," \
+    "the host has not applied the server role yet — run bootstrap-nix.sh on it first."
 }
 
 main() {

@@ -2,8 +2,15 @@
 
 echo -e "Install Claude CLI config...."
 
-# Symlink claude config (mcp-servers.json etc.)
-stow claude
+DOTFILES_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# Symlink claude config (mcp-servers.json etc.) — explicit source/target so it works from
+# any directory. Nix-only servers have no stow (and nothing here needs a link there).
+if command -v stow >/dev/null 2>&1; then
+    stow -d "$DOTFILES_ROOT" -t "$HOME" claude
+else
+    echo -e "  stow not installed — skipping the claude stow package"
+fi
 
 # settings.json is intentionally NOT symlinked: Claude Code rewrites it in place
 # (atomic rename) on every config change, which destroys the stow symlink and

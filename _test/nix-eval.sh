@@ -64,7 +64,12 @@ cmd_eval() {
   ensure_up
   local hosts=("$@")
   if [[ ${#hosts[@]} -eq 0 ]]; then
-    mapfile -t hosts < <(cmd_hosts)
+    # Not `mapfile < <(cmd_hosts)`: a failing process substitution would leave an empty
+    # list and "evaluate" zero hosts successfully.
+    local list
+    list="$(cmd_hosts)" || die "could not list the hosts in nix/hosts/hosts.toml"
+    mapfile -t hosts <<<"$list"
+    [[ -n "${hosts[0]:-}" ]] || die "the registry lists no hosts"
   fi
   local failed=0
   for h in "${hosts[@]}"; do

@@ -3,8 +3,8 @@
   pkgsUnstable,
   lib,
 }:
+# No gnupg on servers: nothing signs there (git signing is off, see
+# modules/home/server/git.nix), and the cached build ships the pinentry-mac GUI.
 [
   pkgs.gitleaks
-  # No pinentry-mac.app: a passphrase prompt must stay in the terminal on headless Macs.
-  (pkgs.gnupg.override { guiSupport = false; })
 ]

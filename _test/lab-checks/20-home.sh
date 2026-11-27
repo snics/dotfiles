@@ -7,7 +7,7 @@ check_user "zsh login exits without writing to stderr" '
 
 check_user "all server tools are on the login PATH" '
   for tool in git rg fd fzf bat eza zoxide atuin starship nvim tmux lazygit jq yq gh \
-    node pnpm bun uv python3 go rustup direnv gpg gitleaks claude codex herdr wt hunk tuicr; do
+    node pnpm bun uv python3 go rustup direnv gitleaks claude codex herdr wt hunk tuicr; do
     command -v "$tool" >/dev/null || exit 1
   done
 '

@@ -22,8 +22,17 @@ check "SSH allows only $HOST_USER" "test \"\$(sudo -n /usr/sbin/sshd -T | awk '\
 if [[ "$HOST" == lab-mini ]]; then
   check "SSH password authentication is available before adding fleet keys" "sudo -n /usr/sbin/sshd -T | grep -Fxq 'passwordauthentication yes'"
 fi
-check "fleet sudoers grants passwordless darwin-rebuild only" \
-  "test \"\$(sudo -n awk '/^[[:space:]]*#/ { next } /NOPASSWD[[:space:]]*:/' /etc/sudoers.d/10-nix-darwin-extra-config)\" = '$HOST_USER ALL=(root) NOPASSWD: /run/current-system/sw/bin/darwin-rebuild'"
+check "fleet sudoers grants passwordless fleet-apply only" \
+  "test \"\$(sudo -n awk '/^[[:space:]]*#/ { next } /NOPASSWD[[:space:]]*:/' /etc/sudoers.d/10-nix-darwin-extra-config)\" = '$HOST_USER ALL=(root) NOPASSWD: /run/current-system/sw/bin/fleet-apply'"
+check "fleet-apply rejects anything but a full commit sha" \
+  "sudo -n /run/current-system/sw/bin/fleet-apply main 2>&1 | grep -q 'usage: sudo fleet-apply'"
+# Clones the public repo into /var/lib/fleet/dotfiles (root-owned); an unknown commit must be refused.
+check "fleet-apply refuses a commit that is not on the fleet repo" \
+  "sudo -n /run/current-system/sw/bin/fleet-apply 0000000000000000000000000000000000000000 2>&1 | grep -q 'is not on any branch'"
+# 552b21dd is on github.com/snics/dotfiles master but unsigned: pushed is not enough.
+check "fleet-apply refuses a pushed but unsigned commit" \
+  "sudo -n /run/current-system/sw/bin/fleet-apply 552b21ddcf8bc4bb622d1cbf68f57732c8e51b7d 2>&1 | grep -q 'not signed by a deploy signer'"
+check "fleet-apply's clone is root-owned" "test \"\$(stat -f %Su /var/lib/fleet/dotfiles)\" = root"
 
 check "the nix-darwin sudoers file (deploy rule) parses" "sudo -n visudo -c -f /etc/sudoers.d/10-nix-darwin-extra-config"
 
