@@ -65,7 +65,6 @@ in
     # Fully qualified names use nix-darwin's per-formula tap trust.
     brews = [
       "j0urneyk/tap/herdrctx"
-      "kimi-cli"
       "pkgx"
       "trash"
     ];
@@ -127,6 +126,8 @@ in
       "stats"
       "superhuman"
       "t3-code@nightly"
+      # The GUI variant: only it can use an exit node (decisions log "Remote access").
+      "tailscale-app"
       "the-unarchiver"
       "thebrowsercompany-dia"
       "todoist-app"

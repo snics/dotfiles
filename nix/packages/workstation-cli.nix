@@ -22,4 +22,5 @@ with pkgs;
   yubikey-manager # Homebrew: ykman
   zapp
 ]
-++ [ pkgsUnstable.gemini-cli ]
+# Antigravity CLI (`agy`) replaces Gemini CLI, which Google retired in June 2026.
+++ [ pkgsUnstable.antigravity-cli ]

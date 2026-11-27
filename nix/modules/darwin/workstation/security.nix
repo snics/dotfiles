@@ -21,6 +21,14 @@ in
   system.defaults = {
     loginwindow.LoginwindowText =
       if host.loginwindowText == null then "If found, please contact the owner" else host.loginwindowText;
+    # macOS defaults on purpose (decided 2026-11-27): the old _macOS/settings.sh turned the
+    # download quarantine dialog and disk image verification off.
+    LaunchServices.LSQuarantine = true;
+    CustomUserPreferences."com.apple.frameworks.diskimages" = {
+      skip-verify = false;
+      skip-verify-locked = false;
+      skip-verify-remote = false;
+    };
     CustomSystemPreferences."/Library/Preferences/com.apple.loginwindow" = {
       AdminHostInfo = "HostName";
       showInputMenu = true;

@@ -2,7 +2,7 @@
 [[ "$ROLE" == workstation ]] || return 0
 
 check_user "workstation tools resolve to Nix on the login PATH" '
-  for tool in age dockutil gpg python3.12 revolver sops nvim; do
+  for tool in age agy dockutil gpg python3.12 revolver sops nvim; do
     path=$(command -v "$tool") && resolved=$(realpath "$path") || exit 1
     case "$resolved" in
       /nix/store/*) ;;

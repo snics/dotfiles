@@ -245,8 +245,7 @@ ignored_commands = [
   # AI agents (interactive sessions)
   "claude",
   "codex",
-  "gemini",
-  "kimi",
+  "agy",
   "herdr",
   "herdrctx",
   # System monitors

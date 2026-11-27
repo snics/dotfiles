@@ -84,6 +84,11 @@ check_user "workstations follow the automatic time zone (none pinned)" \
   "! grep -q 'settimezone' /run/current-system/activate"
 check_workstation_default com.apple.controlcenter BatteryShowPercentage 1 -currentHost
 check_workstation_default com.apple.ImageCapture disableHotPlug 1 -currentHost
+# Download quarantine and disk image verification stay at the macOS defaults.
+check_workstation_default com.apple.LaunchServices LSQuarantine 1
+for ws_diskimages_key in skip-verify skip-verify-locked skip-verify-remote; do
+  check_workstation_default com.apple.frameworks.diskimages "$ws_diskimages_key" 0
+done
 
 # The native option "Other" is serialized as PfLo in Finder's preferences.
 check_workstation_default com.apple.finder NewWindowTarget PfLo
