@@ -10,8 +10,8 @@ echo ""
 # Enable highlight hover effect for the grid view of a stack (Dock)
 defaults write com.apple.dock mouse-over-hilite-stack -bool true
 
-# Set the icon size of Dock items to 45 pixels
-defaults write com.apple.dock tilesize -int 40
+# Set the icon size of Dock items to 49 pixels
+defaults write com.apple.dock tilesize -int 49
 
 # Change minimize/maximize window effect
 defaults write com.apple.dock mineffect -string "scale"

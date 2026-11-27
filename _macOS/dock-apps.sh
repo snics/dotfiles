@@ -48,6 +48,7 @@
 # shellcheck disable=SC2034
 DOCK_APPS=(
   "/System/Applications/System Settings.app"
+  "/Applications/Elgato Wave Link.app"
   "/Applications/Spotify.app"
   "SPACER"
   "/Applications/Google Chrome.app"
@@ -60,6 +61,7 @@ DOCK_APPS=(
   "/Applications/Obsidian.app"
   "/Applications/Reader.app"
   "/Applications/Ghostty.app"
+  "/Applications/T3 Code (Nightly).app"
   "/Applications/Zed.app"
   "/Applications/GitKraken.app"
   "SPACER"
