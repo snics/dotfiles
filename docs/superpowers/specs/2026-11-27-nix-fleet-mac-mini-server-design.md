@@ -193,7 +193,7 @@ its SSH host key). A feature uses a secret group only if `nix/secrets/<host>/<gr
 3. Workstation: `just host-register <name>` (keyscan → age → registry → `.sops.yaml` →
    `sops updatekeys`), `just nod-secrets <name>`, optional Tailscale auth key → commit, push,
    `just deploy <name>`.
-4. Mini, once: auto-login (System Settings), sign-ins (Tailscale if no auth key, `clauth`, Codex,
+4. Mini, once: auto-login (System Settings), sign-ins (Tailscale if no auth key, Claude per T3 home, Codex,
    T3 pairing, Nod ChatGPT + Telegram), `_install/{claude,t3}.sh`.
 5. Acceptance tests (§7).
 
