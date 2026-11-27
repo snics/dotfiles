@@ -76,6 +76,8 @@ in
   # Recover immediately on a completed switch, before Home Manager activation.
   system.activationScripts.postActivation.text = lib.mkBefore ''
     ${recoverTailscaled}
-    /bin/launchctl kickstart system/${prefsLabel} >/dev/null 2>&1 || true
+    # Bounded: kickstart waits for the spawn, and a job stuck in "spawn scheduled" would hang the
+    # whole activation (seen in the lab). The job's StartInterval retries within a minute anyway.
+    ${pkgs.coreutils}/bin/timeout 10s /bin/launchctl kickstart system/${prefsLabel} >/dev/null 2>&1 || true
   '';
 }
