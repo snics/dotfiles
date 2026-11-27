@@ -12,11 +12,15 @@ with pkgs;
   git-filter-repo
   git-lfs
   glab
-  (pkgs.hunk or pkgsUnstable.hunk)
   jjui
   jujutsu
   lazygit
   lefthook
-  (pkgs.tuicr or pkgsUnstable.tuicr)
-  worktrunk
+]
+# Tools whose configs in this repo track their latest release (worktrunk, hunk, tuicr)
+# come from unstable on every host; the stable 26.05 builds reject newer config keys.
+++ [
+  pkgsUnstable.hunk
+  pkgsUnstable.tuicr
+  pkgsUnstable.worktrunk
 ]

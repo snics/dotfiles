@@ -8,5 +8,5 @@
 [
   pkgsUnstable.claude-code
   pkgsUnstable.codex
-  pkgs.gemini-cli
+  pkgsUnstable.gemini-cli
 ]

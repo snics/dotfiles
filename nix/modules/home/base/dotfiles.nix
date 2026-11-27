@@ -1,8 +1,22 @@
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  host,
+  ...
+}:
 {
   options.my.dotfiles.links = lib.mkOption {
     type = lib.types.attrsOf lib.types.str;
     description = "Paths relative to the home directory mapped to paths relative to the dotfiles checkout.";
+  };
+
+  # Workstations still link their configs with GNU Stow; taking them over is part of the
+  # Stow → Home Manager migration (Spec 3, needs `stow -D` first). Until then only
+  # servers let Home Manager create the links.
+  options.my.dotfiles.manageLinks = lib.mkOption {
+    type = lib.types.bool;
+    default = host.role == "server";
+    description = "Whether Home Manager creates the my.dotfiles.links symlinks on this host.";
   };
 
   config = {
@@ -38,8 +52,10 @@
       ".local/bin/herdr-launch" = "herdr/.local/bin/herdr-launch";
     };
 
-    home.file = lib.mapAttrs (_: path: {
-      source = config.lib.file.mkOutOfStoreSymlink "${config.my.dotfiles.path}/${path}";
-    }) config.my.dotfiles.links;
+    home.file = lib.mkIf config.my.dotfiles.manageLinks (
+      lib.mapAttrs (_: path: {
+        source = config.lib.file.mkOutOfStoreSymlink "${config.my.dotfiles.path}/${path}";
+      }) config.my.dotfiles.links
+    );
   };
 }
