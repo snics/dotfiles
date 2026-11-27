@@ -6,11 +6,11 @@ check "tailscaled is running in the system launchd domain" \
   "sudo launchctl print system/com.tailscale.tailscaled | grep -Eq '^[[:space:]]*state = running$'"
 check "tailscaled has KeepAlive enabled" \
   'test "$(/usr/libexec/PlistBuddy -c "Print :KeepAlive" /Library/LaunchDaemons/com.tailscale.tailscaled.plist)" = true'
-check_user "the running tailscaled matches the fleet package version" "
+check_user "the Tailscale CLI and running daemon match the fleet package version" "
   set -o pipefail
   expected=\$(nix eval --raw \"path:\$HOME/.dotfiles/nix#darwinConfigurations.$HOST.config.services.tailscale.package.version\") &&
-  daemon=\$(sudo /run/current-system/sw/bin/tailscale version --daemon --json | jq -er '.daemonLong | split(\"-\")[0]') &&
-  test \"\$daemon\" = \"\$expected\"
+  sudo /run/current-system/sw/bin/tailscale version --daemon --json |
+    jq -e --arg expected \"\$expected\" '.short == \$expected and (.daemonLong | split(\"-\")[0]) == \$expected'
 "
 
 if [[ "$HOST" == lab-mini ]]; then
