@@ -119,10 +119,6 @@ RUN --mount=type=bind,source=zsh,target=/tmp/src/zsh \
 
 USER developer
 
-# Install the pinned Kimi CLI release using the image's Python.
-RUN UV_PYTHON_DOWNLOADS=never uv tool install --no-cache \
-    --python /opt/devenv/bin/python3.13 'kimi-cli==1.50.0'
-
 # ── Zimfw + TPM + bat cache (one layer) ─────────────────
 # 1. zimfw install clones all modules (including zim-starship)
 # 2. zim-starship only generates starship-init.zsh when init.zsh is *sourced*,

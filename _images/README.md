@@ -51,13 +51,12 @@ Debian supplies `/bin/zsh`, `knock`, `knockd`, and `sfnt2woff`. The shared
 checksummed Linux and macOS releases for `pkgx`, `pdfcraft-cli`, and
 `photocraft-cli`. The image uses the upstream Worktrunk 0.82.0 Linux binaries
 to avoid the uncached Rust build's memory demand.
-The Dockerfile installs the pinned Kimi CLI release with `uv` as `developer`.
 
-The public image excludes Claude Code and Zapp. Its unfree allowlist covers
+The public image excludes Claude Code, Antigravity CLI and Zapp (licences forbid redistribution). Its unfree allowlist covers
 only Packer, Terraform, and Vault, packaged from checksummed HashiCorp BSL
 releases. Use `aws s3` or `s3cmd` for S3-compatible storage after the upstream
-MinIO client was archived. Gemini CLI is omitted because the pinned nixpkgs
-marks it for removal.
+MinIO client was archived. Workstations replaced Gemini CLI with
+Antigravity CLI; Kimi CLI was dropped.
 
 The default `python3` is 3.13 with NumPy, and `python3.12` is also available.
 GNU binutils use the `g` prefix so Debian's toolchain can find its own linker.

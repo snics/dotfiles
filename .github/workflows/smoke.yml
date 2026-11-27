@@ -180,7 +180,6 @@ jobs:
             docker compose version
             docker buildx version
             pkgx --version
-            kimi --version
             npm_probe=$(mktemp -d)
             printf "%s\n" "{\"name\":\"devenv-npm-probe\",\"version\":\"1.0.0\",\"bin\":\"cli.js\"}" > "$npm_probe/package.json"
             printf "%s\n" "#!/usr/bin/env node" "console.log(process.version)" > "$npm_probe/cli.js"

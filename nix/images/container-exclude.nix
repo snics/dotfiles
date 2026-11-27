@@ -5,9 +5,9 @@
   "neovim" # snic/nvim supplies the editor and its prebuilt plugins.
   "zsh" # Debian supplies /bin/zsh for the login shell and tmux config.
 
-  # Restricted packages and the deprecated Gemini CLI.
+  # Not redistributable in a public image.
+  "antigravity-cli"
   "claude-code"
-  "gemini-cli"
   "zapp"
 
   # macOS desktop and virtualization tools.
