@@ -27,7 +27,7 @@ ALL_PACKAGES := $(CLI_PACKAGES) $(GUI_PACKAGES)
         nix-install nix-build nix-switch nix-rollback nix-list nix-check nix-fmt nix-update \
         lab-up lab-snapshot lab-reset lab-switch lab-bootstrap lab-verify lab-ssh lab-stop \
         host-add host-register sops-config secrets-init secrets-edit nod-secrets tailscale-authkey \
-        fleet-key deploy fleet-test
+        fleet-key deploy fleet-test nix-test
 
 # ── Full Setup ──────────────────────────────────────────
 
@@ -496,6 +496,10 @@ deploy: ## Deploy a host over SSH via fleet-apply (host= [address=]; pushed + si
 
 fleet-test: ## Offline tests for the fleet tooling (temporary registry copy, fake sops/ssh)
 	@bash $(REPO)/_test/fleet-test.sh
+
+nix-test: fleet-test ## All offline fleet tests: fleet tooling, server agent scripts, Dock list sync
+	@bash $(REPO)/_test/server-agents-test.sh
+	@bash $(REPO)/_test/dock-sync-test.sh
 
 # ── Help ────────────────────────────────────────────────
 

@@ -599,6 +599,11 @@ deploy host address="":
 fleet-test:
     @bash {{ REPO }}/_test/fleet-test.sh
 
+# All offline fleet tests: fleet tooling, server agent scripts, Dock list sync (Nix via the eval VM)
+nix-test: fleet-test
+    @bash {{ REPO }}/_test/server-agents-test.sh
+    @bash {{ REPO }}/_test/dock-sync-test.sh
+
 # ── Help ───────────────────────────────────────────────
 
 # Show available recipes
