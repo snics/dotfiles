@@ -70,13 +70,36 @@ def parse_toml(text: str, origin: str) -> dict:
         raise FleetError(f"{origin}: {e}") from None
 
 
-def read_registry(root: Path) -> tuple[str, dict]:
+def read_registry_text(root: Path) -> str:
     path = root / REGISTRY
     try:
-        text = path.read_text(encoding="utf-8")
+        return path.read_text(encoding="utf-8")
     except FileNotFoundError:
         raise FleetError(f"{REGISTRY} not found in {root}") from None
+
+
+def read_registry(root: Path) -> tuple[str, dict]:
+    text = read_registry_text(root)
     return text, parse_toml(text, str(REGISTRY))
+
+
+# A table header — [name], ["name"], ['name'], spaces and a trailing comment allowed — for the
+# host check on Pythons without tomllib (the Command Line Tools' 3.9 that bootstrap.sh meets).
+TABLE_HEADER_RE = re.compile(r"""\s*\[\s*(?:"([^"\\]*)"|'([^']*)'|([A-Za-z0-9_-]+))\s*\]\s*(?:#.*)?""")
+
+
+def host_names(text: str, origin: str) -> list:
+    """Names of the host tables: parsed with tomllib, or by their headers without it."""
+    try:
+        import tomllib  # noqa: F401
+    except ImportError:
+        names = []
+        for line in text.splitlines():
+            m = TABLE_HEADER_RE.fullmatch(line)
+            if m:
+                names.append(next(g for g in m.groups() if g is not None))
+        return names
+    return [name for name, table in parse_toml(text, origin).items() if isinstance(table, dict)]
 
 
 def host_table(data: dict, name: str) -> dict:
@@ -627,7 +650,7 @@ def main(argv: list[str]) -> int:
     p.add_argument("--computer-name", default="")
     p.add_argument("--ssh-host", default="")
 
-    p = sub.add_parser("exists", help="exit 0 if the host is in the registry")
+    p = sub.add_parser("exists", help="exit 0 if the host is in the registry (works without tomllib)")
     p.add_argument("host")
 
     p = sub.add_parser("get", help="print a normalised registry value")
@@ -685,8 +708,8 @@ def main(argv: list[str]) -> int:
         for w in warnings:
             print(f"WARNING: {w}", file=sys.stderr)
     elif args.cmd == "exists":
-        _, data = read_registry(root)
-        host_table(data, args.host)
+        if args.host not in host_names(read_registry_text(root), str(REGISTRY)):
+            raise FleetError(f"unknown host '{args.host}' — not in {REGISTRY} (add it with `just host-add`)")
     elif args.cmd == "get":
         _, data = read_registry(root)
         entry = normalized(args.host, host_table(data, args.host))

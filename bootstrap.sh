@@ -37,9 +37,18 @@ parse_args() {
     done
 }
 
+# Whether <host> has a table in nix/hosts/hosts.toml — read as TOML ([pikachu], ["pikachu"] and
+# ['pikachu'] alike) by _install/fleet_registry.py, which also runs on the Command Line Tools'
+# Python 3.9 of a fresh Mac. Only without Python (or the helper): the table headers by pattern.
 registered() {
-    [[ "$1" =~ $NAME_RE ]] &&
-        grep -Eq "^[[:space:]]*\[[[:space:]]*\"?$1\"?[[:space:]]*\][[:space:]]*(#.*)?$" "$DOTFILES/nix/hosts/hosts.toml" 2>/dev/null
+    local py helper="$DOTFILES/_install/fleet_registry.py"
+    [[ "$1" =~ $NAME_RE ]] || return 1
+    for py in python3 /usr/bin/python3; do
+        if [[ ! -f "$helper" ]] || ! command -v "$py" >/dev/null 2>&1; then continue; fi
+        "$py" "$helper" --root "$DOTFILES" exists "$1" >/dev/null 2>&1
+        return
+    done
+    grep -Eq "^[[:space:]]*\[[[:space:]]*(\"$1\"|'$1'|$1)[[:space:]]*\][[:space:]]*(#.*)?$" "$DOTFILES/nix/hosts/hosts.toml" 2>/dev/null
 }
 
 # The Nix path needs macOS and a host from nix/hosts/hosts.toml; Homebrew + Stow stays the default

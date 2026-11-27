@@ -7,8 +7,10 @@
 # instances instead of the casks' variable fonts; cascadia-code and ubuntu-classic also bring the
 # sibling families (Cascadia Code, Ubuntu Mono/Condensed).
 #
-# Homebrew put the cask fonts into ~/Library/Fonts; until they are uninstalled at the cutover,
-# macOS sees each family twice (harmless; Font Book flags duplicates).
+# Homebrew put the cask fonts into ~/Library/Fonts, and homebrew.onActivation.cleanup = "none"
+# keeps them: macOS sees each family twice (harmless; Font Book flags duplicates) until
+# `just retire-font-casks` uninstalls exactly these casks — each once its Nix font is installed
+# (_install/retire-font-casks.sh, _docs/workstation-cutover.md).
 { pkgs, ... }:
 {
   fonts.packages = with pkgs; [

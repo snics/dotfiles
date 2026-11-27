@@ -7,6 +7,8 @@
 
 SHELL := /bin/bash
 DOTFILES := $(HOME)/.dotfiles
+# Stops Homebrew + Stow steps where nix-darwin / Home Manager own the job (_lib/nix-guard.sh).
+GUARD := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))/_lib/nix-guard.sh
 
 # Stow package lists (CLI = universal, GUI = macOS only)
 CLI_PACKAGES := zsh git nvim tmux lazygit k9s tuicr hunk worktrunk herdr claude
@@ -26,9 +28,9 @@ ALL_PACKAGES := $(CLI_PACKAGES) $(GUI_PACKAGES)
         test-macos test-macos-gui test-linux test-linux-gui vm-clean \
         nix-install nix-build nix-switch nix-rollback nix-list nix-check nix-fmt nix-update \
         lab-up lab-snapshot lab-reset lab-switch lab-bootstrap lab-verify lab-ssh lab-stop \
-        stow-to-hm hm-to-stow \
+        stow-to-hm hm-to-stow retire-font-casks \
         host-add host-register sops-config secrets-init secrets-edit nod-secrets tailscale-authkey \
-        fleet-key deploy fleet-test nix-test
+        fleet-key deploy fleet-test cutover-test nix-test
 
 # ── Full Setup ──────────────────────────────────────────
 
@@ -38,6 +40,7 @@ all: install link macos ## Full setup: brew + link + macos (macOS settings skipp
 # ── Install ─────────────────────────────────────────────
 
 install: ## Install Homebrew and all packages from Brewfile
+	@bash $(GUARD) brew "make install"
 	@echo "==> Installing Homebrew packages..."
 	@if ! command -v brew &>/dev/null; then \
 		/bin/bash -c "$$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"; \
@@ -54,10 +57,12 @@ install: ## Install Homebrew and all packages from Brewfile
 link: link-cli link-gui ## Symlink all stow packages (CLI on all platforms, GUI on macOS only)
 
 link-cli: ## Symlink CLI packages (universal)
+	@bash $(GUARD) stow "make link-cli"
 	@echo "==> Linking CLI dotfiles..."
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" $(CLI_PACKAGES)
 
 link-gui: ## Symlink GUI packages (macOS only)
+	@bash $(GUARD) stow "make link-gui"
 	@if [[ "$$(uname -s)" == "Darwin" ]]; then \
 		echo "==> Linking GUI dotfiles..."; \
 		cd $(DOTFILES) && stow --restow -t "$(HOME)" $(GUI_PACKAGES); \
@@ -66,6 +71,7 @@ link-gui: ## Symlink GUI packages (macOS only)
 	fi
 
 unlink: ## Remove all symlinks
+	@bash $(GUARD) stow "make unlink"
 	@echo "==> Unlinking dotfiles..."
 	@cd $(DOTFILES) && stow --delete -t "$(HOME)" $(ALL_PACKAGES)
 
@@ -74,36 +80,46 @@ relink: link ## Re-link all packages
 # ── Per-Package ─────────────────────────────────────────
 
 zsh: ## Link zsh config
+	@bash $(GUARD) stow "make zsh"
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" zsh
 
 git: ## Link git config
+	@bash $(GUARD) stow "make git"
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" git
 
 nvim: ## Link nvim config
+	@bash $(GUARD) stow "make nvim"
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" nvim
 
 ghostty: ## Link ghostty config
+	@bash $(GUARD) stow "make ghostty"
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" ghostty
 
 tmux: ## Link tmux config
+	@bash $(GUARD) stow "make tmux"
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" tmux
 
 lazygit: ## Link lazygit config
+	@bash $(GUARD) stow "make lazygit"
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" lazygit
 
 k9s: ## Link k9s config
+	@bash $(GUARD) stow "make k9s"
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" k9s
 
 tuicr: ## Link tuicr config
+	@bash $(GUARD) stow "make tuicr"
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" tuicr
 
 hunk: ## Link hunk config
+	@bash $(GUARD) stow "make hunk"
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" hunk
 
 hunk-skill: ## Register Hunk's hunk-review skill for Claude Code and Codex
 	bash $(DOTFILES)/_install/hunk-skill.sh
 
 worktrunk: ## Link worktrunk (wt) config
+	@bash $(GUARD) stow "make worktrunk"
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" worktrunk
 
 worktrunk-plugins: ## Install Worktrunk's Claude Code plugin + Codex marketplace
@@ -123,12 +139,15 @@ legal-skills: ## Install/update curated German-law skills (contracts, AGB, GDPR)
 	bash $(DOTFILES)/_install/legal-skills.sh
 
 herdr: ## Link herdr config
+	@bash $(GUARD) stow "make herdr"
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" herdr
 
 zed: ## Link zed config
+	@bash $(GUARD) stow "make zed"
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" zed
 
 claude: ## Link claude config
+	@bash $(GUARD) stow "make claude"
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" claude
 
 claude-sync: ## Sync live ~/.claude/settings.json back into the repo (strips autoMode.environment)
@@ -141,14 +160,17 @@ clauth-sync: ## Sync live ~/.clauth/profiles.toml back into the repo
 	@echo "Synced ~/.clauth/profiles.toml -> repo. Review the diff and commit."
 
 cursor: ## Link cursor config
+	@bash $(GUARD) stow "make cursor"
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" cursor
 
 obsidian: ## Link obsidian config
+	@bash $(GUARD) stow "make obsidian"
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" obsidian
 
 # ── Updates ─────────────────────────────────────────────
 
 update: ## Update Homebrew packages
+	@bash $(GUARD) brew "make update"
 	brew update
 	brew upgrade
 	brew cleanup
@@ -156,6 +178,7 @@ update: ## Update Homebrew packages
 # ── Brew Lifecycle ──────────────────────────────────────
 
 brew-gen: ## Regenerate ~/.Brewfile from split sources
+	@bash $(GUARD) brew "make brew-gen"
 	cat $(DOTFILES)/brew/Brewfile.* > ~/.Brewfile
 	@echo "Generated ~/.Brewfile from $$(ls -1 $(DOTFILES)/brew/Brewfile.* | wc -l | tr -d ' ') sources"
 
@@ -165,10 +188,12 @@ brew-install: brew-gen ## Install all packages from split Brewfiles
 	brew bundle --file=~/.Brewfile
 
 brew-tap: ## Tap all repositories declared in Brewfile.00-taps (prerequisite for trusting)
+	@bash $(GUARD) brew "make brew-tap"
 	grep -hoE '^tap "[^"]+"' $(DOTFILES)/brew/Brewfile.00-taps | sed -E 's/tap "([^"]+)"/\1/' | xargs -L1 brew tap
 	@echo "Tapped all repositories from Brewfile.00-taps"
 
 brew-trust: ## Trust all non-official taps (Homebrew 6.0+ tap-trust requirement)
+	@bash $(GUARD) brew "make brew-trust"
 	brew tap | grep -vE '^homebrew/' | xargs brew trust --tap
 	@echo "Trusted all non-homebrew taps"
 
@@ -465,13 +490,17 @@ lab-stop: ## Stop the lab VM
 
 # ── Stow → Home Manager ────────────────────────────────
 # Workstation cutover (runbook: _docs/workstation-cutover.md). Acts on ~/.dotfiles — the checkout
-# the links point into — from wherever it runs. make stow-to-hm [host=<name>] [ARGS="--dry-run"]
+# the links point into — from wherever it runs, and switches it (sudo darwin-rebuild of
+# ~/.dotfiles/nix). make stow-to-hm [host=<name>] [ARGS="--dry-run"]
 
-stow-to-hm: ## Hand this Mac's dotfile links from Stow to Home Manager (host= ARGS="--dry-run|--verify|--yes")
+stow-to-hm: ## Hand this Mac's dotfile links from Stow to Home Manager, switch, verify (host= ARGS="--dry-run|--verify|--yes")
 	bash $(DOTFILES)/_install/stow-to-hm.sh $(if $(host),--host $(host),) $(ARGS)
 
-hm-to-stow: ## Hand this Mac's dotfile links back from Home Manager to Stow (host= ARGS="--dry-run|--yes")
+hm-to-stow: ## Hand this Mac's dotfile links back from Home Manager to Stow (host= ARGS="--dry-run|--yes|--restow")
 	bash $(DOTFILES)/_install/stow-to-hm.sh --rollback $(if $(host),--host $(host),) $(ARGS)
+
+retire-font-casks: ## Uninstall the Homebrew font casks the Nix fonts replace (opt-in; ARGS="--dry-run|--yes")
+	bash $(REPO)/_install/retire-font-casks.sh $(ARGS)
 
 # ── Fleet ───────────────────────────────────────────────
 # Host registry, sops secrets and deploys (_install/fleet.sh, runbook: _docs/mac-mini-server.md).
@@ -508,7 +537,10 @@ deploy: ## Deploy a host over SSH via fleet-apply (host= [address=]; pushed + si
 fleet-test: ## Offline tests for the fleet tooling (temporary registry copy, fake sops/ssh)
 	@bash $(REPO)/_test/fleet-test.sh
 
-nix-test: fleet-test ## All offline fleet tests: fleet tooling, server agent scripts, Dock list sync
+cutover-test: ## Offline tests for the Stow ↔ Home Manager cutover and its guards (throwaway homes, fake switch)
+	@bash $(REPO)/_test/cutover-test.sh
+
+nix-test: fleet-test cutover-test ## All offline fleet tests: fleet tooling, cutover, server agent scripts, Dock list sync
 	@bash $(REPO)/_test/server-agents-test.sh
 	@bash $(REPO)/_test/dock-sync-test.sh
 

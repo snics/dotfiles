@@ -9,6 +9,18 @@
 check_not "no symlink inside the checkout points into the Nix store" \
   "find /Users/$HOST_USER/.dotfiles -type l -lname '/nix/store/*' | grep -q ."
 
+# The dotfile guard (nix/modules/darwin/workstation/dotfiles-guard.nix) opens the activation.
+check "the dotfile guard runs before nix-homebrew, Homebrew and Home Manager" '
+  a=/run/current-system/activate
+  g=$(grep -n "dotfiles-guard" "$a" | head -n 1 | cut -d: -f1)
+  b=$(grep -n "setting up Homebrew prefixes" "$a" | head -n 1 | cut -d: -f1)
+  m=$(grep -n "Activating home-manager" "$a" | head -n 1 | cut -d: -f1)
+  test -n "$g" && test -n "$b" && test -n "$m" && test "$g" -lt "$b" && test "$g" -lt "$m"
+'
+
+check "no Stow ↔ Home Manager operation is unfinished (no journal)" \
+  "test ! -e /Users/$HOST_USER/.local/state/stow-to-hm/$HOST.journal"
+
 # The active Home Manager generation tells who owns the links.
 if ! run "test -L /Users/$HOST_USER/.local/state/home-manager/gcroots/current-home/home-files/.zshrc" >/dev/null 2>&1; then
   check_user "Home Manager leaves the dotfile links alone before the cutover (manageLinks = false)" '
@@ -19,6 +31,7 @@ if ! run "test -L /Users/$HOST_USER/.local/state/home-manager/gcroots/current-ho
       fi
     done
   '
+  check_user "stow-to-hm --verify agrees (Stow)" "bash \"\$HOME/.dotfiles/_install/stow-to-hm.sh\" --verify --host $HOST"
   check_user "Stow links into the checkout are not dangling" '
     cd "$HOME" || exit 1
     for start in .config .local "Library/Application Support/Cursor"; do
@@ -78,6 +91,7 @@ check_user "GUI configs are linked (Ghostty whole, Zed and Cursor file by file)"
       "$HOME/.dotfiles/cursor/Library/Application Support/Cursor/User/settings.json"
 '
 
-check "the cutover recorded the Stow links for a rollback" "test -s /Users/$HOST_USER/.local/state/stow-to-hm/$HOST.links"
+check "the cutover recorded the Stow links for a rollback (complete record)" \
+  "grep -Eq '^# end: [0-9]+ entries\$' /Users/$HOST_USER/.local/state/stow-to-hm/$HOST.links"
 
 check_user "stow-to-hm --verify agrees" "bash \"\$HOME/.dotfiles/_install/stow-to-hm.sh\" --verify --host $HOST"

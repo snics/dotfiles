@@ -144,14 +144,7 @@ in
       "syntax-highlight"
     ];
 
-    # Requires the signed-in App Store account that owns these apps.
-    masApps = {
-      Compressor = 424390742;
-      "Final Cut Pro" = 424389933;
-      "HP Smart" = 1474276998;
-      "Logic Pro" = 634148309;
-      Loxone = 1159613409;
-      Xcode = 497799835;
-    };
+    # App Store apps (homebrew.masApps) are per host — they need the Apple ID that owns them,
+    # and activation fails without that login: nix/hosts/<host>.nix.
   };
 }

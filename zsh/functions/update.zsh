@@ -43,6 +43,8 @@
 # ── UI Helpers ──────────────────────────────────────────────
 
 typeset -ga _update_results=()
+# Set by _update_fail: `update` exits non-zero when any target failed.
+typeset -gi _update_failed=0
 
 _update_header() {
   local emoji="$1" name="$2"
@@ -60,6 +62,7 @@ _update_success() {
 _update_fail() {
   echo " \033[1;31m✗\033[0m  $1"
   _update_results+=("\033[1;31m ✗\033[0m  $1")
+  _update_failed=1
 }
 
 _update_skip() {
@@ -106,37 +109,113 @@ _update_system() {
   _update_success "System"
 }
 
-# nix-darwin hosts: newer flake inputs (nix/flake.lock), then the same switch as
-# `just nix-switch`. Commit the lock afterwards so the other hosts follow.
+# nix-darwin hosts: newer flake inputs (nix/flake.lock), then a switch of the checkout the
+# dotfile links point into (~/.dotfiles/nix) with nix-darwin's own darwin-rebuild — the same
+# switch _install/stow-to-hm.sh runs. The host is resolved before flake.lock changes. Commit
+# the lock afterwards so the other hosts follow.
+typeset -g _UPDATE_DARWIN_REBUILD=/run/current-system/sw/bin/darwin-rebuild
 _update_nix() {
-  if ! command -v darwin-rebuild &>/dev/null; then
+  local rebuild=$_UPDATE_DARWIN_REBUILD flake="$HOME/.dotfiles/nix" host nix known
+  local -a nixf=(--extra-experimental-features 'nix-command flakes')
+  if [[ ! -x $rebuild ]]; then
     _update_not_found "Nix (nix-darwin)"
-    return
+    return 0
   fi
   _update_header "❄️" "Nix (nix-darwin)"
-  local flake="$HOME/.dotfiles/nix" host
+  nix=${commands[nix]:-/run/current-system/sw/bin/nix}
   host="$(scutil --get LocalHostName 2>/dev/null)"
-  if [[ -z "$host" ]]; then
-    _update_fail "Nix (no LocalHostName to pick the host)"
-    return
+  if [[ ! $host =~ '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$' ]]; then
+    _update_fail "Nix (LocalHostName '$host' is no registry host name)"
+    return 1
+  fi
+  # A Stow ↔ Home Manager handover in flight owns the next switch (_install/stow-to-hm.sh).
+  if [[ -e ${XDG_STATE_HOME:-$HOME/.local/state}/stow-to-hm/$host.journal ]]; then
+    _update_fail "Nix (an unfinished Stow ↔ Home Manager handover — settle it first: just stow-to-hm or just hm-to-stow)"
+    return 1
+  fi
+  if ! known="$("$nix" "${nixf[@]}" eval --raw "$flake#darwinConfigurations" \
+    --apply "c: if builtins.hasAttr \"$host\" c then \"yes\" else \"no\"")" || [[ $known != yes ]]; then
+    _update_fail "Nix ($host is no host of $flake — see nix/hosts/hosts.toml; flake.lock left as it is)"
+    return 1
   fi
   echo "Updating flake inputs (nix/flake.lock)..."
-  if ! nix flake update --flake "$flake"; then
+  if ! "$nix" "${nixf[@]}" flake update --flake "$flake"; then
     _update_fail "Nix (nix flake update failed)"
-    return
+    return 1
   fi
   echo "Switching ${host}..."
-  if ! sudo darwin-rebuild switch --flake "$flake#$host"; then
-    _update_fail "Nix (darwin-rebuild switch failed)"
-    return
+  if ! sudo -H "$rebuild" switch --flake "$flake#$host"; then
+    _update_fail "Nix (darwin-rebuild switch failed — the new nix/flake.lock is not active; git -C ~/.dotfiles restore nix/flake.lock drops it)"
+    return 1
   fi
   echo "Note: commit nix/flake.lock so the other hosts get the same inputs."
   _update_success "Nix"
 }
 
+# The definition lives in 00-init.zsh; this one only covers a shell that skipped it.
+(( $+functions[_nix_homebrew] )) || _nix_homebrew() { [[ -e /opt/homebrew/.managed_by_nix_darwin ]] }
+
+# nix-homebrew Macs: nix-darwin declares what Homebrew installs (its Brewfile in the store) and
+# pins the taps in nix/flake.lock — `update nix` moves them forward. No `brew update` (the taps
+# are read-only store links) and no split-Brewfile bundle (its other taps cannot be cloned
+# there, and it would reinstall the formulae Nix provides now): only the declared formulae and
+# casks that are outdated get upgraded.
+_update_brew_nix() {
+  _update_header "🍺" "Homebrew (nix-darwin)"
+  local brewfile=${HOMEBREW_BUNDLE_FILE:-} store=${NIX_STORE_DIR:-/nix/store} f
+  local -a _brew_failed=() declared_f=() declared_c=() outdated=() upgrade_f=() upgrade_c=()
+  if [[ $brewfile != "$store"/*-Brewfile || ! -r $brewfile ]]; then
+    brewfile=$(grep -Eo "$store/[a-z0-9]+-Brewfile" /run/current-system/activate 2>/dev/null | head -n 1)
+  fi
+  if [[ -z $brewfile || ! -r $brewfile ]]; then
+    _update_fail "Homebrew (nix-darwin's Brewfile not found — switch first: update nix)"
+    return 1
+  fi
+  declared_f=(${(f)"$(sed -n 's/^brew "\([^"]*\)".*/\1/p' "$brewfile")"})
+  declared_c=(${(f)"$(sed -n 's/^cask "\([^"]*\)".*/\1/p' "$brewfile")"})
+  echo "nix-darwin declares ${#declared_f} formulae and ${#declared_c} casks ($brewfile)."
+  echo "Upgrading the outdated declared formulae..."
+  outdated=(${(f)"$(HOMEBREW_NO_AUTO_UPDATE=1 brew outdated --formula --json=v2 | jq -r '.formulae[].name | split("/") | last')"})
+  for f in "${declared_f[@]}"; do
+    if (( ${outdated[(Ie)${f##*/}]} )); then upgrade_f+=("$f"); fi
+  done
+  if (( ${#upgrade_f} )); then
+    HOMEBREW_NO_AUTO_UPDATE=1 brew upgrade --formula "${upgrade_f[@]}" || _brew_failed+=("brew upgrade exit $?")
+  else
+    echo "All declared formulae up to date."
+  fi
+  # Like the Homebrew-only path: auto-updating casks too, but never `installer manual` ones.
+  echo "Upgrading the outdated declared casks..."
+  outdated=(${(f)"$(HOMEBREW_NO_AUTO_UPDATE=1 brew outdated --cask --greedy-auto-updates --json=v2 | jq -r '.casks[].name')"})
+  for f in "${declared_c[@]}"; do
+    if (( ${outdated[(Ie)$f]} )); then upgrade_c+=("$f"); fi
+  done
+  if (( ${#upgrade_c} )); then
+    upgrade_c=(${(f)"$(brew info --cask --json=v2 "${upgrade_c[@]}" \
+      | jq -r '.casks[] | select(any(.artifacts[]; .installer? | arrays | any(has("manual"))) | not) | .token')"})
+  fi
+  if (( ${#upgrade_c} )); then
+    HOMEBREW_NO_AUTO_UPDATE=1 brew upgrade --cask --greedy-auto-updates "${upgrade_c[@]}" || _brew_failed+=("brew upgrade --cask exit $?")
+  else
+    echo "All declared casks up to date."
+  fi
+  echo "Cleaning up..."
+  brew cleanup || _brew_failed+=("brew cleanup exit $?")
+  echo "Note: newer versions arrive with newer taps — update nix (nix/flake.lock)."
+  if (( ${#_brew_failed} )); then
+    _update_fail "Homebrew (${(j:, :)_brew_failed})"
+    return 1
+  fi
+  _update_success "Homebrew"
+}
+
 _update_brew() {
   if ! command -v brew &>/dev/null; then
     _update_not_found "Homebrew"
+    return
+  fi
+  if _nix_homebrew; then
+    _update_brew_nix
     return
   fi
   _update_header "🍺" "Homebrew"
@@ -409,7 +488,7 @@ _update_run() {
     skills) _update_skills ;;
     krew)   _update_krew ;;
     zsh)    _update_zsh ;;
-    *)      echo "Unknown target: $1. Run 'update help' for available targets." ;;
+    *)      _update_fail "Unknown target: $1 (update help lists them)" ;;
   esac
 }
 
@@ -452,9 +531,10 @@ _update_help() {
   echo "\033[1;37mTargets:\033[0m"
   if [[ "$(uname -s)" == "Darwin" ]]; then
     echo "  system       macOS Software Update"
-    echo "  nix          Nix flake inputs (nix flake update) + darwin-rebuild switch"
+    echo "  nix          Nix flake inputs (host checked first) + darwin-rebuild switch of ~/.dotfiles"
   fi
-  echo "  brew         Homebrew (formulae + casks from Brewfile)"
+  echo "  brew         Homebrew (formulae + casks from Brewfile; on nix-homebrew Macs the"
+  echo "               outdated ones nix-darwin declares — newer taps come with update nix)"
   if [[ "$(uname -s)" == "Darwin" ]]; then
     echo "  mas          Mac App Store apps"
   fi
@@ -476,7 +556,7 @@ _update_help() {
   echo "  update -y -d      Update everything + rebuild dock"
   echo ""
   echo "\033[1;37mInstalled tools:\033[0m"
-  command -v darwin-rebuild &>/dev/null && echo "  nix          $(nix --version 2>/dev/null | head -1)"
+  [[ -x $_UPDATE_DARWIN_REBUILD ]] && echo "  nix          $(nix --version 2>/dev/null | head -1)"
   command -v brew &>/dev/null   && echo "  brew         $(brew --version 2>/dev/null | head -1)"
   command -v mas &>/dev/null    && echo "  mas          $(mas version 2>/dev/null)"
   command -v asdf &>/dev/null   && echo "  asdf         $(asdf version 2>/dev/null)"
@@ -497,6 +577,7 @@ update() {
   local _restart_herdr=false
   local -a _targets=()
   _update_results=()
+  _update_failed=0
 
   # Parse arguments
   for arg in "$@"; do
@@ -539,6 +620,7 @@ update() {
 
   _update_summary
   _update_herdr_server_check
+  return $(( _update_failed ))
 }
 
 # ── Tab Completion ─────────────────────────────────────────

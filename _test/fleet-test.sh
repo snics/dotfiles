@@ -568,6 +568,22 @@ t_rc0 "a registered host passes the registry check"
 boot 'HOST=mini-99 LOCAL=1; check_registered'
 t_rc1 "an unregistered host is refused"
 t_out "points to host-add on the workstation" "just host-add mini-99"
+# With the registry helper in the checkout the check reads TOML, quoted table names included.
+mkdir -p "$TMP/boot-home/.dotfiles/_install"
+cp "$HELPER" "$TMP/boot-home/.dotfiles/_install/fleet_registry.py"
+printf '\n["quoted-mini"]\nrole = "server"\nuser = "nico"\n\n[ '"'"'single-mini'"'"' ]  # comment\nrole = "server"\nuser = "nico"\n' \
+  >> "$TMP/boot-home/.dotfiles/nix/hosts/hosts.toml"
+for h in lab-mini quoted-mini single-mini; do
+  boot "HOST=$h LOCAL=1; check_registered"
+  t_rc0 "registry check through fleet_registry.py: $h"
+done
+boot 'HOST=mini-99 LOCAL=1; check_registered'
+t_rc1 "registry check through fleet_registry.py: an unregistered host is refused"
+if [ -x /usr/bin/python3 ] && ! /usr/bin/python3 -c 'import tomllib' 2>/dev/null; then
+  t_true "the Command Line Tools' Python ($(/usr/bin/python3 -V 2>&1)) finds quoted tables without tomllib" \
+    /usr/bin/python3 "$HELPER" --root "$TMP/boot-home/.dotfiles" exists quoted-mini
+fi
+rm -rf "$TMP/boot-home/.dotfiles/_install"
 # shellcheck disable=SC2016 # code for the sourced library
 boot 'HOST=lab-mini FLAKE=path:/x; evaluate_host; echo "pkg=$REBUILD_PKG"'
 t_rc0 "evaluate_host reads the registry through the flake"

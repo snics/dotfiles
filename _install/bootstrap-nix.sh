@@ -160,10 +160,20 @@ sync_repo() {
   FLAKE="$DOTFILES/nix"
 }
 
+# The registry is TOML ([host], ["host"], ['host']); fleet_registry.py reads it, also on the
+# Command Line Tools' Python 3.9 (installed in step 2).
 check_registered() {
-  local toml="$DOTFILES/nix/hosts/hosts.toml" where="the checkout"
+  local toml="$DOTFILES/nix/hosts/hosts.toml" helper="$DOTFILES/_install/fleet_registry.py" where="the checkout" py
   [ -f "$toml" ] || die "$toml not found — is $DOTFILES the dotfiles repository?"
-  if grep -Eq "^[[:space:]]*\[[[:space:]]*\"?$HOST\"?[[:space:]]*\][[:space:]]*(#.*)?$" "$toml"; then
+  for py in /usr/bin/python3 python3; do
+    if [ ! -f "$helper" ] || ! command -v "$py" >/dev/null 2>&1; then continue; fi
+    "$py" "$helper" --root "$DOTFILES" exists "$HOST" >/dev/null 2>&1 && return 0
+    py=asked
+    break
+  done
+  # Only without Python (or the helper): the table headers by pattern.
+  if [ "$py" != asked ] &&
+    grep -Eq "^[[:space:]]*\[[[:space:]]*(\"$HOST\"|'$HOST'|$HOST)[[:space:]]*\][[:space:]]*(#.*)?$" "$toml"; then
     return 0
   fi
   if [ "$LOCAL" -eq 0 ]; then where="branch $(git -C "$DOTFILES" symbolic-ref --quiet --short HEAD || echo HEAD)"; fi

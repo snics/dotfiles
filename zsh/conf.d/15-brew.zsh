@@ -1,11 +1,12 @@
 # Auto-regenerate ~/.Brewfile from split brew/Brewfile.* sources.
 # Runs on every new shell, but only cats files when a source is newer.
+# Not on nix-homebrew Macs: nix-darwin's Brewfile is the one there (_nix_homebrew, 00-init.zsh).
 
 (( $+commands[brew] )) || return 0
 
 _brew_srcdir="$HOME/.dotfiles/brew"
 
-if [[ -d "$_brew_srcdir" ]] && ls "$_brew_srcdir"/Brewfile.* &>/dev/null; then
+if ! _nix_homebrew && [[ -d "$_brew_srcdir" ]] && ls "$_brew_srcdir"/Brewfile.* &>/dev/null; then
   _brew_regen=0
   if [[ ! -f "$HOMEBREW_BUNDLE_FILE" ]]; then
     _brew_regen=1
