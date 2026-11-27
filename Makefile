@@ -7,6 +7,8 @@
 
 SHELL := /bin/bash
 DOTFILES := $(HOME)/.dotfiles
+# Stops Homebrew + Stow steps where nix-darwin / Home Manager own the job (_lib/nix-guard.sh).
+GUARD := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))/_lib/nix-guard.sh
 
 # Stow package lists (CLI = universal, GUI = macOS only)
 CLI_PACKAGES := zsh git nvim tmux lazygit k9s tuicr hunk worktrunk herdr claude
@@ -38,6 +40,7 @@ all: install link macos ## Full setup: brew + link + macos (macOS settings skipp
 # ── Install ─────────────────────────────────────────────
 
 install: ## Install Homebrew and all packages from Brewfile
+	@bash $(GUARD) brew "make install"
 	@echo "==> Installing Homebrew packages..."
 	@if ! command -v brew &>/dev/null; then \
 		/bin/bash -c "$$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"; \
@@ -54,10 +57,12 @@ install: ## Install Homebrew and all packages from Brewfile
 link: link-cli link-gui ## Symlink all stow packages (CLI on all platforms, GUI on macOS only)
 
 link-cli: ## Symlink CLI packages (universal)
+	@bash $(GUARD) stow "make link-cli"
 	@echo "==> Linking CLI dotfiles..."
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" $(CLI_PACKAGES)
 
 link-gui: ## Symlink GUI packages (macOS only)
+	@bash $(GUARD) stow "make link-gui"
 	@if [[ "$$(uname -s)" == "Darwin" ]]; then \
 		echo "==> Linking GUI dotfiles..."; \
 		cd $(DOTFILES) && stow --restow -t "$(HOME)" $(GUI_PACKAGES); \
@@ -66,6 +71,7 @@ link-gui: ## Symlink GUI packages (macOS only)
 	fi
 
 unlink: ## Remove all symlinks
+	@bash $(GUARD) stow "make unlink"
 	@echo "==> Unlinking dotfiles..."
 	@cd $(DOTFILES) && stow --delete -t "$(HOME)" $(ALL_PACKAGES)
 
@@ -74,36 +80,46 @@ relink: link ## Re-link all packages
 # ── Per-Package ─────────────────────────────────────────
 
 zsh: ## Link zsh config
+	@bash $(GUARD) stow "make zsh"
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" zsh
 
 git: ## Link git config
+	@bash $(GUARD) stow "make git"
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" git
 
 nvim: ## Link nvim config
+	@bash $(GUARD) stow "make nvim"
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" nvim
 
 ghostty: ## Link ghostty config
+	@bash $(GUARD) stow "make ghostty"
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" ghostty
 
 tmux: ## Link tmux config
+	@bash $(GUARD) stow "make tmux"
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" tmux
 
 lazygit: ## Link lazygit config
+	@bash $(GUARD) stow "make lazygit"
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" lazygit
 
 k9s: ## Link k9s config
+	@bash $(GUARD) stow "make k9s"
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" k9s
 
 tuicr: ## Link tuicr config
+	@bash $(GUARD) stow "make tuicr"
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" tuicr
 
 hunk: ## Link hunk config
+	@bash $(GUARD) stow "make hunk"
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" hunk
 
 hunk-skill: ## Register Hunk's hunk-review skill for Claude Code and Codex
 	bash $(DOTFILES)/_install/hunk-skill.sh
 
 worktrunk: ## Link worktrunk (wt) config
+	@bash $(GUARD) stow "make worktrunk"
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" worktrunk
 
 worktrunk-plugins: ## Install Worktrunk's Claude Code plugin + Codex marketplace
@@ -123,12 +139,15 @@ legal-skills: ## Install/update curated German-law skills (contracts, AGB, GDPR)
 	bash $(DOTFILES)/_install/legal-skills.sh
 
 herdr: ## Link herdr config
+	@bash $(GUARD) stow "make herdr"
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" herdr
 
 zed: ## Link zed config
+	@bash $(GUARD) stow "make zed"
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" zed
 
 claude: ## Link claude config
+	@bash $(GUARD) stow "make claude"
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" claude
 
 claude-sync: ## Sync live ~/.claude/settings.json back into the repo (strips autoMode.environment)
@@ -141,14 +160,17 @@ clauth-sync: ## Sync live ~/.clauth/profiles.toml back into the repo
 	@echo "Synced ~/.clauth/profiles.toml -> repo. Review the diff and commit."
 
 cursor: ## Link cursor config
+	@bash $(GUARD) stow "make cursor"
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" cursor
 
 obsidian: ## Link obsidian config
+	@bash $(GUARD) stow "make obsidian"
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" obsidian
 
 # ── Updates ─────────────────────────────────────────────
 
 update: ## Update Homebrew packages
+	@bash $(GUARD) brew "make update"
 	brew update
 	brew upgrade
 	brew cleanup
@@ -156,6 +178,7 @@ update: ## Update Homebrew packages
 # ── Brew Lifecycle ──────────────────────────────────────
 
 brew-gen: ## Regenerate ~/.Brewfile from split sources
+	@bash $(GUARD) brew "make brew-gen"
 	cat $(DOTFILES)/brew/Brewfile.* > ~/.Brewfile
 	@echo "Generated ~/.Brewfile from $$(ls -1 $(DOTFILES)/brew/Brewfile.* | wc -l | tr -d ' ') sources"
 
@@ -165,10 +188,12 @@ brew-install: brew-gen ## Install all packages from split Brewfiles
 	brew bundle --file=~/.Brewfile
 
 brew-tap: ## Tap all repositories declared in Brewfile.00-taps (prerequisite for trusting)
+	@bash $(GUARD) brew "make brew-tap"
 	grep -hoE '^tap "[^"]+"' $(DOTFILES)/brew/Brewfile.00-taps | sed -E 's/tap "([^"]+)"/\1/' | xargs -L1 brew tap
 	@echo "Tapped all repositories from Brewfile.00-taps"
 
 brew-trust: ## Trust all non-official taps (Homebrew 6.0+ tap-trust requirement)
+	@bash $(GUARD) brew "make brew-trust"
 	brew tap | grep -vE '^homebrew/' | xargs brew trust --tap
 	@echo "Trusted all non-homebrew taps"
 

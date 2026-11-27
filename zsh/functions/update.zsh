@@ -152,9 +152,70 @@ _update_nix() {
   _update_success "Nix"
 }
 
+# The definition lives in 00-init.zsh; this one only covers a shell that skipped it.
+(( $+functions[_nix_homebrew] )) || _nix_homebrew() { [[ -e /opt/homebrew/.managed_by_nix_darwin ]] }
+
+# nix-homebrew Macs: nix-darwin declares what Homebrew installs (its Brewfile in the store) and
+# pins the taps in nix/flake.lock — `update nix` moves them forward. No `brew update` (the taps
+# are read-only store links) and no split-Brewfile bundle (its other taps cannot be cloned
+# there, and it would reinstall the formulae Nix provides now): only the declared formulae and
+# casks that are outdated get upgraded.
+_update_brew_nix() {
+  _update_header "🍺" "Homebrew (nix-darwin)"
+  local brewfile=${HOMEBREW_BUNDLE_FILE:-} store=${NIX_STORE_DIR:-/nix/store} f
+  local -a _brew_failed=() declared_f=() declared_c=() outdated=() upgrade_f=() upgrade_c=()
+  if [[ $brewfile != "$store"/*-Brewfile || ! -r $brewfile ]]; then
+    brewfile=$(grep -Eo "$store/[a-z0-9]+-Brewfile" /run/current-system/activate 2>/dev/null | head -n 1)
+  fi
+  if [[ -z $brewfile || ! -r $brewfile ]]; then
+    _update_fail "Homebrew (nix-darwin's Brewfile not found — switch first: update nix)"
+    return 1
+  fi
+  declared_f=(${(f)"$(sed -n 's/^brew "\([^"]*\)".*/\1/p' "$brewfile")"})
+  declared_c=(${(f)"$(sed -n 's/^cask "\([^"]*\)".*/\1/p' "$brewfile")"})
+  echo "nix-darwin declares ${#declared_f} formulae and ${#declared_c} casks ($brewfile)."
+  echo "Upgrading the outdated declared formulae..."
+  outdated=(${(f)"$(HOMEBREW_NO_AUTO_UPDATE=1 brew outdated --formula --json=v2 | jq -r '.formulae[].name | split("/") | last')"})
+  for f in "${declared_f[@]}"; do
+    if (( ${outdated[(Ie)${f##*/}]} )); then upgrade_f+=("$f"); fi
+  done
+  if (( ${#upgrade_f} )); then
+    HOMEBREW_NO_AUTO_UPDATE=1 brew upgrade --formula "${upgrade_f[@]}" || _brew_failed+=("brew upgrade exit $?")
+  else
+    echo "All declared formulae up to date."
+  fi
+  # Like the Homebrew-only path: auto-updating casks too, but never `installer manual` ones.
+  echo "Upgrading the outdated declared casks..."
+  outdated=(${(f)"$(HOMEBREW_NO_AUTO_UPDATE=1 brew outdated --cask --greedy-auto-updates --json=v2 | jq -r '.casks[].name')"})
+  for f in "${declared_c[@]}"; do
+    if (( ${outdated[(Ie)$f]} )); then upgrade_c+=("$f"); fi
+  done
+  if (( ${#upgrade_c} )); then
+    upgrade_c=(${(f)"$(brew info --cask --json=v2 "${upgrade_c[@]}" \
+      | jq -r '.casks[] | select(any(.artifacts[]; .installer? | arrays | any(has("manual"))) | not) | .token')"})
+  fi
+  if (( ${#upgrade_c} )); then
+    HOMEBREW_NO_AUTO_UPDATE=1 brew upgrade --cask --greedy-auto-updates "${upgrade_c[@]}" || _brew_failed+=("brew upgrade --cask exit $?")
+  else
+    echo "All declared casks up to date."
+  fi
+  echo "Cleaning up..."
+  brew cleanup || _brew_failed+=("brew cleanup exit $?")
+  echo "Note: newer versions arrive with newer taps — update nix (nix/flake.lock)."
+  if (( ${#_brew_failed} )); then
+    _update_fail "Homebrew (${(j:, :)_brew_failed})"
+    return 1
+  fi
+  _update_success "Homebrew"
+}
+
 _update_brew() {
   if ! command -v brew &>/dev/null; then
     _update_not_found "Homebrew"
+    return
+  fi
+  if _nix_homebrew; then
+    _update_brew_nix
     return
   fi
   _update_header "🍺" "Homebrew"
@@ -472,7 +533,8 @@ _update_help() {
     echo "  system       macOS Software Update"
     echo "  nix          Nix flake inputs (host checked first) + darwin-rebuild switch of ~/.dotfiles"
   fi
-  echo "  brew         Homebrew (formulae + casks from Brewfile)"
+  echo "  brew         Homebrew (formulae + casks from Brewfile; on nix-homebrew Macs the"
+  echo "               outdated ones nix-darwin declares — newer taps come with update nix)"
   if [[ "$(uname -s)" == "Darwin" ]]; then
     echo "  mas          Mac App Store apps"
   fi

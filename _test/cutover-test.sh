@@ -837,6 +837,185 @@ RC=$?
 set -e
 t_rc0 "registered without the helper (header pattern): ['pikachu']"
 
+# ── nix-homebrew Macs ────────────────────────────────────────────────────
+# A fake Homebrew prefix stands in for /opt/homebrew: the zsh files are tested as copies with
+# that one path replaced. Its brew prints `shellenv` like Homebrew's and logs every other call.
+FP="$TMP/opt/homebrew"
+mkdir -p "$FP/bin" "$FP/sbin" "$ZH/.dotfiles/zsh/themes" "$ZH/.dotfiles/brew"
+: >"$ZH/.dotfiles/zsh/themes/catppuccin_mocha-zsh-syntax-highlighting.zsh"
+echo 'brew "jq"' >"$ZH/.dotfiles/brew/Brewfile.10-cli-core"
+cat >"$FP/bin/brew" <<'EOF2'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$FAKE_LOG/ubrew.log"
+p="$FAKE_BREW_PREFIX"
+case "${1:-}" in
+  shellenv)
+    echo "export HOMEBREW_PREFIX=\"$p\";"
+    echo "export HOMEBREW_CELLAR=\"$p/Cellar\";"
+    echo "export HOMEBREW_REPOSITORY=\"$p\";"
+    echo "fpath[1,0]=\"$p/share/zsh/site-functions\";"
+    echo "export FPATH;"
+    echo "export PATH=\"$p/bin:$p/sbin\${PATH+:\$PATH}\";"
+    echo "export INFOPATH=\"$p/share/info:\${INFOPATH:-}\";"
+    ;;
+  outdated)
+    case "$*" in
+      *--formula*) echo '{"formulae":[{"name":"kimi-cli"},{"name":"git"},{"name":"j0urneyk/tap/herdrctx"}],"casks":[]}' ;;
+      *) echo '{"formulae":[],"casks":[{"name":"zed"},{"name":"battle-net"},{"name":"font-fira-code"}]}' ;;
+    esac ;;
+  info) echo '{"casks":[{"token":"zed","artifacts":[{"app":["Zed.app"]}]},{"token":"battle-net","artifacts":[{"installer":[{"manual":"Battle.net-Setup.app"}]}]}]}' ;;
+  --version) echo "Homebrew 6.0.0 (fake)" ;;
+  update | upgrade | cleanup | bundle | tap | trust | uninstall | list) ;;
+  *) echo "fake brew: unsupported: $*" >&2; exit 1 ;;
+esac
+EOF2
+chmod +x "$FP/bin/brew"
+ln -s "$FP/bin/brew" "$ZB/brew"
+export FAKE_BREW_PREFIX="$FP"
+
+section "nix-homebrew Macs: interactive zsh keeps Homebrew after the Nix profiles"
+block="$(awk '/^# ── Homebrew/ { f = 1 } /^# ── Zimfw/ { f = 0 } f' "$REPO/zsh/.zshrc" | sed "s#/opt/homebrew#$FP#g")"
+nixpath="/etc/profiles/per-user/u/bin:/run/current-system/sw/bin:/nix/var/nix/profiles/default/bin:$FP/bin:$FP/sbin:/usr/local/bin:/usr/bin:/bin"
+zshrc_block() { # <_nix_homebrew body: true|false>
+  set +e
+  OUT="$(env -i HOME="$ZH" PATH="$nixpath" FAKE_LOG="$LOGS" FAKE_BREW_PREFIX="$FP" TERM=dumb zsh -f -i -c "_nix_homebrew() { $1 }
+$block
+print -r -- \"PATH=\$PATH\"
+print -r -- \"PREFIX=\$HOMEBREW_PREFIX\"
+print -r -- \"FPATH1=\$fpath[1]\"" 2>&1 </dev/null)"
+  RC=$?
+  set -e
+}
+zshrc_block true
+t_rc0 "the .zshrc Homebrew block runs (nix-homebrew)"
+t_out "PATH keeps its order: Nix profiles first, Homebrew after them" "PATH=$nixpath"
+t_out "HOMEBREW_PREFIX is exported" "PREFIX=$FP"
+t_out "Homebrew's completions are on fpath" "FPATH1=$FP/share/zsh/site-functions"
+zshrc_block false
+t_out "a Homebrew-only Mac still puts Homebrew first (unchanged)" "PATH=$FP/bin:$FP/sbin:/etc/profiles"
+
+section "nix-homebrew Macs: no ~/.Brewfile in charge"
+init="$(sed "s#/opt/homebrew#$FP#g" "$REPO/zsh/conf.d/00-init.zsh")"
+nix_brewfile="$TMP/store/00000000000000000000000000000000-Brewfile"
+printf '%s\n' 'tap "homebrew/homebrew-core"' 'brew "j0urneyk/tap/herdrctx"' 'brew "kimi-cli"' 'brew "trash"' \
+  'cask "zed"' 'cask "battle-net"' 'cask "keepingyouawake"' 'mas "Xcode", id: 497799835' >"$nix_brewfile"
+init_bundle_file() {
+  env -i HOME="$ZH" PATH="$ZB:/usr/bin:/bin" HOMEBREW_BUNDLE_FILE="$nix_brewfile" TERM=dumb \
+    zsh -f -c "$init
+print -r -- \"\$HOMEBREW_BUNDLE_FILE\"" 2>/dev/null | tail -n 1
+}
+touch "$FP/.managed_by_nix_darwin"
+t_eq "00-init.zsh leaves nix-darwin's HOMEBREW_BUNDLE_FILE alone" "$nix_brewfile" "$(init_bundle_file)"
+rm "$FP/.managed_by_nix_darwin"
+t_eq "00-init.zsh still points brew bundle at ~/.Brewfile elsewhere" "$ZH/.Brewfile" "$(init_bundle_file)"
+rm -f "$ZH/.Brewfile"
+env -i HOME="$ZH" PATH="$ZB:/usr/bin:/bin" FAKE_LOG="$LOGS" TERM=dumb zsh -f -c \
+  "_nix_homebrew() { true }; HOMEBREW_BUNDLE_FILE=\$HOME/.Brewfile; source '$REPO/zsh/conf.d/15-brew.zsh'"
+t_true "15-brew.zsh does not regenerate ~/.Brewfile on nix-homebrew Macs" test ! -e "$ZH/.Brewfile"
+env -i HOME="$ZH" PATH="$ZB:/usr/bin:/bin" FAKE_LOG="$LOGS" TERM=dumb zsh -f -c \
+  "_nix_homebrew() { false }; HOMEBREW_BUNDLE_FILE=\$HOME/.Brewfile; source '$REPO/zsh/conf.d/15-brew.zsh'"
+t_grep "… and still does elsewhere" "$ZH/.Brewfile" 'brew "jq"'
+
+section "update brew on nix-homebrew Macs: only what nix-darwin declares"
+: >"$LOGS/ubrew.log"
+zrun "_nix_homebrew() { true }; $UPD; update brew" HOMEBREW_BUNDLE_FILE="$nix_brewfile" NIX_STORE_DIR="$TMP/store" FAKE_BREW_PREFIX="$FP"
+t_rc0 "update brew"
+t_true "no brew update (the taps are read-only)" test -z "$(grep -x 'update' "$LOGS/ubrew.log" || true)"
+t_true "no brew bundle (split Brewfiles)" test -z "$(grep '^bundle' "$LOGS/ubrew.log" || true)"
+t_grep "the outdated declared formulae are upgraded" "$LOGS/ubrew.log" "upgrade --formula j0urneyk/tap/herdrctx kimi-cli"
+t_true "… and nothing else (git is Nix's now)" test -z "$(grep '^upgrade --formula.* git' "$LOGS/ubrew.log" || true)"
+t_grep "the outdated declared casks are upgraded, manual installers skipped" "$LOGS/ubrew.log" "upgrade --cask --greedy-auto-updates zed"
+t_out "it points at update nix for newer versions" "update nix"
+zrun "_nix_homebrew() { true }; $UPD; update brew" HOMEBREW_BUNDLE_FILE="$ZH/.Brewfile" NIX_STORE_DIR="$TMP/store" FAKE_BREW_PREFIX="$FP"
+t_rc1 "without nix-darwin's Brewfile it fails instead of using ~/.Brewfile"
+: >"$LOGS/ubrew.log"
+zrun "_nix_homebrew() { false }; $UPD; update brew" HOMEBREW_BUNDLE_FILE="$ZH/.Brewfile" FAKE_BREW_PREFIX="$FP"
+t_rc0 "update brew on a Homebrew-only Mac"
+t_true "… runs brew update and brew bundle as before" grep -qx 'update' "$LOGS/ubrew.log"
+t_grep "… with the split Brewfiles" "$LOGS/ubrew.log" "bundle"
+
+section "nix-guard: Homebrew and Stow steps stop where nix-darwin owns them"
+GH="$TMP/guardhome" GB="$TMP/guardbin"
+mkdir -p "$GH" "$GB" "$TMP/store/11111111111111111111111111111111-home-manager-files"
+for tool in stow brew just make; do
+  printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >>"%s/guard-%s.log"\n' "$LOGS" "$tool" >"$GB/$tool"
+  chmod +x "$GB/$tool"
+done
+REAL_JUST="$(command -v just)" REAL_MAKE="$(command -v make)"
+nix_guard() { # <kind> [VAR=value…]
+  local kind="$1"
+  shift
+  set +e
+  OUT="$(env HOME="$GH" NIX_STORE_DIR="$TMP/store" NIX_HOMEBREW_MARKER="$FP/.managed_by_nix_darwin" "$@" \
+    "$SH" "$REPO/_lib/nix-guard.sh" "$kind" "just test" 2>&1)"
+  RC=$?
+  set -e
+}
+nix_guard stow
+t_rc0 "stow steps pass on a Homebrew + Stow Mac"
+nix_guard brew
+t_rc0 "brew steps pass on a Homebrew + Stow Mac"
+touch "$FP/.managed_by_nix_darwin"
+nix_guard brew
+t_rc1 "brew steps stop on nix-homebrew Macs"
+t_out "… pointing at homebrew.nix" "nix/modules/darwin/workstation/homebrew.nix"
+ln -s "$TMP/store/11111111111111111111111111111111-home-manager-files/.zshrc" "$GH/.zshrc"
+nix_guard stow
+t_rc1 "stow steps stop where Home Manager owns the dotfile links"
+t_out "… pointing at the link table" "my.dotfiles.links"
+rm "$GH/.zshrc"
+mkdir -p "$GH/.local/state/stow-to-hm" && : >"$GH/.local/state/stow-to-hm/pikachu.journal"
+nix_guard stow
+t_rc1 "stow steps stop while a handover is unfinished"
+rm "$GH/.local/state/stow-to-hm/pikachu.journal"
+ln -s "$TMP/store/11111111111111111111111111111111-home-manager-files/.zshrc" "$GH/.zshrc"
+guarded() { # <tool> <target> — runs the real just/make on <target> with fakes for everything they could call
+  local tool="$1" target="$2" bin
+  bin="$REAL_JUST"
+  [ "$tool" = just ] || bin="$REAL_MAKE"
+  : >"$LOGS/guard-stow.log"
+  : >"$LOGS/guard-brew.log"
+  set +e
+  if [ "$tool" = just ]; then
+    OUT="$(env HOME="$GH" PATH="$GB:$PATH" NIX_STORE_DIR="$TMP/store" NIX_HOMEBREW_MARKER="$FP/.managed_by_nix_darwin" \
+      "$bin" -f "$REPO/justfile" "$target" 2>&1 </dev/null)"
+  else
+    OUT="$(env HOME="$GH" PATH="$GB:$PATH" NIX_STORE_DIR="$TMP/store" NIX_HOMEBREW_MARKER="$FP/.managed_by_nix_darwin" \
+      "$bin" -s -f "$REPO/Makefile" "$target" 2>&1 </dev/null)"
+  fi
+  RC=$?
+  set -e
+}
+for tool in just make; do
+  for target in link zsh nvim claude unlink; do
+    guarded "$tool" "$target"
+    t_rc1 "$tool $target stops after the cutover"
+    t_true "… before stow ran" test ! -s "$LOGS/guard-stow.log"
+  done
+  for target in brew-install brew-tap brew-trust install update; do
+    guarded "$tool" "$target"
+    t_rc1 "$tool $target stops on nix-homebrew Macs"
+    t_true "… before brew ran" test ! -s "$LOGS/guard-brew.log"
+  done
+done
+: >"$LOGS/guard-just.log"
+set +e
+OUT="$(env HOME="$GH" PATH="$GB:$PATH" NIX_STORE_DIR="$TMP/store" NIX_HOMEBREW_MARKER="$FP/.managed_by_nix_darwin" \
+  "$SH" "$REPO/install.sh" 2>&1 </dev/null)"
+RC=$?
+set -e
+t_rc1 "install.sh stops on a nix-darwin Mac"
+t_out "… pointing at the flake" "This Mac follows the flake"
+t_true "… before just ran" test ! -s "$LOGS/guard-just.log"
+set +e
+OUT="$(env HOME="$GH" PATH="$GB:$PATH" NIX_STORE_DIR="$TMP/store" "$SH" "$REPO/_install/claude.sh" 2>&1 </dev/null)"
+RC=$?
+set -e
+t_out "claude.sh skips the claude stow package where Home Manager owns the links" "skipping the claude stow package"
+t_true "… stow never ran (no ~/mcp-servers.json)" test ! -s "$LOGS/guard-stow.log"
+t_true "… and still copies settings.json" test -f "$GH/.claude/settings.json"
+rm -f "$FP/.managed_by_nix_darwin"
+
 # ── Stow ignore lists of the real packages ───────────────────────────────
 section "Stow ignore lists of the real packages match the Home Manager table"
 fake="$TMP/ignore-home"

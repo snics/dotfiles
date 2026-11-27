@@ -2,7 +2,15 @@
 source ~/.dotfiles/zsh/conf.d/00-init.zsh
 
 # ── Homebrew ────────────────────────────
-if [[ -x "/opt/homebrew/bin/brew" ]]; then
+if _nix_homebrew && [[ -x "/opt/homebrew/bin/brew" ]]; then
+  # nix-homebrew: the login PATH has Homebrew after the Nix profiles already (nix-darwin's
+  # environment.systemPath); `brew shellenv` would put it first again. Keep its variables
+  # (HOMEBREW_*, fpath, MANPATH, INFOPATH), not its PATH.
+  _brew_path=$PATH
+  eval "$(/opt/homebrew/bin/brew shellenv)"
+  PATH=$_brew_path
+  unset _brew_path
+elif [[ -x "/opt/homebrew/bin/brew" ]]; then
   eval "$(/opt/homebrew/bin/brew shellenv)"
 elif [[ -x "/home/linuxbrew/.linuxbrew/bin/brew" ]]; then
   eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"

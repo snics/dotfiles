@@ -5,11 +5,15 @@ echo -e "Install Claude CLI config...."
 DOTFILES_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # Symlink claude config (mcp-servers.json etc.) — explicit source/target so it works from
-# any directory. Nix-only servers have no stow (and nothing here needs a link there).
-if command -v stow >/dev/null 2>&1; then
-    stow -d "$DOTFILES_ROOT" -t "$HOME" claude
-else
+# any directory. Not where Home Manager owns the dotfile links (servers, a workstation after
+# the Stow → Home Manager cutover): the package's only link is the stray ~/mcp-servers.json,
+# and the MCP servers are merged into ~/.claude.json below either way.
+if ! command -v stow >/dev/null 2>&1; then
     echo -e "  stow not installed — skipping the claude stow package"
+elif ! bash "$DOTFILES_ROOT/_lib/nix-guard.sh" stow "claude.sh" 2>/dev/null; then
+    echo -e "  Home Manager owns the dotfile links here — skipping the claude stow package"
+else
+    stow -d "$DOTFILES_ROOT" -t "$HOME" claude
 fi
 
 # settings.json is intentionally NOT symlinked: Claude Code rewrites it in place
