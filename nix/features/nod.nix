@@ -6,6 +6,7 @@
   host,
   lib,
   pkgs,
+  pkgsUnstable,
   ...
 }:
 let
@@ -39,22 +40,19 @@ let
       pkgs.flock
       pkgs.curl
       pkgs.jq
+      pkgs.rsync
     ]
-    + ":/usr/bin:/bin";
-  syncPath = lib.makeBinPath [
-    pkgs.coreutils
-    pkgs.flock
-    pkgs.rsync
-  ];
+    + ":/run/current-system/sw/bin:/usr/sbin:/usr/bin:/bin";
 
-  nodAgent = name: schedule: {
+  nodAgent = name: args: schedule: {
     enable = true;
     config = {
       Label = "com.dotfiles.${name}";
       ProgramArguments = [
         (lib.getExe pkgs.bash)
         "${scripts}/${name}.sh"
-      ];
+      ]
+      ++ args;
       EnvironmentVariables.PATH = agentPath;
       StandardOutPath = "${logDir}/${name}.log";
       StandardErrorPath = "${logDir}/${name}.log";
@@ -75,6 +73,8 @@ in
 
     services.colima = {
       enable = true;
+      # The validated 0.10.3 package wraps its matching Lima from the same package set.
+      package = pkgsUnstable.colima;
       colimaHomeDir = ".colima";
       dockerPackage = docker;
       profiles.default = {
@@ -115,21 +115,44 @@ in
     };
 
     # Link colima.yaml first, then put the mount source and log paths in place before launchd.
-    home.activation.nodSource = lib.hm.dag.entryBetween [ "setupLaunchAgents" ] [ "linkGeneration" ] ''
-      run env PATH=${lib.escapeShellArg syncPath} ${lib.getExe pkgs.bash} ${scripts}/sync-source.sh ${nodSource} ${nodVersion} ${nodRevision}
-    '';
+    home.activation.nodDirectories =
+      lib.hm.dag.entryBetween [ "setupLaunchAgents" ] [ "linkGeneration" ]
+        ''
+          (
+            umask 077
+            run mkdir -p ${
+              lib.escapeShellArgs [
+                "${homeDirectory}/${composeDir}"
+                logDir
+              ]
+            }
+            run touch ${
+              lib.escapeShellArgs (
+                map (name: "${logDir}/${name}.log") [
+                  "colima-default"
+                  "nod-up"
+                  "nod-backup"
+                ]
+              )
+            }
+          )
+        '';
 
     launchd.agents = {
       # A clean stop should stay stopped. Limit restart loops if the VM cannot boot.
       colima-default.config = {
         KeepAlive = lib.mkForce { SuccessfulExit = false; };
         ThrottleInterval = 60;
+        # Home Manager reloads changed plists. Colima stops the VM on SIGTERM.
+        EnvironmentVariables.COLIMA_SETTINGS_HASH = builtins.hashString "sha256" (
+          builtins.toJSON homeConfig.services.colima.profiles.default.settings
+        );
       };
-      nod-up = nodAgent "nod-up" {
+      nod-up = nodAgent "nod-up" [ "${nodSource}" nodVersion nodRevision ] {
         RunAtLoad = true;
         StartInterval = 300;
       };
-      nod-backup = nodAgent "nod-backup" {
+      nod-backup = nodAgent "nod-backup" [ ] {
         StartCalendarInterval = [
           {
             Hour = 3;

@@ -23,20 +23,33 @@ check_user "Colima configures Docker local logs with rotation" '
   yaml="$HOME/.colima/default/colima.yaml"
   grep -qxF "  log-driver: local" "$yaml" &&
     grep -qxF "    max-size: 10m" "$yaml" &&
-    tr -d "\042\047" < "$yaml" | grep -qxF "    max-file: 3"
+    grep -qxE "    max-file: (\"3\"|$(printf "\\0473\\047"))" "$yaml"
 '
-check_user "Colima LaunchAgent restarts on failure with a 60-second throttle" '
+check_user "Colima LaunchAgent reloads on settings changes and throttles retries to 60 seconds" '
   plist="$HOME/Library/LaunchAgents/org.nix-community.home.colima-default.plist"
   test "$(plutil -extract KeepAlive.SuccessfulExit raw -expect bool -o - "$plist")" = false &&
-    test "$(plutil -extract ThrottleInterval raw -expect integer -o - "$plist")" = 60
+    test "$(plutil -extract ThrottleInterval raw -expect integer -o - "$plist")" = 60 &&
+    plutil -extract EnvironmentVariables.COLIMA_SETTINGS_HASH raw -expect string -o - "$plist" | grep -Eqx "[a-f0-9]{64}"
 '
 
-check_user "Nod source and compose.yaml match nod-v0.10.1" '
-  nod="$HOME/.local/share/nod"
-  test "$(cat "$nod/source-version")" = nod-v0.10.1 &&
-    test "$(cat "$nod/src/deployment/self-host/source-revision")" = d40b2663ae28066f51baaecb4fff90b883c70bff &&
-    test "$(shasum -a 256 "$nod/src/deployment/self-host/compose.yaml" | cut -d " " -f 1)" = 0ad6af9afef0bce74e92db654025c3f191c624819b6e7320fbf26a82086687a0 &&
-    test -w "$nod/src/deployment/self-host/compose.yaml"
+check_user "The Colima mount directory and Nod log files are ready" '
+  mount_dir="$HOME/.local/share/nod/src/deployment/self-host"
+  test -d "$mount_dir" && test -w "$mount_dir" || exit 1
+  for log in colima-default nod-up nod-backup; do
+    test -f "$HOME/Library/Logs/$log.log" || exit 1
+  done
+'
+check_user "Nod watchdog receives the pinned source, tag, and revision" '
+  plist="$HOME/Library/LaunchAgents/com.dotfiles.nod-up.plist"
+  # Home Manager wraps the original arguments in a shell command that waits for the store.
+  command=$(plutil -extract ProgramArguments.2 raw -expect string -o - "$plist") || exit 1
+  case "$command" in
+    *"/nod-up.sh /nix/store/"*" nod-v0.10.1 d40b2663ae28066f51baaecb4fff90b883c70bff") ;;
+    *) exit 1 ;;
+  esac
+  source_tree=${command##*"/nod-up.sh "}
+  source_tree=${source_tree%% *}
+  test "$(shasum -a 256 "$source_tree/deployment/self-host/compose.yaml" | cut -d " " -f 1)" = 0ad6af9afef0bce74e92db654025c3f191c624819b6e7320fbf26a82086687a0
 '
 check_user "Nod watchdog and backup LaunchAgents are loaded" '
   domain="gui/$(id -u)"
@@ -60,4 +73,4 @@ check_user "Lab has no Nod .env or dangling secret link" '
   done
 '
 
-skip "Nod build, port recovery, Tailscale Serve and backups" "Tart lacks nested virtualization"
+skip "Nod source sync, build, port recovery, Tailscale Serve and backups" "The lab has no Nod secrets and Tart lacks nested virtualization"
