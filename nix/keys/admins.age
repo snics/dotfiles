@@ -1,0 +1,3 @@
+# Admin age recipients for sops: one `age1…` per line, `#` comments allowed.
+# Every nix/secrets/<host>/<group>.yaml is encrypted to all of them plus the host's own key.
+# `just secrets-init` adds this machine's key; `just sops-config` re-renders .sops.yaml.
