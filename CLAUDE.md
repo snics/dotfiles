@@ -26,6 +26,8 @@ herdr/       → ~/.config/herdr/ (AI agent multiplexer)
 hunk/        → ~/.config/hunk/ (review-first diff viewer)
 k9s/         → ~/.config/k9s/ (Kubernetes TUI)
 lazygit/     → ~/.config/lazygit/
+nix/         → nix-darwin + home-manager fleet (flake, host registry, roles,
+               features — NOT a stow package, see nix/AGENTS.md)
 nvim/        → ~/.config/nvim/ (NeoVim)
 obsidian/    → Obsidian vault structure
 t3/          → ~/.t3/userdata/ settings overlays for T3 Code (NOT stowed —
@@ -59,6 +61,7 @@ Detailed rules live in each package's `AGENTS.md`:
 | `claude/AGENTS.md` | Claude Code settings.json copy/sync (not symlinked) |
 | `clauth/AGENTS.md` | clauth profiles.toml copy/sync, guardrails, git pin |
 | `t3/AGENTS.md` | T3 Code settings overlays, per-account Claude homes, Worktrunk interplay |
+| `nix/AGENTS.md` | Nix fleet layout, both-channel rule, secrets gating, eval/lab testing |
 
 ## Justfile / Makefile Sync Rule
 
