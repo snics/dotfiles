@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2016,SC2088 # code for child shells in single quotes; "~/…" is expected output
 # cutover-test — offline tests for the Stow ↔ Home Manager cutover and the guards around it:
 #   _install/stow-to-hm.sh                   cutover, rollback, --verify, recovery journal
 #   nix/modules/home/base/dotfiles-guard.sh  the read-only check that opens every activation
@@ -47,7 +48,8 @@ mkdir -p "$TMP/bin" "$TMP/gnu" "$TMP/logs" "$TMP/store"
 ln -s "$REALPATH_GNU" "$TMP/gnu/realpath"
 LOGS="$TMP/logs"
 export FAKE_LOG="$LOGS" FAKE_GNU="$TMP/gnu" GUARD NIX_STORE_DIR="$TMP/store"
-export FAKE_USER="$(id -un)" FAKE_HOST=testhost DARWIN_REBUILD="$TMP/bin/darwin-rebuild" STOW="$STOW_BIN"
+FAKE_USER="$(id -un)"
+export FAKE_USER FAKE_HOST=testhost DARWIN_REBUILD="$TMP/bin/darwin-rebuild" STOW="$STOW_BIN"
 unset XDG_STATE_HOME XDG_CONFIG_HOME XDG_CACHE_HOME HOMEBREW_BUNDLE_FILE
 
 # ── Fakes ────────────────────────────────────────────────────────────────
@@ -733,6 +735,107 @@ RC=$?
 set -e
 t_rc1 "a switch from a checkout without the cutover is refused"
 t_eq "Home Manager's links stay" "$hm" "$(inventory)"
+
+# ── update nix ───────────────────────────────────────────────────────────
+# zsh -f with an empty environment and only fakes (plus /usr/bin:/bin) on PATH: nothing real runs.
+ZB="$TMP/zbin" ZH="$TMP/zhome"
+mkdir -p "$ZB" "$ZH/.dotfiles/nix"
+cp "$TMP/bin/scutil" "$ZB/scutil"
+ln -s "$(command -v jq)" "$ZB/jq"
+cat >"$ZB/nix" <<'EOF2'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$FAKE_LOG/unix.log"
+case "$*" in
+  *"flake update --flake"*) [ -z "${FAKE_LOCK_FAIL:-}" ] ;;
+  *"#darwinConfigurations"*hasAttr*)
+    case "$*" in *"hasAttr \"$FAKE_FLAKE_HOST\""*) printf yes ;; *) printf no ;; esac ;;
+  *) echo "fake nix (update): unsupported: $*" >&2; exit 1 ;;
+esac
+EOF2
+cat >"$ZB/darwin-rebuild" <<'EOF2'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$FAKE_LOG/urebuild.log"
+exit "${FAKE_REBUILD_RC:-0}"
+EOF2
+cat >"$ZB/sudo" <<'EOF2'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$FAKE_LOG/usudo.log"
+[ "${1:-}" = -H ] && shift
+exec "$@"
+EOF2
+chmod +x "$ZB/nix" "$ZB/darwin-rebuild" "$ZB/sudo"
+zrun() { # <zsh code> [VAR=value…] — in zsh -f, HOME=$ZH, only fakes on PATH
+  local code="$1"
+  shift
+  : >"$LOGS/unix.log"
+  : >"$LOGS/urebuild.log"
+  : >"$LOGS/usudo.log"
+  set +e
+  OUT="$(cd "$ZH" && env -i HOME="$ZH" PATH="$ZB:/usr/bin:/bin" TERM=dumb FAKE_LOG="$LOGS" "$@" zsh -f -c "$code" 2>&1 </dev/null)"
+  RC=$?
+  set -e
+}
+UPD="source '$REPO/zsh/functions/update.zsh'; _UPDATE_DARWIN_REBUILD='$ZB/darwin-rebuild'"
+
+section "update nix: the host is resolved before flake.lock changes"
+zrun "$UPD; update nix" FAKE_LOCALHOSTNAME=testhost FAKE_FLAKE_HOST=other
+t_rc1 "an unknown host fails"
+t_out "… naming the flake" "testhost is no host of $ZH/.dotfiles/nix"
+t_true "… before nix flake update" test -z "$(grep 'flake update' "$LOGS/unix.log" || true)"
+t_true "… and switches nothing" test ! -s "$LOGS/urebuild.log"
+zrun "$UPD; update nix" FAKE_LOCALHOSTNAME="Not A Host" FAKE_FLAKE_HOST=testhost
+t_rc1 "an invalid LocalHostName fails"
+mkdir -p "$ZH/.local/state/stow-to-hm" && : >"$ZH/.local/state/stow-to-hm/testhost.journal"
+zrun "$UPD; update nix" FAKE_LOCALHOSTNAME=testhost FAKE_FLAKE_HOST=testhost
+t_rc1 "an unfinished Stow ↔ Home Manager handover blocks it"
+t_true "… before nix flake update" test -z "$(grep 'flake update' "$LOGS/unix.log" || true)"
+rm "$ZH/.local/state/stow-to-hm/testhost.journal"
+
+section "update nix: switch through sudo and nix-darwin's darwin-rebuild; failures propagate"
+zrun "$UPD; update nix" FAKE_LOCALHOSTNAME=testhost FAKE_FLAKE_HOST=testhost FAKE_REBUILD_RC=1
+t_rc1 "a failed switch fails update"
+t_out "… and says the lock is not active" "the new nix/flake.lock is not active"
+t_grep "the lock of ~/.dotfiles is updated" "$LOGS/unix.log" "flake update --flake $ZH/.dotfiles/nix"
+t_grep "sudo -H runs the absolute darwin-rebuild" "$LOGS/usudo.log" "-H $ZB/darwin-rebuild switch --flake $ZH/.dotfiles/nix#testhost"
+zrun "$UPD; update nix" FAKE_LOCALHOSTNAME=testhost FAKE_FLAKE_HOST=testhost FAKE_LOCK_FAIL=1
+t_rc1 "a failed nix flake update fails update"
+t_true "… and switches nothing" test ! -s "$LOGS/urebuild.log"
+zrun "$UPD; update nix" FAKE_LOCALHOSTNAME=testhost FAKE_FLAKE_HOST=testhost
+t_rc0 "update nix"
+t_out "… reminds to commit the lock" "commit nix/flake.lock"
+zrun "source '$REPO/zsh/functions/update.zsh'; _UPDATE_DARWIN_REBUILD=/nonexistent; update nix" FAKE_LOCALHOSTNAME=testhost
+t_rc0 "without nix-darwin the target is skipped"
+t_out "… as not installed" "(not installed)"
+zrun "$UPD; update no-such-target"
+t_rc1 "an unknown target fails update"
+
+section "bootstrap.sh: the registry is read as TOML"
+BH="$TMP/boot/.dotfiles"
+mkdir -p "$BH/nix/hosts" "$BH/_install"
+cp "$REPO/_install/fleet_registry.py" "$BH/_install/"
+printf '%s\n' "['pikachu']" 'role = "workstation"' 'user = "nico"' '[ "lab-mini" ]  # vm' 'role = "server"' 'user = "admin"' \
+  '[bare-host]' 'role = "server"' 'user = "admin"' '[[not-a-host]]' 'x = 1' >"$BH/nix/hosts/hosts.toml"
+sed -n '/^NAME_RE=/p;/^registered() {/,/^}/p' "$REPO/bootstrap.sh" >"$TMP/boot/lib.sh"
+for h in pikachu lab-mini bare-host; do
+  set +e
+  DOTFILES="$BH" "$SH" -c 'source "$1"; registered "$2"' _ "$TMP/boot/lib.sh" "$h"
+  RC=$?
+  set -e
+  t_rc0 "registered: $h"
+done
+for h in not-a-host nope Bad_Name; do
+  set +e
+  DOTFILES="$BH" "$SH" -c 'source "$1"; registered "$2"' _ "$TMP/boot/lib.sh" "$h"
+  RC=$?
+  set -e
+  t_rc1 "not registered: $h"
+done
+rm "$BH/_install/fleet_registry.py"
+set +e
+DOTFILES="$BH" "$SH" -c 'source "$1"; registered "$2"' _ "$TMP/boot/lib.sh" pikachu
+RC=$?
+set -e
+t_rc0 "registered without the helper (header pattern): ['pikachu']"
 
 # ── Stow ignore lists of the real packages ───────────────────────────────
 section "Stow ignore lists of the real packages match the Home Manager table"
