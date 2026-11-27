@@ -24,8 +24,8 @@ ALL_PACKAGES := $(CLI_PACKAGES) $(GUI_PACKAGES)
         docker-run-web-desktop docker-push docker-lint \
         docker-dive docker-dive-ci \
         test-macos test-macos-gui test-linux test-linux-gui vm-clean \
-        nix-build nix-switch nix-rollback nix-list nix-fmt \
-        test-nix-vm test-nix-vm-macos test-nix-vm-linux test-nix-foundation
+        nix-install nix-build nix-switch nix-rollback nix-list nix-check nix-fmt nix-update \
+        lab-up lab-snapshot lab-reset lab-switch lab-verify lab-ssh lab-stop
 
 # ── Full Setup ──────────────────────────────────────────
 
@@ -405,12 +405,21 @@ vm-clean: ## Clean up all test VMs and cached images
 	@echo "==> Done."
 
 # ── Nix-Darwin ──────────────────────────────────────────
+# Nix targets act on the checkout they are run from (worktrees included), not ~/.dotfiles.
+# Without a local Nix (this MacBook today) checks run in the Lima eval VM and builds in the Tart lab.
 
-nix-build: ## Build the Nix-Darwin config (no apply)
-	darwin-rebuild build --flake $(DOTFILES)/nix#$$(hostname -s)
+REPO := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
+NIX_FLAKE := $(REPO)/nix
+host ?=
 
-nix-switch: ## Apply the Nix-Darwin config (sudo since nix-darwin v25.05)
-	sudo darwin-rebuild switch --flake $(DOTFILES)/nix#$$(hostname -s)
+nix-install: ## Install Nix with the official installer (first step on a fresh Mac)
+	bash $(REPO)/_install/nix.sh
+
+nix-build: ## Build a host's system without applying it (host=<name>, default: LocalHostName)
+	h="$(host)"; [ -n "$$h" ] || h="$$(scutil --get LocalHostName)"; darwin-rebuild build --flake "$(NIX_FLAKE)#$$h"
+
+nix-switch: ## Apply a host's system to THIS Mac (host=<name>, default: LocalHostName)
+	h="$(host)"; [ -n "$$h" ] || h="$$(scutil --get LocalHostName)"; sudo darwin-rebuild switch --flake "$(NIX_FLAKE)#$$h"
 
 nix-rollback: ## Roll back to the previous Nix-Darwin generation
 	sudo darwin-rebuild --rollback
@@ -418,19 +427,35 @@ nix-rollback: ## Roll back to the previous Nix-Darwin generation
 nix-list: ## List Nix-Darwin generations
 	darwin-rebuild --list-generations
 
-nix-fmt: ## Format all .nix files
-	nix fmt $(DOTFILES)/nix
+nix-check: ## Evaluate every host in the registry (Lima eval VM; no local Nix needed)
+	bash $(REPO)/_test/nix-eval.sh eval
 
-test-nix-vm-macos: ## Run the Nix Foundation VM test (macOS, Tart)
-	bash $(DOTFILES)/_test/vm-test-nix-foundation.sh
+nix-fmt: ## Format all .nix files with nixfmt (local Nix if present, else the eval VM)
+	if command -v nix >/dev/null; then cd $(NIX_FLAKE) && nix fmt; else bash $(REPO)/_test/nix-eval.sh fmt; fi
 
-test-nix-vm-linux: ## Run the Nix flake eval test (Linux, Lima)
-	bash $(DOTFILES)/_test/vm-test-nix-linux.sh
+nix-update: ## Update flake inputs and rewrite nix/flake.lock (local Nix, else the Tart lab)
+	if command -v nix >/dev/null; then nix flake update --flake $(NIX_FLAKE); else bash $(REPO)/_test/nix-lab.sh update; fi
 
-test-nix-vm: ## Run the full Nix VM test matrix (macOS + Linux)
-	bash $(DOTFILES)/_test/vm-test-nix.sh
+lab-up: ## Create/boot the Tart macOS lab VM with Nix (first run also: make lab-snapshot)
+	bash $(REPO)/_test/nix-lab.sh up
 
-test-nix-foundation: test-nix-vm-macos ## Backwards-compatible alias
+lab-snapshot: ## Save the current lab VM as the pristine base (fresh Mac + Nix)
+	bash $(REPO)/_test/nix-lab.sh snapshot
+
+lab-reset: ## Recreate the lab VM from the pristine base
+	bash $(REPO)/_test/nix-lab.sh reset
+
+lab-switch: ## Apply a host to the lab VM over SSH (host=<name>, default: lab-mini)
+	bash $(REPO)/_test/nix-lab.sh switch $(or $(host),lab-mini)
+
+lab-verify: ## Run the lab assertions (_test/lab-checks) against the lab VM
+	bash $(REPO)/_test/nix-lab.sh verify $(or $(host),lab-mini)
+
+lab-ssh: ## Open a shell in the lab VM
+	bash $(REPO)/_test/nix-lab.sh ssh
+
+lab-stop: ## Stop the lab VM
+	bash $(REPO)/_test/nix-lab.sh stop
 
 # ── Help ────────────────────────────────────────────────
 

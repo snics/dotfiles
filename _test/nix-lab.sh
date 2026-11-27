@@ -1,0 +1,267 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2016,SC2029
+# nix-lab — a persistent Tart macOS VM for developing and testing the nix/ flake.
+#
+# The lab VM mimics a freshly set-up Mac: the official Nix installer
+# (NixOS/nix-installer) is installed, the repo is rsynced to ~/.dotfiles
+# (without .git, so the flake is evaluated as a `path:` flake), and
+# nix-darwin is applied with a real `darwin-rebuild switch` — over SSH,
+# exactly like `just deploy` will do it for a Mac mini.
+#
+# Limits: the lab cannot run Colima/Lima (no nested virtualisation on
+# M1/M2 hosts) and has no FileVault, Secure Enclave or real power events.
+#
+# Usage: _test/nix-lab.sh <command> [args]
+#   up                 create (if needed) and boot the VM, install Nix
+#   snapshot           save the current VM as the pristine base (after `up`)
+#   reset              recreate the VM from the pristine base (fresh Mac + Nix)
+#   sync               rsync the working tree into the VM (~/.dotfiles)
+#   ssh [cmd...]       open a shell or run a command in the VM
+#   switch [host]      sync + darwin-rebuild switch (default host: vm-test)
+#   build [host]       sync + build the system closure without activating
+#   lock               sync + `nix flake lock`, copy flake.lock back to the repo
+#   update             sync + `nix flake update`, copy flake.lock back to the repo
+#   check              sync + `nix flake check` (evaluates every host)
+#   verify [host]      run _test/lab-checks/*.sh against the VM (default: lab-mini)
+#   status | stop | destroy
+#
+# Requires: tart, rsync, ssh-keygen. Apple Silicon host.
+set -euo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+VM="${NIX_LAB_VM:-nix-lab}"
+BASE="${VM}-base"
+IMAGE="${TART_IMAGE:-ghcr.io/cirruslabs/macos-tahoe-base:latest}"
+STATE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/nix-lab"
+KEY="$STATE_DIR/id_ed25519"
+LOG="$STATE_DIR/$VM.log"
+GUEST_USER="admin"
+GUEST_REPO=".dotfiles"
+NIX="/nix/var/nix/profiles/default/bin/nix"
+
+mkdir -p "$STATE_DIR"
+
+die() { echo "ERROR: $*" >&2; exit 1; }
+info() { echo "==> $*"; }
+
+command -v tart >/dev/null || die "tart not found (brew install cirruslabs/cli/tart)"
+[[ "$(uname -m)" == "arm64" ]] || die "Tart requires Apple Silicon"
+
+# One JSON object per VM; key order is not stable, so match the object first.
+# (Avoid `tart list | grep -q`: it dies of SIGPIPE under pipefail.)
+vm_obj() { tart list --format json | tr -d '\n' | grep -o '{[^}]*}' | grep -E "\"Name\" *: *\"$1\"" || true; }
+vm_exists() { [[ -n "$(vm_obj "$1")" ]]; }
+vm_running() { [[ "$(vm_obj "$1")" =~ \"State\"\ *:\ *\"running\" ]]; }
+
+SSH_OPTS=(-i "$KEY" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
+  -o LogLevel=ERROR -o ConnectTimeout=10 -o ServerAliveInterval=30 -o ServerAliveCountMax=20)
+
+vm_ip() {
+  local ip=""
+  for _ in $(seq 1 90); do
+    ip="$(tart ip "$VM" 2>/dev/null || true)"
+    [[ -n "$ip" ]] && { echo "$ip"; return 0; }
+    sleep 2
+  done
+  return 1
+}
+
+boot() {
+  if vm_running "$VM"; then return 0; fi
+  info "Booting $VM (headless)…"
+  nohup tart run --no-graphics "$VM" >"$LOG" 2>&1 &
+  disown || true
+  vm_ip >/dev/null || die "VM did not get an IP (log: $LOG)"
+  for _ in $(seq 1 60); do tart exec "$VM" true 2>/dev/null && break; sleep 3; done
+  tart exec "$VM" true 2>/dev/null || die "guest agent unreachable"
+}
+
+authorize_key() {
+  [[ -f "$KEY" ]] || ssh-keygen -t ed25519 -f "$KEY" -N "" -q -C "nix-lab"
+  tart exec -i "$VM" sh -c 'k="$(cat)"; mkdir -p ~/.ssh; touch ~/.ssh/authorized_keys; \
+    grep -qxF "$k" ~/.ssh/authorized_keys || echo "$k" >> ~/.ssh/authorized_keys; \
+    chmod 700 ~/.ssh; chmod 600 ~/.ssh/authorized_keys' < "$KEY.pub"
+}
+
+run() {
+  local ip
+  ip="$(vm_ip)" || die "no VM IP"
+  /usr/bin/ssh "${SSH_OPTS[@]}" "$GUEST_USER@$ip" "$@"
+}
+
+wait_ssh() {
+  for _ in $(seq 1 60); do run true 2>/dev/null && return 0; sleep 3; done
+  die "SSH not reachable"
+}
+
+# The cirruslabs images ship Homebrew; a fresh Mac mini has none. Move it aside so the
+# lab proves the shell and tools work from Nix alone.
+debrew() {
+  run 'if [ -d /opt/homebrew ]; then sudo mv /opt/homebrew /opt/homebrew.lab-disabled; fi; sudo rm -f /etc/paths.d/homebrew'
+}
+
+cmd_up() {
+  if ! vm_exists "$VM"; then
+    if vm_exists "$BASE"; then
+      info "Cloning $VM from pristine base $BASE"
+      tart clone "$BASE" "$VM"
+    else
+      info "Cloning $IMAGE → $VM"
+      tart clone "$IMAGE" "$VM"
+      tart set "$VM" --cpu 6 --memory 12288 --disk-size 120
+    fi
+  fi
+  boot
+  authorize_key
+  wait_ssh
+  info "Passwordless sudo for $GUEST_USER (lab only)"
+  run 'echo admin | sudo -S sh -c "echo \"admin ALL=(ALL) NOPASSWD: ALL\" > /etc/sudoers.d/admin-nopasswd" 2>/dev/null'
+  info "Removing the image's preinstalled Homebrew (a fresh Mac has none)"
+  debrew
+  info "Growing the APFS container to the full disk (no-op if already done)"
+  run 'yes | sudo diskutil repairDisk disk0 >/dev/null 2>&1 || true; sudo diskutil apfs resizeContainer disk0s2 0 >/dev/null 2>&1 || true; df -h / | tail -1'
+  if run "test -x $NIX" 2>/dev/null; then
+    info "Nix already installed: $(run "$NIX --version")"
+  else
+    info "Installing Nix with the official installer (NixOS/nix-installer)"
+    run 'curl -sSfL https://channels.nixos.org/nix-latest/nix-installer | sh -s -- install --no-confirm --enable-flakes'
+    run "$NIX --version"
+  fi
+  info "Lab ready. Next: $0 snapshot (once), then $0 switch"
+}
+
+cmd_snapshot() {
+  vm_exists "$VM" || die "$VM does not exist"
+  info "Stopping $VM to snapshot it as $BASE"
+  tart stop "$VM" || true
+  vm_exists "$BASE" && tart delete "$BASE"
+  tart clone "$VM" "$BASE"
+  boot
+}
+
+cmd_reset() {
+  vm_exists "$BASE" || die "no pristine base ($BASE); run: $0 up && $0 snapshot"
+  tart stop "$VM" 2>/dev/null || true
+  vm_exists "$VM" && tart delete "$VM"
+  tart clone "$BASE" "$VM"
+  boot
+  authorize_key
+  wait_ssh
+  debrew
+  info "Reset done — fresh Mac with Nix, nothing applied yet"
+}
+
+cmd_sync() {
+  boot
+  local ip
+  ip="$(vm_ip)"
+  info "Syncing $REPO → $GUEST_USER@$ip:~/$GUEST_REPO"
+  rsync -a --delete --exclude '.git' --exclude '.direnv' --exclude 'result' --exclude 'result-*' \
+    -e "/usr/bin/ssh ${SSH_OPTS[*]}" "$REPO/" "$GUEST_USER@$ip:$GUEST_REPO/"
+}
+
+flake_ref() { echo "path:/Users/$GUEST_USER/$GUEST_REPO/nix"; }
+
+cmd_switch() {
+  local host="${1:-vm-test}"
+  cmd_sync
+  info "darwin-rebuild switch --flake $(flake_ref)#$host"
+  if run 'test -x /run/current-system/sw/bin/darwin-rebuild' 2>/dev/null; then
+    run "sudo -H /run/current-system/sw/bin/darwin-rebuild switch --flake '$(flake_ref)#$host'"
+  else
+    run "sudo -H $NIX --extra-experimental-features 'nix-command flakes' run '$(flake_ref)#darwin-rebuild' -- switch --flake '$(flake_ref)#$host'"
+  fi
+}
+
+cmd_build() {
+  local host="${1:-vm-test}"
+  cmd_sync
+  run "$NIX --extra-experimental-features 'nix-command flakes' build --no-link --print-out-paths '$(flake_ref)#darwinConfigurations.$host.system'"
+}
+
+copy_lock_back() {
+  local ip
+  ip="$(vm_ip)"
+  /usr/bin/scp "${SSH_OPTS[@]}" "$GUEST_USER@$ip:$GUEST_REPO/nix/flake.lock" "$REPO/nix/flake.lock"
+  info "flake.lock copied back to $REPO/nix/flake.lock"
+}
+
+cmd_lock() {
+  cmd_sync
+  run "cd $GUEST_REPO/nix && $NIX --extra-experimental-features 'nix-command flakes' flake lock"
+  copy_lock_back
+}
+
+cmd_update() {
+  cmd_sync
+  run "cd $GUEST_REPO/nix && $NIX --extra-experimental-features 'nix-command flakes' flake update"
+  copy_lock_back
+}
+
+cmd_check() {
+  cmd_sync
+  run "$NIX --extra-experimental-features 'nix-command flakes' flake check '$(flake_ref)'"
+}
+
+cmd_ssh() {
+  boot
+  if [[ $# -eq 0 ]]; then
+    local ip
+    ip="$(vm_ip)"
+    exec /usr/bin/ssh "${SSH_OPTS[@]}" -t "$GUEST_USER@$ip"
+  fi
+  run "$@"
+}
+
+# ── Assertions (_test/lab-checks/*.sh are sourced in order) ──────────────
+PASS=0 FAIL=0 SKIP=0
+check() {
+  if run "$2" >/dev/null 2>&1; then echo "  OK    $1"; PASS=$((PASS + 1))
+  else echo "  FAIL  $1"; FAIL=$((FAIL + 1)); fi
+}
+check_not() {
+  if run "$2" >/dev/null 2>&1; then echo "  FAIL  $1"; FAIL=$((FAIL + 1))
+  else echo "  OK    $1"; PASS=$((PASS + 1)); fi
+}
+# Runs in a login shell of the host user (PATH comes from /etc/paths.d, like T3/ssh callers).
+check_user() { check "$1" "sh -lc $(printf '%q' "$2")"; }
+skip() { echo "  SKIP  $1 ($2)"; SKIP=$((SKIP + 1)); }
+
+cmd_verify() {
+  HOST="${1:-lab-mini}"
+  HOST_USER="${LAB_USER:-$GUEST_USER}"
+  export HOST HOST_USER
+  boot
+  wait_ssh
+  local f
+  for f in "$REPO"/_test/lab-checks/*.sh; do
+    echo "── $(basename "$f")"
+    # shellcheck source=/dev/null
+    source "$f"
+  done
+  echo "==> $PASS passed, $FAIL failed, $SKIP skipped"
+  [[ $FAIL -eq 0 ]]
+}
+
+cmd_status() {
+  tart list | grep -E "^(Source|local).*($VM|Name)" || true
+  vm_running "$VM" && echo "IP: $(tart ip "$VM" 2>/dev/null || echo '?')"
+}
+
+case "${1:-}" in
+  up) shift; cmd_up "$@" ;;
+  snapshot) shift; cmd_snapshot ;;
+  reset) shift; cmd_reset ;;
+  sync) shift; cmd_sync ;;
+  ssh) shift; cmd_ssh "$@" ;;
+  switch) shift; cmd_switch "$@" ;;
+  build) shift; cmd_build "$@" ;;
+  lock) shift; cmd_lock ;;
+  update) shift; cmd_update ;;
+  check) shift; cmd_check ;;
+  verify) shift; cmd_verify "$@" ;;
+  status) cmd_status ;;
+  stop) tart stop "$VM" ;;
+  destroy) tart stop "$VM" 2>/dev/null || true; tart delete "$VM" ;;
+  *) sed -n '2,27p' "$0"; exit 1 ;;
+esac
