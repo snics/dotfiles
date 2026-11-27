@@ -32,7 +32,8 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VM="${NIX_LAB_VM:-nix-lab}"
-BASE="${VM}-base"
+# Every lab VM (nix-lab, nix-lab-ws, …) starts from the same pristine "fresh Mac + Nix" image.
+BASE="${NIX_LAB_BASE:-nix-lab-base}"
 IMAGE="${TART_IMAGE:-ghcr.io/cirruslabs/macos-tahoe-base:latest}"
 STATE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/nix-lab"
 KEY="$STATE_DIR/id_ed25519"
