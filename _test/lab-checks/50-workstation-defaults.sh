@@ -60,7 +60,6 @@ check_workstation_default NSGlobalDomain InitialKeyRepeat 10
 
 # The VM can read both trackpad domains even without trackpad hardware.
 for ws_trackpad in com.apple.AppleMultitouchTrackpad com.apple.driver.AppleBluetoothMultitouch.trackpad; do
-  check_workstation_default "$ws_trackpad" Clicking 1
   check_workstation_default "$ws_trackpad" TrackpadRightClick 1
   check_workstation_default "$ws_trackpad" TrackpadThreeFingerDrag 1
   check_workstation_default "$ws_trackpad" TrackpadThreeFingerHorizSwipeGesture 0
@@ -68,6 +67,21 @@ for ws_trackpad in com.apple.AppleMultitouchTrackpad com.apple.driver.AppleBluet
   check_workstation_default "$ws_trackpad" TrackpadFourFingerHorizSwipeGesture 2
   check_workstation_default "$ws_trackpad" TrackpadFourFingerVertSwipeGesture 2
 done
+# System Settings mirrors the gestures in the ByHost global domain.
+check_workstation_default NSGlobalDomain com.apple.trackpad.threeFingerDragGesture 1 -currentHost
+check_workstation_default NSGlobalDomain com.apple.trackpad.threeFingerHorizSwipeGesture 0 -currentHost
+check_workstation_default NSGlobalDomain com.apple.trackpad.threeFingerVertSwipeGesture 0 -currentHost
+check_workstation_default NSGlobalDomain com.apple.trackpad.fourFingerHorizSwipeGesture 2 -currentHost
+check_workstation_default NSGlobalDomain com.apple.trackpad.fourFingerVertSwipeGesture 2 -currentHost
+# Undecided values keep the MacBook's live state.
+check_workstation_default com.apple.menuextra.clock ShowDate 0
+check_workstation_default com.apple.ActivityMonitor OpenMainWindow 0
+check_workstation_default NSGlobalDomain com.apple.springing.delay 0
+# nix-darwin never deletes keys, so assert on what the generation writes, not on the VM state.
+check_not "tap to click is not managed" "grep -Eq \"'Clicking'|tapBehavior.*Clicking\" /run/current-system/activate"
+check_not "inline predictive text is not managed" "grep -q NSAutomaticInlinePredictionEnabled /run/current-system/activate"
+check_user "workstations follow the automatic time zone (none pinned)" \
+  "! grep -q 'settimezone' /run/current-system/activate"
 check_workstation_default com.apple.controlcenter BatteryShowPercentage 1 -currentHost
 check_workstation_default com.apple.ImageCapture disableHotPlug 1 -currentHost
 

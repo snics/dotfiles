@@ -29,7 +29,7 @@ in
 
     menuExtraClock = {
       ShowDayOfWeek = true;
-      ShowDate = 2; # Never show the date.
+      ShowDate = 0; # Show the date when space allows (the live value).
       ShowAMPM = true;
     };
 
@@ -40,7 +40,7 @@ in
     };
 
     ActivityMonitor = {
-      OpenMainWindow = true;
+      OpenMainWindow = false; # Live value; never decided otherwise.
       IconType = 5;
       ShowCategory = 100; # All processes.
       SortColumn = "CPUUsage";

@@ -1,7 +1,16 @@
 { lib, ... }:
 {
   targets.darwin.currentHostDefaults = {
-    NSGlobalDomain."com.apple.mouse.tapBehavior" = 1;
+    NSGlobalDomain = {
+      "com.apple.mouse.tapBehavior" = 1; # Live value.
+      # System Settings mirrors the trackpad gestures here; keep the mirror in step with the
+      # trackpad domains (three-finger drag on, swipes moved to four fingers).
+      "com.apple.trackpad.threeFingerDragGesture" = 1;
+      "com.apple.trackpad.threeFingerHorizSwipeGesture" = 0;
+      "com.apple.trackpad.threeFingerVertSwipeGesture" = 0;
+      "com.apple.trackpad.fourFingerHorizSwipeGesture" = 2;
+      "com.apple.trackpad.fourFingerVertSwipeGesture" = 2;
+    };
     "com.apple.ImageCapture".disableHotPlug = true;
     # Control Center uses this preference on Macs with a battery.
     "com.apple.controlcenter".BatteryShowPercentage = true;

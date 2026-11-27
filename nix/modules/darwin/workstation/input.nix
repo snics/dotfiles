@@ -15,15 +15,14 @@ _: {
       NSAutomaticPeriodSubstitutionEnabled = false;
       NSAutomaticQuoteSubstitutionEnabled = false;
       NSAutomaticSpellingCorrectionEnabled = false;
-      NSAutomaticInlinePredictionEnabled = false;
 
       AppleMeasurementUnits = "Centimeters";
       AppleMetricUnits = 1;
     };
 
     # nix-darwin writes these to both the built-in and Bluetooth trackpad domains.
+    # Tap to click stays unmanaged: undecided, and off on the built-in trackpad today.
     trackpad = {
-      Clicking = true;
       TrackpadRightClick = true;
       # Reserve three fingers for dragging and move the competing swipes to four.
       TrackpadThreeFingerDrag = true;

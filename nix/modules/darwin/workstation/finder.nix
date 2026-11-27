@@ -28,7 +28,7 @@ in
     NSGlobalDomain = {
       AppleShowAllExtensions = true;
       "com.apple.springing.enabled" = true;
-      "com.apple.springing.delay" = 0.3;
+      "com.apple.springing.delay" = 0.0; # Live value.
     };
 
     desktopservices = {
@@ -60,6 +60,10 @@ in
           showItemInfo = true;
           showIconPreview = true;
           backgroundType = 0;
+          # Live values; leaving them out would rewrite the dictionary on every switch.
+          backgroundColorRed = 1.0;
+          backgroundColorGreen = 1.0;
+          backgroundColorBlue = 1.0;
           gridOffsetX = 0.0;
           gridOffsetY = 0.0;
           viewOptionsVersion = 1;

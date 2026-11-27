@@ -2,9 +2,15 @@
 let
   inherit (config.system) primaryUser;
   user = lib.escapeShellArg primaryUser;
-  finderPlist = lib.escapeShellArg "${
-    config.users.users.${primaryUser}.home
-  }/Library/Preferences/com.apple.finder.plist";
+  defaults = config.system.defaults;
+  managed = attrs: lib.attrNames (lib.filterAttrs (_: v: v != null) attrs);
+
+  # Only the keys this configuration manages: Finder writes volatile keys (recent folders,
+  # window frames, trash state) all the time, and restarting it aborts running copies.
+  finderKeys = lib.escapeShellArgs (
+    managed defaults.finder ++ managed (defaults.CustomUserPreferences."com.apple.finder" or { })
+  );
+  clockKeys = lib.escapeShellArgs (managed defaults.menuExtraClock);
 in
 {
   system.activationScripts.preActivation.text = ''
@@ -14,21 +20,34 @@ in
       /bin/launchctl asuser "$uid" /usr/bin/sudo -H -u ${user} -- "$@"
     }
 
+    # Hash the current values of the given keys (missing keys count as <unset>). Reads go
+    # through defaults so pending writes are included.
+    workstation_keys_hash() {
+      local domain=$1 key
+      shift
+      for key in "$@"; do
+        printf '%s=' "$key"
+        workstation_as_user /usr/bin/defaults read "$domain" "$key" 2>/dev/null || printf '<unset>'
+        printf '\n'
+      done | sha256sum
+    }
+
     workstation_finder_hash() {
-      local hash
-      # Export through defaults so pending preference writes are included in the comparison.
-      if hash=$(workstation_as_user /usr/bin/defaults export com.apple.finder - 2>/dev/null | sha256sum); then
-        printf '%s\n' "$hash"
-      elif [[ ! -e ${finderPlist} ]]; then
-        printf '%s\n' missing
-      else
-        return 1
-      fi
+      workstation_keys_hash com.apple.finder ${finderKeys}
+    }
+
+    # Control Center owns the clock and the battery percentage (a ByHost key).
+    workstation_controlcenter_hash() {
+      {
+        workstation_keys_hash com.apple.menuextra.clock ${clockKeys}
+        workstation_as_user /usr/bin/defaults -currentHost read com.apple.controlcenter BatteryShowPercentage 2>/dev/null || true
+      } | sha256sum
     }
 
     # System Settings may overwrite preferences from its cache when it quits.
     /usr/bin/pkill -u ${user} -x 'System Settings' || true
     workstation_finder_before=$(workstation_finder_hash) || workstation_finder_before=
+    workstation_controlcenter_before=$(workstation_controlcenter_hash) || workstation_controlcenter_before=
   '';
 
   system.activationScripts.postActivation.text = lib.mkAfter ''
@@ -60,6 +79,12 @@ in
       workstation_finder_after=$(workstation_finder_hash) &&
       [[ "$workstation_finder_before" != "$workstation_finder_after" ]]; then
       /usr/bin/killall -qu ${user} Finder || true
+    fi
+
+    if [[ -n "$workstation_controlcenter_before" ]] &&
+      workstation_controlcenter_after=$(workstation_controlcenter_hash) &&
+      [[ "$workstation_controlcenter_before" != "$workstation_controlcenter_after" ]]; then
+      /usr/bin/killall -qu ${user} ControlCenter || true
     fi
   '';
 }
