@@ -91,7 +91,7 @@ check "T3's service uses stable profile paths" "
   esac
 "
 check_user "agent-browser is installed" 'agent-browser --version'
-check "agent-browser has an executable Chrome in its browser cache" '
+check_user "agent-browser has an executable Chrome in its browser cache" '
   browsers="$HOME/.agent-browser/browsers"
   app="Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
   for attempt in $(seq 1 90); do
