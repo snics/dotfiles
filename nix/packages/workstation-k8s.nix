@@ -32,7 +32,8 @@ with pkgs;
   kubescape
   kubeshark
   kustomize
-  minikube
+  # minikube bundles its own bin/kubectl; the standalone kubectl above wins.
+  (lib.lowPrio minikube)
   openshift # Homebrew: openshift-cli
   opentofu
   packer
