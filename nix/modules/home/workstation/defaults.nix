@@ -5,7 +5,7 @@
       "com.apple.mouse.tapBehavior" = 1; # Live value.
       # System Settings mirrors the trackpad gestures here; keep the mirror in step with the
       # trackpad domains (three-finger drag on, swipes moved to four fingers).
-      "com.apple.trackpad.threeFingerDragGesture" = 1;
+      "com.apple.trackpad.threeFingerDragGesture" = true; # boolean (System Settings ignores an integer)
       "com.apple.trackpad.threeFingerHorizSwipeGesture" = 0;
       "com.apple.trackpad.threeFingerVertSwipeGesture" = 0;
       "com.apple.trackpad.fourFingerHorizSwipeGesture" = 2;
