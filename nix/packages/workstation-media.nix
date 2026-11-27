@@ -12,6 +12,8 @@ with pkgs;
   imagemagick
   netpbm
   pandoc
+  pdfcraft-cli
+  photocraft-cli
   pngcheck
   poppler-utils # Homebrew: poppler
   vbindiff

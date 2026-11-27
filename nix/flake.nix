@@ -81,15 +81,17 @@
         lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (
           system:
           let
-            unfree = import ./lib/unfree.nix;
             pkgs = import nixpkgs {
               inherit system;
               overlays = [ (import ./pkgs) ];
-              config = {
-                allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) unfree;
-                # Archived upstream; kept so the image still ships `mc` (see _images/README.md).
-                permittedInsecurePackages = [ "minio-client-2025-08-13T08-35-41Z" ];
-              };
+              # The public image permits only the BSL-licensed HashiCorp CLIs.
+              config.allowUnfreePredicate =
+                pkg:
+                builtins.elem (lib.getName pkg) [
+                  "packer"
+                  "terraform"
+                  "vault"
+                ];
             };
           in
           {

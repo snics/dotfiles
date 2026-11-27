@@ -3,7 +3,7 @@
 # snic/devenv-web-desktop — Full Linux desktop in the browser
 #
 # Stack: Xvfb + XFCE4 + PulseAudio + Selkies (pixelflux/pcmflux WebSocket streaming)
-# Inherits all CLI tools from snic/devenv (Homebrew, zsh, nvim, tmux, etc.)
+# Inherits the Nix CLI toolset, zsh, NeoVim, and tmux from snic/devenv.
 #
 # Build:  docker build -t snic/devenv-web-desktop _images/devenv-web-desktop
 # Run:    docker run --rm -p 3000:3000 --shm-size=256m snic/devenv-web-desktop
@@ -125,7 +125,7 @@ RUN rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/* /var/cache/apt/*.bin \
     && \
     # --- Install Selkies + pixelflux + pcmflux + joystick interposer ---
     # Single download: pip install + compile joystick interposer while gcc is available.
-    # Uses system Python — Homebrew's Python 3.14 breaks python-xlib.
+    # Use Debian's Python for access to its system site packages.
     curl -fsSL "https://github.com/selkies-project/selkies/archive/${SELKIES_COMMIT}.tar.gz" \
     | tar xzf - -C /tmp \
     && cd /tmp/selkies-* \

@@ -21,7 +21,7 @@ COPY nix/ /src/nix/
 
 RUN mkdir /closure \
     && nix --extra-experimental-features 'nix-command flakes' build \
-    --option sandbox false --no-update-lock-file \
+    --option sandbox false --no-update-lock-file --max-jobs auto \
     --out-link /closure/devenv path:/src/nix#devenv-env \
     && nix-store --query --requisites /closure/devenv > /closure/paths \
     && nix-collect-garbage
@@ -66,10 +66,12 @@ RUN --mount=type=bind,from=nix-builder,source=/nix/store,target=/tmp/nix-store \
     | xargs cp -a -t /nix/store \
     && cp -P /tmp/closure/devenv /opt/
 
+# snic/nvim already includes /home/developer/.local/bin in PATH.
 ENV LANG=en_US.UTF-8 \
     LC_ALL=en_US.UTF-8 \
     LOCALE_ARCHIVE=/opt/devenv/lib/locale/locale-archive \
     SSL_CERT_FILE=/opt/devenv/etc/ssl/certs/ca-bundle.crt \
+    NPM_CONFIG_PREFIX=/home/developer/.local \
     SHELL=/bin/zsh \
     ZIM_HOME=/home/developer/.config/zim \
     PATH=/opt/devenv/bin:/opt/devenv/sbin:${PATH}

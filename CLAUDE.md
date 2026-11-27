@@ -100,21 +100,16 @@ See `brew/AGENTS.md` for the full file list and sync obligations.
 
 ### Docker images
 
-The Docker devenv image (`_images/devenv/Dockerfile`) mirrors the macOS CLI
-environment as closely as possible. It uses a multi-stage build:
+The `snic/devenv` Dockerfile builds `devenv-env` from the locked `nix/` flake
+in a pinned Nix builder. Its Debian-based `snic/nvim` runtime copies the
+runtime closure into `/nix/store`, exposes the toolset at `/opt/devenv`, and
+adds zsh and the dotfile configuration.
 
-1. **Brew stage**: COPYs `brew/Brewfile.*` into a `homebrew/brew` builder,
-   extracts all `brew` formulae, filters out packages listed in
-   `brew/docker-exclude`, then installs everything. The entire
-   `/home/linuxbrew/.linuxbrew` prefix is carried over to the final image
-   (no patchelf — scripts, Python tools, and runtimes all work natively).
-2. **Final stage**: Based on `snic/nvim`, adds the Homebrew prefix to `PATH`,
-   then layers zsh, tmux, dotfile configs, and TUI tool themes.
-
-When adding a new CLI tool, just add it to the matching `Brewfile.*`. It will
-automatically be included in the next Docker build. To exclude a formula from
-Docker (macOS-only, hardware-dependent, or too large), add it to
-`brew/docker-exclude`.
+Add shared CLI tools to the appropriate list in `nix/packages/`. The image
+uses the shared and workstation lists for both Linux architectures, filtered
+by platform availability and `nix/images/container-exclude.nix`. Define
+image-specific additions in `nix/images/devenv-env.nix`. The public image's
+nixpkgs import permits only the BSL-licensed HashiCorp CLIs.
 
 ## Cargo Tool Management
 

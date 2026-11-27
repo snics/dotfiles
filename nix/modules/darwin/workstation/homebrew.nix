@@ -65,7 +65,6 @@ in
     # Fully qualified names use nix-darwin's per-formula tap trust.
     brews = [
       "j0urneyk/tap/herdrctx"
-      "pkgx"
       "trash"
     ];
 

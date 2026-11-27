@@ -10,9 +10,5 @@ lib.mkIf (host.role == "workstation") {
     inherit pkgs pkgsUnstable lib;
   };
 
-  homebrew.brews = [
-    "bramstein/webfonttools/sfnt2woff"
-    "pdfcraft-cli"
-    "photocraft-cli"
-  ];
+  homebrew.brews = [ "bramstein/webfonttools/sfnt2woff" ];
 }

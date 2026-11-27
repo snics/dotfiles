@@ -42,22 +42,31 @@ The final stage copies the environment's runtime closure at its original
 CLI paths, a UTF-8 locale archive, and the CA bundle.
 
 To add a CLI shared with Home Manager, edit its list in [`nix/packages/`](../nix/packages/).
-The environment definition in [`devenv-env.nix`](../nix/images/devenv-env.nix)
-adds image-specific tools and filters packages by Linux architecture.
-[`container-exclude.nix`](../nix/images/container-exclude.nix) covers packages
-provided by a Debian layer or omitted from the image.
+[`devenv-env.nix`](../nix/images/devenv-env.nix) composes the shared and
+workstation lists, adds a few Linux tools, and filters by architecture and
+[`container-exclude.nix`](../nix/images/container-exclude.nix).
 
-Most tools from the old Brewfile build come directly from nixpkgs. Debian
-provides `/bin/zsh`, `knock` and `knockd` (from `knockd`), and `sfnt2woff` (from
-`woff-tools`). The Nix environment builds Cifer from pinned source and packages
-checksummed upstream releases of `pkgx`, `pdfcraft-cli`, and `photocraft-cli`.
-For the pinned Worktrunk 0.82.0, it uses the matching upstream Linux binaries
-to avoid the memory demand of the uncached Rust build.
+Debian supplies `/bin/zsh`, `knock`, `knockd`, and `sfnt2woff`. The shared
+[`nix/pkgs/`](../nix/pkgs/) overlay builds Cifer from pinned source and uses
+checksummed Linux and macOS releases for `pkgx`, `pdfcraft-cli`, and
+`photocraft-cli`. The image uses the upstream Worktrunk 0.82.0 Linux binaries
+to avoid the uncached Rust build's memory demand.
 The Dockerfile installs the pinned Kimi CLI release with `uv` as `developer`.
-The image's nixpkgs import permits the pinned, archived community MinIO client
-to preserve `mc`, and allows the unfree tools needed by the image. The Nix
-builder packages checksummed HashiCorp releases of Packer, Terraform, and Vault
-because those BSL-licensed packages lack public Nix cache entries.
+
+The public image excludes Claude Code and Zapp. Its unfree allowlist covers
+only Packer, Terraform, and Vault, packaged from checksummed HashiCorp BSL
+releases. Use `aws s3` or `s3cmd` for S3-compatible storage after the upstream
+MinIO client was archived. Gemini CLI is omitted because the pinned nixpkgs
+marks it for removal.
+
+The default `python3` is 3.13 with NumPy, and `python3.12` is also available.
+GNU binutils use the `g` prefix so Debian's toolchain can find its own linker.
+`docker compose` and `docker buildx` work through the Nix Docker client.
+Global npm installs for `developer` use `~/.local`, with executables on PATH.
+The image uses headless Ghostscript and a headless Java runtime for BFG and
+dex2jar. Yazi retains text, archive, PDF, and SVG previews and omits video
+thumbnails and ImageMagick-backed previews. Fastfetch still uses ImageMagick
+internally to render image logos.
 
 ```bash
 # Interactive shell with workspace mounted

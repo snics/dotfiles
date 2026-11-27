@@ -165,8 +165,7 @@ before the first switch.
   `zsh/functions/update.zsh` (lines 501 and the completion entry).
 - `brew "lotyp/formulae/dockutil"` and `tap "lotyp/formulae"`, plus `brew "molovo/revolver/revolver"`
   and `tap "molovo/revolver"`. revolver is used only by mkdock, and dockutil is the only lotyp formula.
-- The `dockutil` lines in `brew/docker-exclude`, `brew/linux-exclude`, and
-  `zsh/conf.d/80-gnu-generic.zsh:16`.
+- The `dockutil` lines in `brew/linux-exclude` and `zsh/conf.d/80-gnu-generic.zsh:16`.
 - just/make `dock` target (see A4).
 
 ---
@@ -245,7 +244,7 @@ the generated lines and produce duplicates. No upstream PR for `ignore_ssh` exis
    `sudo -k && sudo true` prompts for Touch ID, and does so **inside a herdr/tmux pane** too.
 4. Clean up: remove the `.before-nix-darwin` file, `_macOS/touchid-sudo.sh`, the just/make
    `touchid-sudo` target and its calls in `all`/`macos`, `brew "pam-reattach"`
-   (Brewfile.80-misc:13) and its `brew/docker-exclude` line, and fix the comment in
+   (Brewfile.80-misc:13), and fix the comment in
    `zsh/functions/update.zsh:36-40`. The hard-coded `/opt/homebrew/lib/pam` path goes away with it.
 5. Escape hatch: `security.pam.services.sudo_local.enable = false;` hands the file back to the
    script. Use it if a host must not have nix-darwin touch PAM.
@@ -643,7 +642,7 @@ Honourable mentions: `system.defaults.SoftwareUpdate.AutomaticallyInstallMacOSUp
     That is intended, but make it a conscious step. It also conflicts with `settings.sh`
     `COMPUTER_NAME` (`pikachu`, and `HostName=pikachu.local`) if both stay active.
 16. **Clean-up obligations:** removing `pam-reattach`, `dockutil` and `revolver` from the Brewfiles
-    touches `brew/docker-exclude`, `brew/linux-exclude`, `zsh/conf.d/80-gnu-generic.zsh` and
+    touches `brew/linux-exclude`, `zsh/conf.d/80-gnu-generic.zsh` and
     `zsh/functions/update.zsh` (per `brew/AGENTS.md`). Changing targets requires editing **both**
     `justfile` and `Makefile`. Adding a key remap (`system.keyboard.*`, `targets.darwin.keybindings`)
     requires updating `_docs/keybindings.md`.
