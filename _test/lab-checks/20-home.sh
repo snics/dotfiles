@@ -14,7 +14,7 @@ check_user "all server tools are on the login PATH" '
 
 check_user "Home Manager links the server dotfiles into the checkout" '
   for target in .zshrc .zprofile .zshenv .gitconfig .config/git .config/nvim \
-    .config/tmux .config/lazygit .config/herdr .config/worktrunk .config/hunk \
+    .config/tmux .config/lazygit/config.yml .config/herdr/config.toml .config/worktrunk .config/hunk \
     .config/tuicr .config/starship.toml .config/atuin .config/zim/.zimrc; do
     entry="$HOME/$target"
     test -L "$entry" && resolved=$(realpath "$entry") || exit 1
@@ -46,3 +46,17 @@ check_user "interactive zsh in a terminal starts without errors or config warnin
   out=$(TERM=xterm-256color script -q /dev/null zsh -lic exit 2>&1)
   ! printf "%s" "$out" | grep -Eiq "unknown field|command not found|no such file|error|warning"
 '
+
+# The repo's .gitconfig signs every commit with the MacBook's GPG key; servers must still commit.
+check_user "git can commit on the server (no GPG signing key needed)" '
+  tmp=$(mktemp -d) && cd "$tmp" && git init -q && echo ok > f && git add f &&
+    git commit -q -m test && rm -rf "$tmp"
+'
+
+check_user "herdr state stays out of the checkout (config dir is real, files are linked)" '
+  test -d "$HOME/.config/herdr" && test ! -L "$HOME/.config/herdr" && test -L "$HOME/.config/herdr/config.toml"
+'
+
+# Home Manager must never write through a stale directory link into the checkout.
+check_not "no symlink inside the checkout points into the Nix store" \
+  "find /Users/$HOST_USER/.dotfiles -type l -lname '/nix/store/*' | grep -q ."

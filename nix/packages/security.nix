@@ -5,5 +5,6 @@
 }:
 [
   pkgs.gitleaks
-  pkgs.gnupg
+  # No pinentry-mac.app: a passphrase prompt must stay in the terminal on headless Macs.
+  (pkgs.gnupg.override { guiSupport = false; })
 ]
