@@ -10,6 +10,9 @@ _: {
   networking.applicationFirewall = {
     enable = true;
     enableStealthMode = true;
+    # Explicitly off (the live value): left unset, a Mac that had it on would keep blocking
+    # incoming connections to signed apps as well.
+    blockAllIncoming = false;
     allowSigned = true;
     allowSignedApp = true;
   };

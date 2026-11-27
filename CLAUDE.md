@@ -159,6 +159,7 @@ cheatsheet** to reflect the change. This applies to:
 - `zsh/conf.d/50-keybindings.zsh` — Shell keybindings
 - `zsh/conf.d/40-fzf.zsh` — FZF keybindings
 - `k9s/.config/k9s/plugins.yaml` — K9s plugin shortcuts
+- `nix/modules/darwin/workstation/aerospace.nix` — AeroSpace window-manager bindings
 
 The cheatsheet groups shortcuts by tool and includes a cross-tool consistency
 table at the bottom. Keep it in sync.

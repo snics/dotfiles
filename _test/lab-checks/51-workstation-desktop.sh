@@ -14,6 +14,7 @@ check_bash() { check "$1" "bash -lc $(printf '%q' "$2")"; }
 # view, display and sort).
 dock_compare='
 set -euo pipefail
+shopt -s inherit_errexit
 want=$(mktemp) live=$(mktemp)
 trap '\''rm -f "$want" "$live"'\'' EXIT
 nix eval --json "path:$HOME/.dotfiles/nix#darwinConfigurations.$host.config.system.defaults.dock" \
@@ -21,7 +22,9 @@ nix eval --json "path:$HOME/.dotfiles/nix#darwinConfigurations.$host.config.syst
 defaults export com.apple.dock "$live"
 tiles() {
   local file=$1 n i t type url path
-  n=$(plutil -extract "$key" raw -o - "$file")
+  n=$(plutil -extract "$key" raw -expect array -o - "$file")
+  # An empty or missing array would compare equal on both sides and prove nothing.
+  [[ $n =~ ^[1-9][0-9]*$ ]] || { echo "$file: $key is empty" >&2; return 1; }
   for ((i = 0; i < n; i++)); do
     t="$key.$i"
     type=$(plutil -extract "$t.tile-type" raw -o - "$file" 2>/dev/null) || type=
@@ -40,7 +43,9 @@ tiles() {
     echo "$path"
   done
 }
-test "$(tiles "$want")" = "$(tiles "$live")"
+want_tiles=$(tiles "$want")
+live_tiles=$(tiles "$live")
+test "$want_tiles" = "$live_tiles"
 '
 check_bash "the Dock lists the configured apps and spacers in order" \
   "host=$HOST key=persistent-apps
@@ -50,6 +55,7 @@ check_bash "the Dock lists the configured folders with their view, display and s
 $dock_compare"
 check "the Dock folders exist (no '?' tiles)" 'test -d "$HOME/Projects" && test -d "$HOME/Downloads"'
 check "Dock icon size is 49" 'test "$(defaults read com.apple.dock tilesize)" = 49'
+check "the Dock stays visible (no auto-hide)" 'test "$(defaults read com.apple.dock autohide)" = 0'
 check "hot corners: off, Notification Center, Desktop, Mission Control" '
   test "$(defaults read com.apple.dock wvous-tl-corner)" = 1 &&
     test "$(defaults read com.apple.dock wvous-tr-corner)" = 12 &&
@@ -95,16 +101,26 @@ check_user "the AeroSpace config binds only Hyper chords in the main mode" '
       main && / = / { n++; if ($1 !~ /^cmd-alt-ctrl-shift-/) bad++ }
       END { exit !(n > 0 && bad == 0) }'\'' "$config"
 '
-# AeroSpace needs the Accessibility permission, which only a person can grant (TCC). Without it the
-# agent is loaded but AeroSpace exits and launchd keeps restarting it — so the real parser can only
-# vouch for the config once someone has granted it in the VM.
+# AeroSpace needs the Accessibility permission, which only a person can grant (TCC). Until then it
+# keeps running but waits before it loads the config and opens its socket (initAppBundle.swift), so
+# the only state that may skip is "running, no socket". A dead process fails.
 if run 'sh -lc "aerospace list-workspaces --focused"' >/dev/null 2>&1; then
+  check_user "AeroSpace runs with the config from its launch agent" '
+    plist="$HOME/Library/LaunchAgents/org.nixos.aerospace.plist"
+    command=$(plutil -extract ProgramArguments.2 raw -o - "$plist") || exit 1
+    want=${command##*--config-path }
+    test "$(aerospace config --config-path)" = "$want"
+  '
   check_user "AeroSpace accepts the generated config without errors or warnings" '
     out=$(aerospace reload-config --dry-run --no-gui 2>&1) && test -z "$out"
   '
+elif run 'pgrep -qx -u "$(id -u)" AeroSpace' >/dev/null 2>&1; then
+  for ws_aerospace_check in "AeroSpace runs with the config from its launch agent" \
+    "AeroSpace accepts the generated config without errors or warnings"; do
+    skip "$ws_aerospace_check" "AeroSpace waits for Accessibility — grant it in the VM to run this check"
+  done
 else
-  skip "AeroSpace accepts the generated config without errors or warnings" \
-    "AeroSpace is not running — grant it Accessibility in the VM to run this check"
+  check "AeroSpace is running (waiting for Accessibility or serving its socket)" false
 fi
 check "one Space spans all displays (AeroSpace)" 'test "$(defaults read com.apple.spaces spans-displays)" = 1'
 check "Mission Control groups windows by app (AeroSpace)" 'test "$(defaults read com.apple.dock expose-group-apps)" = 1'
@@ -119,6 +135,8 @@ check "the application firewall is on, in stealth mode" '
     printf "%s\n" "$state" | grep -q "State = 1" &&
     printf "%s\n" "$state" | grep -Eiq "stealth mode (is on|enabled)"
 '
+check "the firewall does not block all incoming connections" \
+  '/usr/libexec/ApplicationFirewall/socketfilterfw --getblockall | grep -q disabled'
 check "the firewall lets built-in and downloaded signed software accept connections" '
   test "$(/usr/libexec/ApplicationFirewall/socketfilterfw --getallowsigned | grep -c ENABLED)" = 2
 '

@@ -21,7 +21,7 @@ Unified keyboard shortcut reference across all tools in this dotfiles setup.
 ## AeroSpace
 
 Tiling window manager on Nix workstations (`services.aerospace`,
-`nix/modules/darwin/workstation/aerospace.nix`). Every binding uses **Hyper** = `Ctrl+Option+Shift+Cmd`:
+`nix/modules/darwin/workstation/aerospace.nix`). Every main-mode binding uses **Hyper** = `Ctrl+Option+Shift+Cmd`:
 Caps Lock through Raycast's Hyper Key, and a tap on its own is `Escape`. Setup and Secure Input
 caveats: `_docs/raycast-hyper-key.md`. `Hyper+.` stays unbound (macOS sysdiagnose).
 
@@ -52,9 +52,9 @@ caveats: `_docs/raycast-hyper-key.md`. `Hyper+.` stays unbound (macOS sysdiagnos
 | Key | Action |
 |-----|--------|
 | `1..9` | Send the window to workspace 1–9, back to main mode |
-| `Shift+1..9` | Send the window and follow it |
+| `Shift+1..9` | Send the window and follow it, back to main mode |
 | `h/j/k/l` | Move the window (stays in move mode) |
-| `Tab` | Send the workspace to the next monitor |
+| `Tab` | Send the workspace to the next monitor, back to main mode |
 | `Esc` / `Enter` | Back to main mode (a Caps Lock tap is `Esc`) |
 
 ### Service mode (`Hyper+;`)
@@ -64,7 +64,7 @@ caveats: `_docs/raycast-hyper-key.md`. `Hyper+.` stays unbound (macOS sysdiagnos
 | `Esc` | Reload the config, back to main mode |
 | `r` | Reset the layout (flatten the workspace tree) |
 | `f` | Toggle floating / tiling |
-| `Backspace` | Close all windows but the current one |
+| `Backspace` | Close all other windows on the focused workspace |
 | `h/j/k/l` | Join with the neighbour left/down/up/right (nested container) |
 
 While a mode is active, its plain keys are captured system-wide — leave it with `Esc`. Hyper

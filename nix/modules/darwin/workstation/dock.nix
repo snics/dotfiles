@@ -77,6 +77,8 @@ in
     launchanim = false;
     expose-animation-duration = 0.1;
     mru-spaces = false;
+    # The Dock stays visible (live value); the timings only matter if auto-hide is toggled on.
+    autohide = false;
     autohide-delay = 0.0;
     autohide-time-modifier = 0.0;
     showhidden = true;

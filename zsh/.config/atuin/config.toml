@@ -191,6 +191,14 @@ common_subcommands = [
   "pdfcraft-cli",
   "photocraft-cli",
   "figcraft-cli",
+  # Nix & macOS fleet
+  "nix",
+  "nh",
+  "darwin-rebuild",
+  "colima",
+  "tart",
+  "tailscale",
+  "aerospace",
   # Hardware
   "ykman",
   "zapp",
