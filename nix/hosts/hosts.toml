@@ -19,6 +19,7 @@
 role = "workstation"
 user = "nico"
 computerName = "Pikachu"
+features = ["k8s", "media", "pentest", "containers", "dev-tools"]
 
 # Tart lab VM that mirrors a Mac mini (`_test/nix-lab.sh`); never a real machine.
 [lab-mini]

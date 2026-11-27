@@ -29,6 +29,28 @@
       url = "github:Mic92/sops-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    nix-homebrew.url = "github:zhaofengli/nix-homebrew";
+    homebrew-core = {
+      url = "github:Homebrew/homebrew-core";
+      flake = false;
+    };
+    homebrew-cask = {
+      url = "github:Homebrew/homebrew-cask";
+      flake = false;
+    };
+    homebrew-webfonttools = {
+      url = "github:bramstein/homebrew-webfonttools";
+      flake = false;
+    };
+    homebrew-herdrctx = {
+      url = "github:j0urneyk/homebrew-tap";
+      flake = false;
+    };
+    homebrew-holmesgpt = {
+      url = "github:robusta-dev/homebrew-holmesgpt";
+      flake = false;
+    };
   };
 
   outputs =
