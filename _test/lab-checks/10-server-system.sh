@@ -60,14 +60,10 @@ if [[ "$HOST" == lab-mini ]]; then
   fi
 fi
 
-# Without fleet keys the evaluation must say why password SSH is still on.
-if [[ "$HOST" == lab-mini && -s "${LAB_SWITCH_LOG:-}" ]]; then
-  if grep -Fq 'SSH password authentication remains enabled' "$LAB_SWITCH_LOG"; then
-    echo "  OK    evaluation warns that password SSH stays on without fleet keys"; PASS=$((PASS + 1))
-  else
-    echo "  FAIL  evaluation warns that password SSH stays on without fleet keys"; FAIL=$((FAIL + 1))
-  fi
-fi
+# Without fleet keys the evaluation must say why password SSH is still on. Ask the
+# evaluator directly: a switch transcript misses the warning when the eval cache is warm.
+check "evaluation warns that password SSH stays on without fleet keys" \
+  "/nix/var/nix/profiles/default/bin/nix --extra-experimental-features 'nix-command flakes' eval --json 'path:/Users/$HOST_USER/.dotfiles/nix#darwinConfigurations.$HOST.config.warnings' | grep -q 'SSH password authentication remains enabled'"
 
 # Root git must ignore the admin user's git config. Plant a post-checkout hook through
 # core.hooksPath in the (linked) ~/.gitconfig, run fleet-apply on a pushed, signed commit
