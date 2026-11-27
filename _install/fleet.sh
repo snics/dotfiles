@@ -429,7 +429,23 @@ echo "==> $2 at $(git rev-parse --abbrev-ref HEAD) $(git log -1 --format="%h %s"
 if [ "$rev" != "$3" ]; then
   echo "WARNING: $2 is at $rev, your checkout ($4) at $3 - deploying what $2 tracks" >&2
 fi
-exec sudo -n -H /run/current-system/sw/bin/darwin-rebuild switch --flake "$1/nix#$2"'
+# darwin-rebuild may restart tailscaled, and with Tailscale SSH this very session lives inside
+# it. Run the switch in a detached tmux session so a dropped connection cannot kill it halfway;
+# stream its log meanwhile. Log: ~/Library/Logs/fleet-deploy.log (exit code in *.status).
+log="$HOME/Library/Logs/fleet-deploy.log"
+status="$log.status"
+mkdir -p "$HOME/Library/Logs"
+rm -f "$status"
+: >"$log"
+tmux=$(command -v tmux || echo "/etc/profiles/per-user/$(id -un)/bin/tmux")
+"$tmux" new-session -d -s "fleet-deploy-$$" -e "FLAKE=$1/nix#$2" -e "LOG=$log" -e "STATUS=$status" \
+  "sudo -n -H /run/current-system/sw/bin/darwin-rebuild switch --flake \"\$FLAKE\" >>\"\$LOG\" 2>&1; echo \$? >\"\$STATUS\""
+tail -n +1 -f "$log" &
+tailer=$!
+while [ ! -s "$status" ]; do sleep 2; done
+sleep 1
+kill "$tailer" 2>/dev/null || true
+exit "$(cat "$status")"'
 
 cmd_deploy() {
   parse_args "host" "$@"
@@ -463,8 +479,9 @@ cmd_deploy() {
     "sh -c $(shell_quote "$DEPLOY_SCRIPT") fleet-deploy $(shell_quote "$path") $(shell_quote "$host") $rev $(shell_quote "$branch")"
   rc=$?
   set -e
-  [ "$rc" -eq 0 ] || die "deploy of $host failed (exit $rc). If sudo wanted a password, the host has not" \
-    "applied the server role yet (passwordless darwin-rebuild) — run bootstrap-nix.sh on it first."
+  [ "$rc" -eq 0 ] || die "deploy of $host failed (exit $rc). If the connection dropped, the switch keeps" \
+    "running on $host — see ~/Library/Logs/fleet-deploy.log there. If sudo wanted a password, the host has" \
+    "not applied the server role yet (passwordless darwin-rebuild) — run bootstrap-nix.sh on it first."
 }
 
 main() {

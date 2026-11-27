@@ -512,7 +512,9 @@ t_grep "pulls fast-forward only" "$FAKE_LOG_DIR/ssh.log" "git pull --ff-only"
 t_grep "switches with the passwordless darwin-rebuild" "$FAKE_LOG_DIR/ssh.log" "sudo -n -H /run/current-system/sw/bin/darwin-rebuild switch --flake"
 t_grep "host checkout and name passed to the remote script" "$FAKE_LOG_DIR/ssh.log" "'/Users/nico/.dotfiles' 'mini-01'"
 # shellcheck disable=SC2016 # literal text of the remote script
-t_grep "switches <checkout>/nix#<host>" "$FAKE_LOG_DIR/ssh.log" '--flake "$1/nix#$2"'
+t_grep "switches <checkout>/nix#<host>" "$FAKE_LOG_DIR/ssh.log" '-e "FLAKE=$1/nix#$2"'
+# shellcheck disable=SC2016 # literal text of the remote script
+t_grep "runs the switch detached in tmux (survives a dropped SSH session)" "$FAKE_LOG_DIR/ssh.log" 'new-session -d -s "fleet-deploy-'
 printf 'change\n' > "$ROOT/change.txt"
 git -C "$ROOT" add change.txt
 git -C "$ROOT" commit -qm "unpushed change"
