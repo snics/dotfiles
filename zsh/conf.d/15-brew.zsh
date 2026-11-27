@@ -1,6 +1,8 @@
 # Auto-regenerate ~/.Brewfile from split brew/Brewfile.* sources.
 # Runs on every new shell, but only cats files when a source is newer.
 
+(( $+commands[brew] )) || return 0
+
 _brew_srcdir="$HOME/.dotfiles/brew"
 
 if [[ -d "$_brew_srcdir" ]] && ls "$_brew_srcdir"/Brewfile.* &>/dev/null; then

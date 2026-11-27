@@ -63,12 +63,14 @@ export K9S_CONFIG_DIR="$HOME/.config/k9s"
 source ~/.dotfiles/zsh/themes/catppuccin_mocha-zsh-syntax-highlighting.zsh
 
 # Homebrew performance
-# Skip auto-update before every install/upgrade (we run `brew update` explicitly in `update brew`)
-export HOMEBREW_NO_AUTO_UPDATE=1
-# Skip auto-cleanup after install (we run `brew cleanup` explicitly in `update brew`)
-export HOMEBREW_NO_INSTALL_CLEANUP=1
-# Use generated ~/.Brewfile so `brew bundle` works without --file
-export HOMEBREW_BUNDLE_FILE="$HOME/.Brewfile"
+if (( $+commands[brew] )) || [[ -x /opt/homebrew/bin/brew || -x /home/linuxbrew/.linuxbrew/bin/brew ]]; then
+  # Skip auto-update before every install/upgrade (we run `brew update` explicitly in `update brew`)
+  export HOMEBREW_NO_AUTO_UPDATE=1
+  # Skip auto-cleanup after install (we run `brew cleanup` explicitly in `update brew`)
+  export HOMEBREW_NO_INSTALL_CLEANUP=1
+  # Use generated ~/.Brewfile so `brew bundle` works without --file
+  export HOMEBREW_BUNDLE_FILE="$HOME/.Brewfile"
+fi
 
 # fzf config file (Catppuccin Mocha theming)
 export FZF_DEFAULT_OPTS_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/fzf/config"
