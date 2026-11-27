@@ -583,15 +583,20 @@ lab-stop:
 
 # ── Stow → Home Manager ────────────────────────────────
 # Workstation cutover (runbook: _docs/workstation-cutover.md). Acts on ~/.dotfiles — the checkout
-# the links point into — from wherever it runs. Flags: --dry-run, --verify, --host <name>, --yes.
+# the links point into — from wherever it runs, and switches it (sudo darwin-rebuild of
+# ~/.dotfiles/nix). Flags: --dry-run, --verify, --host <name>, --yes, --no-build; hm-to-stow: --restow.
 
-# Hand this Mac's dotfile links from Stow to Home Manager (then: just nix-switch)
+# Hand this Mac's dotfile links from Stow to Home Manager (switches and verifies)
 stow-to-hm *flags:
     bash {{ DOTFILES }}/_install/stow-to-hm.sh {{ flags }}
 
-# Hand this Mac's dotfile links back from Home Manager to Stow (then: just nix-switch)
+# Hand this Mac's dotfile links back from Home Manager to Stow (switches and verifies)
 hm-to-stow *flags:
     bash {{ DOTFILES }}/_install/stow-to-hm.sh --rollback {{ flags }}
+
+# Uninstall the Homebrew font casks the Nix fonts replace (opt-in, after the switch; --dry-run first)
+retire-font-casks *flags:
+    bash {{ REPO }}/_install/retire-font-casks.sh {{ flags }}
 
 # ── Fleet ───────────────────────────────────────────────
 # Host registry, sops secrets and deploys (_install/fleet.sh, runbook: _docs/mac-mini-server.md).

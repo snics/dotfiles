@@ -865,7 +865,8 @@ case "${1:-}" in
     esac ;;
   info) echo '{"casks":[{"token":"zed","artifacts":[{"app":["Zed.app"]}]},{"token":"battle-net","artifacts":[{"installer":[{"manual":"Battle.net-Setup.app"}]}]}]}' ;;
   --version) echo "Homebrew 6.0.0 (fake)" ;;
-  update | upgrade | cleanup | bundle | tap | trust | uninstall | list) ;;
+  list) [ "$*" != "list --cask -1" ] || printf '%s\n' ${FAKE_BREW_CASKS:-} ;;
+  update | upgrade | cleanup | bundle | tap | trust | uninstall) ;;
   *) echo "fake brew: unsupported: $*" >&2; exit 1 ;;
 esac
 EOF2
@@ -1014,6 +1015,42 @@ set -e
 t_out "claude.sh skips the claude stow package where Home Manager owns the links" "skipping the claude stow package"
 t_true "… stow never ran (no ~/mcp-servers.json)" test ! -s "$LOGS/guard-stow.log"
 t_true "… and still copies settings.json" test -f "$GH/.claude/settings.json"
+rm -f "$FP/.managed_by_nix_darwin"
+
+# ── Font casks ───────────────────────────────────────────────────────────
+section "retire-font-casks: exactly the superseded casks, only with their Nix fonts in place"
+RFC="$REPO/_install/retire-font-casks.sh"
+t_eq "the script knows the casks of brew/Brewfile.88-fonts" \
+  "$(sed -n 's/^cask "\([^"]*\)".*/\1/p' "$REPO/brew/Brewfile.88-fonts" | LC_ALL=C sort)" "$("$SH" "$RFC" --list | LC_ALL=C sort)"
+for cask in $("$SH" "$RFC" --list); do
+  t_grep "fonts.nix names the replacement of $cask" "$REPO/nix/modules/darwin/workstation/fonts.nix" "# $cask"
+done
+NF="$TMP/nixfonts"
+mkdir -p "$NF/abc-fira-code/share/fonts/truetype" "$NF/def-lilex/share/fonts/truetype"
+: >"$NF/abc-fira-code/share/fonts/truetype/FiraCode-VF.ttf"
+: >"$NF/def-lilex/share/fonts/truetype/LilexNerdFont-Regular.ttf"
+rfc() { # [args…] — with the fake brew; installed casks from FAKE_BREW_CASKS
+  : >"$LOGS/ubrew.log"
+  set +e
+  OUT="$(env PATH="$FP/bin:$PATH" NIX_FONTS_DIR="$NF" NIX_HOMEBREW_MARKER="$FP/.managed_by_nix_darwin" \
+    FAKE_BREW_CASKS="font-fira-code font-lilex-nerd-font font-ubuntu zed" "$SH" "$RFC" "$@" 2>&1 </dev/null)"
+  RC=$?
+  set -e
+}
+rfc --dry-run
+t_rc1 "refused on a Homebrew-only Mac (the casks are its fonts)"
+t_true "… without uninstalling" test -z "$(grep '^uninstall' "$LOGS/ubrew.log" || true)"
+touch "$FP/.managed_by_nix_darwin"
+rfc --dry-run
+t_rc0 "--dry-run on a nix-homebrew Mac"
+t_out "a cask whose Nix font is there goes" "uninstall  font-fira-code"
+t_out "… the Lilex one too" "uninstall  font-lilex-nerd-font"
+t_out "a cask whose Nix font is missing stays" "keep       font-ubuntu"
+t_out "casks that are not installed are listed as gone" "gone       font-open-sans"
+t_true "--dry-run uninstalls nothing" test -z "$(grep '^uninstall' "$LOGS/ubrew.log" || true)"
+rfc --yes
+t_rc0 "--yes"
+t_eq "exactly the superseded, replaced casks are uninstalled" "uninstall --cask font-fira-code font-lilex-nerd-font" "$(grep '^uninstall' "$LOGS/ubrew.log")"
 rm -f "$FP/.managed_by_nix_darwin"
 
 # ── Stow ignore lists of the real packages ───────────────────────────────

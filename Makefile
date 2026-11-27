@@ -28,7 +28,7 @@ ALL_PACKAGES := $(CLI_PACKAGES) $(GUI_PACKAGES)
         test-macos test-macos-gui test-linux test-linux-gui vm-clean \
         nix-install nix-build nix-switch nix-rollback nix-list nix-check nix-fmt nix-update \
         lab-up lab-snapshot lab-reset lab-switch lab-bootstrap lab-verify lab-ssh lab-stop \
-        stow-to-hm hm-to-stow \
+        stow-to-hm hm-to-stow retire-font-casks \
         host-add host-register sops-config secrets-init secrets-edit nod-secrets tailscale-authkey \
         fleet-key deploy fleet-test cutover-test nix-test
 
@@ -490,13 +490,17 @@ lab-stop: ## Stop the lab VM
 
 # ── Stow → Home Manager ────────────────────────────────
 # Workstation cutover (runbook: _docs/workstation-cutover.md). Acts on ~/.dotfiles — the checkout
-# the links point into — from wherever it runs. make stow-to-hm [host=<name>] [ARGS="--dry-run"]
+# the links point into — from wherever it runs, and switches it (sudo darwin-rebuild of
+# ~/.dotfiles/nix). make stow-to-hm [host=<name>] [ARGS="--dry-run"]
 
-stow-to-hm: ## Hand this Mac's dotfile links from Stow to Home Manager (host= ARGS="--dry-run|--verify|--yes")
+stow-to-hm: ## Hand this Mac's dotfile links from Stow to Home Manager, switch, verify (host= ARGS="--dry-run|--verify|--yes")
 	bash $(DOTFILES)/_install/stow-to-hm.sh $(if $(host),--host $(host),) $(ARGS)
 
-hm-to-stow: ## Hand this Mac's dotfile links back from Home Manager to Stow (host= ARGS="--dry-run|--yes")
+hm-to-stow: ## Hand this Mac's dotfile links back from Home Manager to Stow (host= ARGS="--dry-run|--yes|--restow")
 	bash $(DOTFILES)/_install/stow-to-hm.sh --rollback $(if $(host),--host $(host),) $(ARGS)
+
+retire-font-casks: ## Uninstall the Homebrew font casks the Nix fonts replace (opt-in; ARGS="--dry-run|--yes")
+	bash $(REPO)/_install/retire-font-casks.sh $(ARGS)
 
 # ── Fleet ───────────────────────────────────────────────
 # Host registry, sops secrets and deploys (_install/fleet.sh, runbook: _docs/mac-mini-server.md).
