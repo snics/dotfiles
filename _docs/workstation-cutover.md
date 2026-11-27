@@ -2,7 +2,8 @@
 
 How the MacBook's dotfile links move from GNU Stow to Home Manager, and back. The tooling:
 `_install/stow-to-hm.sh` (`just stow-to-hm` / `just hm-to-stow`), the link table
-`my.dotfiles.links` in `nix/modules/home/base/dotfiles.nix`, the opt-in in `nix/hosts/pikachu.nix`.
+`my.dotfiles.links` in `nix/modules/home/base/dotfiles.nix`, the opt-in in `nix/hosts/pikachu.nix`,
+and the activation guard `nix/modules/home/base/dotfiles-guard.sh`.
 
 Nothing about the files changes: they stay in `~/.dotfiles` and are edited there as before. Only
 the owner of the symlinks changes. Stow's links (`~/.zshrc -> .dotfiles/zsh/.zshrc`) become Home
@@ -11,13 +12,19 @@ the workstation table makes exactly the links Stow made on pikachu: whole direct
 folded them, single files inside the directories that apps had created first (btop, k9s, herdr,
 Zed, Cursor).
 
+Each direction is **one command that switches and verifies**: it sets the opt-in, swaps the links,
+runs `sudo /run/current-system/sw/bin/darwin-rebuild switch --flake ~/.dotfiles/nix#pikachu` — the
+checkout the links point into, never a worktree — and checks the result. If anything fails before
+the switch, or you press Ctrl-C, everything is put back. After the switch the result stays when it
+verifies and is put back when it does not.
+
 ## What changes on pikachu
 
 | | |
 |---|---|
 | Linked by Home Manager | zsh, git, nvim, tmux, lazygit, k9s, tuicr, hunk, worktrunk, herdr, ghostty, zed, cursor — 53 paths |
 | New | `~/.config/tmux` (tmux was never stowed on pikachu) |
-| Gone | Stow links without a counterpart: `~/README.md` (zed's ignore list misses READMEs), `~/mcp-servers.json` (the claude package; `_install/claude.sh` merges the file from the checkout), `~/.config/herdr/plugins.lock.1…3` (herdr-lazy's rotated backups) |
+| Gone | Stow links without a counterpart: `~/README.md` (an older Stow run; zed ignores its README now), `~/mcp-servers.json` (the claude package; `_install/claude.sh` merges the file from the checkout), `~/.config/herdr/plugins.lock.1…3` (herdr-lazy's rotated backups) |
 | Untouched | the copy-based configs — `~/.claude/settings.json`, `~/.clauth/profiles.toml`, `~/.t3/userdata` — and obsidian (a vault template, never stowed here) |
 
 `just stow-to-hm --dry-run` prints this list for the Mac it runs on.
@@ -35,9 +42,11 @@ Zed, Cursor).
 
    (or `bash ~/.dotfiles/bootstrap.sh --host pikachu` and answer *Y*). It installs Nix with the
    official installer and switches; afterwards the LocalHostName is `pikachu`, so `just nix-switch`
-   needs no `host=` any more. Should Home Manager meet a Stow link on its way (a module writing below
-   a Stow-linked directory), the switch stops with *"Home Manager would link through these GNU Stow
-   links …"* before it changes anything — report it, do not work around it.
+   needs no `host=` any more. From this switch on nix-homebrew owns `/opt/homebrew` (see
+   [Homebrew after the switch](#homebrew-after-the-switch)) and the Dock is declarative. Should the
+   switch meet a Stow link on a path Home Manager links, the guard stops it **before anything
+   changes** (*"Home Manager would link through these GNU Stow links …"*) — report it, do not work
+   around it.
 3. Check: `just stow-to-hm --verify` → `OK: Stow links the dotfiles of pikachu (… Stow links;
    manageLinks = false)`. Use the Mac for a while like this if you like — nothing forces the cutover.
 
@@ -51,40 +60,36 @@ just stow-to-hm --dry-run
 It evaluates the link table, finds every Stow link of the packages, and checks that each path will
 be free for Home Manager. Anything else in the way — a real file or directory, a symlink Stow did
 not make, an old `*.hm-backup` — is listed and nothing is changed; move those away (or delete them)
-and run the dry run again.
+and run the dry run again. The plan also names the record it will write and the switch it will run.
 
 ## 2. Cutover
 
 1. Quit Zed, Cursor and btop (they write their config files), and run the rest from one terminal
-   (Ghostty is fine). Between the next two commands, new shells start without your dotfiles.
-2. Hand the links over — it asks once, then builds the system with Home Manager links first:
+   (Ghostty is fine).
+2. Hand the links over — it asks once (and sudo asks for Touch ID), then does everything:
 
    ```bash
    just stow-to-hm
    ```
 
-   In order: sets `manageLinks = true` in `nix/hosts/pikachu.nix` (and evaluates it), builds the
+   In order: sets `manageLinks = true` in `nix/hosts/pikachu.nix` and evaluates it, builds the
    system (`nix build`, nothing activated), records every Stow link in
    `~/.local/state/stow-to-hm/pikachu.links`, runs `stow -D` for the packages plus `claude`, removes
-   the Stow links `stow -D` skips (btop's theme links — zsh's `themes/*` ignore hides them from
-   Stow), and checks that no Stow link is left. If any step fails, it puts the Stow links and the
-   host file back and stops.
-3. Switch right away:
+   the Stow links `stow -D` skips (ignored paths an older Stow run linked, like `~/README.md`),
+   switches, and verifies that Home Manager owns every dotfile path and Stow none.
 
-   ```bash
-   just nix-switch
-   ```
+   | If … | then |
+   |---|---|
+   | a check, the build or anything before the switch fails, or you press Ctrl-C | the Stow links and the host file are put back exactly; nothing was activated |
+   | the switch fails before Home Manager ran (e.g. a Homebrew bundle error) | same — back to Stow, verified. It prints the switch to run again once the cause is fixed |
+   | the switch fails after Home Manager linked every path | the cutover is kept (verified); fix the cause and switch again |
+   | the terminal closes or the Mac loses power half way | see [An unfinished run](#an-unfinished-run) |
 
-4. Verify, then open a new terminal:
-
-   ```bash
-   just stow-to-hm --verify    # OK: Home Manager links all 53 dotfile paths of pikachu …
-   ```
-
-   Spot checks: the zsh prompt and plugins, `git config user.name`, `nvim`, Ghostty reloads its
-   config, Zed and Cursor keep their settings and keybindings, `herdr` starts with its plugins,
-   `ls -l ~/.config/nvim` points into `/nix/store/…-home-manager-files`.
-5. Commit the opt-in (the command is printed at the end of step 2):
+3. Open a new terminal. `just stow-to-hm --verify` says `OK: Home Manager links all 53 dotfile
+   paths of pikachu …`. Spot checks: the zsh prompt and plugins, `git config user.name`, `nvim`,
+   Ghostty reloads its config, Zed and Cursor keep their settings and keybindings, `herdr` starts
+   with its plugins, `ls -l ~/.config/nvim` points into `/nix/store/…-home-manager-files`.
+4. Commit the opt-in (the command is printed at the end), so every branch and worktree carries it:
 
    ```bash
    git add nix/hosts/pikachu.nix
@@ -100,36 +105,129 @@ and run the dry run again.
 - **New files are not picked up automatically.** Stow linked every file of a package; Home Manager
   links the table. A new config file or directory needs an entry in `my.dotfiles.links`
   (`nix/modules/home/base/dotfiles.nix`, workstation part), then `just nix-switch`.
-- Do not run `just link`, `just <package>` or `stow` any more. Stow refuses to replace Home
-  Manager's links, but it would bring back the stray links. `_install/claude.sh` still runs
-  `stow claude` when Stow is installed, which recreates `~/mcp-servers.json` (harmless; the next
-  cutover check lists it).
-- Updates: `update nix` (newer flake inputs + switch), alongside the other `update` targets.
+- Stow is retired here: `just link`, `just unlink`, `just <package>` (and `make …`) and `install.sh`
+  stop with a pointer to the table (`_lib/nix-guard.sh`), and `_install/claude.sh` skips `stow
+  claude`, so `~/mcp-servers.json` stays gone. Plain `stow` would refuse Home Manager's links but
+  bring back stray ones — the next `just stow-to-hm` run removes and logs those.
+- **Switch from a checkout that has the cutover.** `just nix-switch` applies the checkout it runs
+  in. A worktree whose `nix/hosts/pikachu.nix` still says `false` would make Home Manager delete
+  every dotfile link — the guard refuses that switch before it changes anything (*"This generation
+  has my.dotfiles.manageLinks = false, but these dotfiles are Home Manager's links"*). Commit the
+  opt-in and rebase the worktree, or switch from `~/.dotfiles`.
+- Updates: `update nix` resolves pikachu in `~/.dotfiles/nix` before it touches `nix/flake.lock`,
+  then switches with `sudo /run/current-system/sw/bin/darwin-rebuild`; a failure makes `update`
+  exit non-zero (`git -C ~/.dotfiles restore nix/flake.lock` drops a lock that did not switch).
+  `update brew` upgrades only what nix-darwin declares (below).
+
+### Homebrew after the switch
+
+From the first switch on, nix-homebrew owns `/opt/homebrew` (`/opt/homebrew/.managed_by_nix_darwin`):
+the casks and the few formulae come from `nix/modules/darwin/workstation/homebrew.nix`, App Store
+apps from `nix/hosts/pikachu.nix`, the taps are pinned in `nix/flake.lock`. Therefore:
+
+- `HOMEBREW_BUNDLE_FILE` is nix-darwin's Brewfile (zsh no longer points it at `~/.Brewfile` or
+  regenerates that file), and interactive zsh keeps Homebrew *after* the Nix profiles in `PATH`.
+- `update brew` runs no `brew update` and no split-Brewfile bundle; it upgrades the outdated
+  formulae and casks nix-darwin declares. Newer versions arrive with `update nix` (newer taps).
+- `just brew-install`, `brew-gen`, `brew-tap`, `brew-trust`, `install` and `update` (and `make …`)
+  stop with a pointer to `homebrew.nix`.
+- `cleanup = "none"` keeps everything the old Brewfiles installed. The fonts are Nix's now
+  (`nix/modules/darwin/workstation/fonts.nix`); retire their casks once, after the switch:
+
+  ```bash
+  just retire-font-casks --dry-run   # lists each of the ten font casks: uninstall / keep / gone
+  just retire-font-casks             # uninstalls exactly those whose Nix font is in /Library/Fonts/Nix Fonts
+  ```
+
+### The Dock
+
+The Dock is declarative since the first switch (`nix/modules/darwin/workstation/dock.nix`); every
+switch resets manual changes. `mkdock` / `dock` (zsh), `just dock`, `update -d` and
+`_macOS/dock.sh` (with `dockutil`) are the Homebrew-only Mac's path — do not use them on pikachu any
+more (the result would last until the next switch). They stay in the repo while other Macs use
+them; `_test/dock-sync-test.sh` keeps `_macOS/dock-apps.sh` and `dock.nix` equal until the legacy
+path is removed (together with `dockutil` from `nix/packages/workstation-cli.nix`).
 
 ## 4. Rollback
 
 **Back to Stow, at any time:**
 
 ```bash
-just hm-to-stow     # manageLinks = false, removes Home Manager's links, restores the recorded
-                    # Stow links, then `stow` for those packages (picks up new files)
-just nix-switch     # the generation drops the links; it warns once per path:
-                    # "… does not link into a Home Manager generation. Skipping delete." — expected
-just stow-to-hm --verify    # OK: Stow links the dotfiles …
+just hm-to-stow     # manageLinks = false, removes Home Manager's links, replays the recorded
+                    # Stow links exactly, switches and verifies
+just stow-to-hm --verify    # OK: Stow links the dotfiles … all N recorded ones in place
 ```
 
-Commit `nix/hosts/pikachu.nix` again if the cutover had been committed. A rollback that stops
-half way says so; running it again is safe.
+Before it removes anything it checks every recorded path and the directories above it: each must
+stay inside `$HOME` (no symlinked directory on the way) and be free — otherwise it lists what is in
+the way and changes nothing. A replay that comes back incomplete is undone (Home Manager's links
+return). The switch warns once per path *"… does not link into a Home Manager generation. Skipping
+delete."* — expected. `--restow` also runs `stow` for the recorded packages after the replay (new
+files since the cutover); a refused Stow run fails the rollback instead of reporting success.
 
-**Emergency, right after a bad cutover switch** (for example, the switch itself failed):
+Commit `nix/hosts/pikachu.nix` again if the cutover had been committed.
 
-```bash
-sudo darwin-rebuild --rollback    # the previous generation, without Home Manager's links
-just hm-to-stow                   # Stow links back, manageLinks = false in the checkout
-```
+**Do not use `sudo darwin-rebuild --rollback` to undo a cutover.** The previous generation has
+`manageLinks = false`; activating it would delete every dotfile link, so the guard refuses it.
+`just hm-to-stow` is the way back — it also works after a failed or interrupted run.
 
-`darwin-rebuild --rollback` alone is not enough: the checkout still says `manageLinks = true`, so
-the next switch would cut over again — `just hm-to-stow` sets it back.
+## 5. State and recovery
+
+`~/.local/state/stow-to-hm/` (refused when it, or a file in it, is a symlink; every file is written
+to a temporary file beside it and moved into place):
+
+| File | |
+|---|---|
+| `pikachu.links` | the Stow links before the cutover, with an `# end: N entries` line. Written once per cutover → rollback cycle and never overwritten: a rerun logs links that are not in it instead. The rollback replays it exactly; `--verify` fails while Stow owns the links and one is missing or different. A new cutover from a clean, verified Stow home archives it as `pikachu.links.<UTC time>` and records anew |
+| `pikachu.log` | what every run did (append-only), including stray links a rerun removed |
+| `pikachu.journal` | exists only while an operation runs: the direction, the phase, the side to go back to, plus a copy of the host file (`pikachu.host.nix.orig`) and the links the rollback removed or made |
+| `pikachu.switch.log` | the transcript of the last switch |
+
+### An unfinished run
+
+A run that was killed (terminal closed, power lost) leaves its journal behind. Meanwhile
+`just stow-to-hm --verify` fails and names it, `update nix` and `just link` refuse to run. Then:
+
+- `just stow-to-hm` — finishes the move to Home Manager (or takes an unfinished rollback back);
+- `just hm-to-stow` — goes back to Stow (or finishes an unfinished rollback).
+
+Either one ends with a switch and a verification. Should even the recovery be unable to put
+something back (a path that became occupied), it says what is in the way and keeps the journal.
+
+## 6. The activation guard
+
+`nix/modules/home/base/dotfiles-guard.sh` is read-only. On workstations nix-darwin runs it as the
+first step of every activation (`preActivation`, `nix/modules/darwin/workstation/dotfiles-guard.nix`)
+— before nix-homebrew, Homebrew, `/etc`, launchd or Home Manager — and Home Manager runs it again
+as its first activation step. It stops the activation when
+
+- a GNU Stow link into the checkout sits on a path Home Manager links, or on a directory above one
+  (any module's `home.file`, before and after the cutover); or
+- the generation has `manageLinks = false` while a dotfile path is still one of Home Manager's
+  links (a stale checkout or worktree, `darwin-rebuild --rollback`).
+
+A refused activation changes nothing in the home directory (the stow rehearsal proves it). Servers
+never had Stow; the guard does not run there.
+
+## Before `homebrew.onActivation.cleanup = "uninstall"`
+
+`cleanup = "none"` keeps every Homebrew package the Brewfiles installed. Before it becomes
+`"uninstall"` (or `"zap"`):
+
+- **tart** — `_test/nix-lab.sh` needs it, it came from the abandoned `cirruslabs/cli` tap
+  (`brew/Brewfile.00-taps`, `Brewfile.50-containers`), and it is declared nowhere in Nix or
+  `homebrew.nix`. Declare it first (e.g. its tap and formula in `homebrew.nix`).
+- **Hard-coded `/opt/homebrew` paths** in configs that would point at removed formulae:
+
+  | Where | Uses | After an uninstall |
+  |---|---|---|
+  | `tmux/.config/tmux/tmux.conf:11` | `/opt/homebrew/bin/zsh` as tmux's shell | falls back to `/bin/zsh`, not Nix's zsh |
+  | `zed/.config/zed/settings.json:850` | `node.path` / `npm_path` `/opt/homebrew/bin/node` | Zed loses its pinned Node (Nix has `nodejs_24`) |
+  | `herdr/.config/herdr/plugins/config/jhochenbaum.hunkdiff/config.toml:27` | `bin = "/opt/homebrew/bin/hunk"` | the plugin cannot start hunk (Nix has `pkgsUnstable.hunk`) |
+  | `_install/clauth-daemon.sh:66` | `/opt/homebrew/bin` in the launchd agent's PATH | harmless while clauth is elsewhere |
+  | `_macOS/touchid-sudo.sh:20` | Homebrew's `pam_reattach.so` | legacy path only; `touchid.nix` covers workstations |
+
+  `herdr/.local/bin/herdr-launch` already prefers the Nix herdr on nix-homebrew Macs.
 
 ## Troubleshooting
 
@@ -138,14 +236,20 @@ the next switch would cut over again — `just hm-to-stow` sets it back.
 | `nix-darwin is not active here yet` | Prerequisite 2 (first switch) missing |
 | `the links point into /Users/nico/.dotfiles, but this script runs from …` | Run it from `~/.dotfiles` (the `just` targets always do) |
 | `… exists — Home Manager would move it to ….hm-backup` | A real file or directory where a link belongs; move it away, then retry |
-| The switch stops: *"Home Manager would link through these GNU Stow links"* | A Stow link survived (or was recreated, e.g. by `just link`); `just stow-to-hm` removes it |
+| The switch stops: *"Home Manager would link through these GNU Stow links"* | A Stow link survived (or was recreated); `just stow-to-hm` removes it |
+| The switch stops: *"This generation has my.dotfiles.manageLinks = false …"* | A checkout without the committed opt-in, or `darwin-rebuild --rollback`: switch from `~/.dotfiles`, or `just hm-to-stow` |
+| `an unfinished cutover of pikachu (phase …)` | [An unfinished run](#an-unfinished-run) |
+| `the directory ~/… above it is a symlink` (rollback) | A recorded path would lead outside `$HOME`; put the real directory back, then retry |
+| `… is cut short or edited` / `… is damaged` | The record was changed by hand; restore it (an archived `pikachu.links.*` or the log), never edit it |
 | `*.hm-backup` files appear | Home Manager moved something out of its way — compare it with the checkout, then delete it |
 | `nix/hosts/pikachu.nix sets my.dotfiles.manageLinks 2 times` | Keep exactly one opt-in line |
 
 ## Rehearsal in the lab (before doing it for real)
 
 The `lab-workstation` Tart VM rehearses the whole thing in pikachu's order — Stow links first
-(laid out like pikachu's home), a switch that must leave them alone, the cutover script, a switch:
+(laid out like pikachu's home), a switch that must leave them alone, a `manageLinks = true` switch
+that the guard must stop with every Stow link unchanged (and before nix-homebrew, Homebrew and Home
+Manager ran), then the cutover script, which switches itself:
 
 ```bash
 export NIX_LAB_VM=nix-lab-ws
@@ -155,4 +259,7 @@ _test/nix-lab.sh verify lab-workstation                  # 53-workstation-cutove
 ```
 
 With `--rollback` the rehearsal also hands the links back and fails unless the Stow links come back
-exactly as before the cutover; `verify` then checks the Stow side.
+exactly as before the cutover; `verify` then checks the Stow side. Without a VM,
+`just cutover-test` (part of `just nix-test`) runs the same flows — failures, Ctrl-C at every
+step, killed runs, symlinked state paths, redirected directories — in throwaway homes with a fake
+switch.

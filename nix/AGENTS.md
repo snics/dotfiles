@@ -10,7 +10,7 @@ Decisions and research: `_planning/nix-research/findings-2026-11-27.md`.
 |---|---|
 | `flake.nix` | Inputs (stable + unstable sets, sops-nix) and outputs (`darwinConfigurations`, `checks`, `lib.hosts`, pinned `darwin-rebuild{,-stable}`, `formatter`) |
 | `hosts/hosts.toml` | **Host registry** — names, roles, users, features. Validated by `lib/default.nix` |
-| `hosts/<name>.nix` | Optional per-host overrides (imported if the file exists) |
+| `hosts/<name>.nix` | Optional per-host overrides (imported if the file exists): the dotfile-link opt-in, App Store apps (`homebrew.masApps`) |
 | `lib/default.nix` | Registry parsing/validation, channel table |
 | `lib/mkDarwin.nix` | Builds one darwinSystem; module order and specialArgs |
 | `lib/dotlib.nix` | `importDir`, `hasSecret`, `secretFile` (passed to modules as `dotlib`) |
@@ -49,6 +49,21 @@ Decisions and research: `_planning/nix-research/findings-2026-11-27.md`.
   need Full Disk Access (Safari, Mail, `universalaccess`) on servers. nix-darwin runs **shellcheck
   over the generated activate script at build time**, so activation snippets must be shellcheck-clean
   (quote expansions, no word splitting tricks).
+- **Dotfile links on workstations** (`modules/home/base/dotfiles.nix`, runbook
+  `_docs/workstation-cutover.md`). GNU Stow owns them until `just stow-to-hm` sets
+  `manageLinks = true` in `hosts/<host>.nix`, switches and verifies (`just hm-to-stow` goes back;
+  both keep a recovery journal in `~/.local/state/stow-to-hm/`). Change the opt-in only with those
+  two. The read-only guard `modules/home/base/dotfiles-guard.sh` must stay the first step of every
+  workstation activation — nix-darwin `preActivation` (`lib.mkBefore`,
+  `modules/darwin/workstation/dotfiles-guard.nix`) and Home Manager's `dotfilesGuard` entry — so
+  never add a writing step before it (before `writeBoundary` everything must be read-only). Servers
+  do not reference it: a change here must leave `lab-mini`'s system drvPath unchanged.
+- **App Store apps are per host** (`homebrew.masApps` in `hosts/<host>.nix`): they need the Apple ID
+  that owns them, and activation fails without it — never in `modules/darwin/workstation/`.
+- **nix-homebrew Macs** (`/opt/homebrew/.managed_by_nix_darwin`): `homebrew.nix` is the Brewfile;
+  the split `brew/Brewfile.*` are for Homebrew-only Macs. zsh, `update brew` and the just/make
+  targets follow that (`_lib/nix-guard.sh`, `brew/AGENTS.md`). Before `onActivation.cleanup =
+  "uninstall"`, see the cutover runbook (tart, hard-coded `/opt/homebrew` paths).
 - **Do not apply to `pikachu`** (the daily-driver MacBook) until the workstation migration starts.
 - Format with nixfmt (`just nix-fmt`). Commit scope `nix` (gitmoji + Conventional Commits).
 
@@ -61,7 +76,10 @@ Decisions and research: `_planning/nix-research/findings-2026-11-27.md`.
 | `just lab-up` / `lab-snapshot` / `lab-reset` | Tart macOS VM "fresh Mac + official Nix installer" (Homebrew from the image is removed) |
 | `just lab-switch [host]` | Real `darwin-rebuild switch` over SSH (default `lab-mini`) |
 | `just lab-verify [host]` | Sources `_test/lab-checks/*.sh` (helpers `check`, `check_not`, `check_user`, `skip`) |
-| `just nix-update` | Updates `flake.lock` (local Nix, else in the lab VM) |
+| `_test/nix-lab.sh stow-rehearsal [host] [--rollback]` | pikachu's cutover on `lab-workstation` (`NIX_LAB_VM=nix-lab-ws`, after `reset`): Stow links, a switch that leaves them alone, a refused `manageLinks = true` switch that must change nothing, `stow-to-hm.sh` (switches itself); `--rollback` back again, compared link by link |
+| `just cutover-test` (`_test/cutover-test.sh`) | Offline: cutover/rollback/recovery journal, the guard, nix-homebrew zsh/`update`/just guards, bootstrap's TOML host check — throwaway homes, fake nix/sudo/darwin-rebuild, real GNU Stow. Run with `bash` and `/bin/bash` (3.2) |
+| `just nix-test` | All offline tests: `fleet-test`, `cutover-test`, server agents, Dock list sync |
+| `just nix-update` | Updates `flake.lock` (local Nix, else in the lab VM). On a nix-darwin Mac `update nix` does lock + switch of `~/.dotfiles/nix` (host resolved first, `sudo /run/current-system/sw/bin/darwin-rebuild`, fails loudly) |
 
 Limits: Apple allows two running macOS VMs at once; the M1 host has no nested virtualisation (Colima
 cannot start in the lab — Nod checks cover configuration only).

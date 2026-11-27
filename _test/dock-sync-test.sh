@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # dock-sync-test — fail when the Nix Dock and _macOS/dock-apps.sh describe different Docks.
 #
-# pikachu keeps building its Dock from _macOS/dock-apps.sh (dock.sh, `mkdock`) until the
-# Stow/Homebrew cutover, while Nix workstations get nix/modules/darwin/workstation/dock.nix. Until
-# the old path is retired both lists must match: apps, spacers and folders, in order, including
+# Homebrew-only Macs build their Dock from _macOS/dock-apps.sh (dock.sh, `mkdock`), while Nix
+# workstations get nix/modules/darwin/workstation/dock.nix from their first switch on. Until the
+# old path is retired both lists must match: apps, spacers and folders, in order, including
 # each folder's view, display and sort.
 #
 # The Nix side is evaluated for every workstation in nix/hosts/hosts.toml — after nix-darwin turned

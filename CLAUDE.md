@@ -12,6 +12,7 @@ _agents/     → Shared agent skills, linked into ~/.agents/skills by _install/ 
 _docs/       → Documentation and screenshots (not a stow package)
 _images/     → Docker build files: nvim/, devenv/, devenv-web/ (not a stow package)
 _install/    → Setup scripts (not a stow package)
+_lib/        → Shell helpers: platform.sh, nix-guard.sh (not a stow package)
 _macOS/      → macOS system settings scripts (not a stow package)
 _planning/   → Project planning docs (not a stow package)
 asdf/        → asdf version manager plugins
@@ -83,6 +84,13 @@ source files that are concatenated into `~/.Brewfile` at shell startup.
    when any source file is newer (runs on every new shell, fast no-op otherwise)
 3. All `brew bundle` commands work without `--file` flags
 
+On **nix-homebrew Macs** (`/opt/homebrew/.managed_by_nix_darwin` — nix-darwin workstations such as
+pikachu after its first switch) the split Brewfiles are not in charge: nix-darwin installs what
+`nix/modules/darwin/workstation/homebrew.nix` declares, `HOMEBREW_BUNDLE_FILE` is its Brewfile,
+`update brew` only upgrades the declared packages, and `just brew-install` / `brew-gen` /
+`brew-tap` / `brew-trust` / `install` / `update` stop with a pointer (`_lib/nix-guard.sh`). See
+`brew/AGENTS.md`.
+
 ### Split files (13 categories, numeric prefix = load order)
 
 Taps (`00`) must come first. Add new tools to the matching category file.
@@ -115,6 +123,28 @@ When adding a new CLI tool, just add it to the matching `Brewfile.*`. It will
 automatically be included in the next Docker build. To exclude a formula from
 Docker (macOS-only, hardware-dependent, or too large), add it to
 `brew/docker-exclude`.
+
+## Nix-darwin Workstations: Stow → Home Manager
+
+Workstations link their dotfiles with GNU Stow until the cutover; then Home Manager links the same
+paths (`my.dotfiles.links`, `nix/modules/home/base/dotfiles.nix`). Runbook:
+`_docs/workstation-cutover.md`; rules: `nix/AGENTS.md`.
+
+| Command | Description |
+|---|---|
+| `just stow-to-hm [--dry-run]` | Stow → Home Manager in one go: opt-in, record, `stow -D`, switch (`sudo /run/current-system/sw/bin/darwin-rebuild` of `~/.dotfiles/nix`), verify |
+| `just hm-to-stow [--restow]` | Back: replays the recorded Stow links exactly, switches, verifies |
+| `just stow-to-hm --verify` | Checks the current side (and fails while a run is unfinished) |
+| `update nix` | Host resolved first, then `nix/flake.lock` + the same switch; fails loudly |
+| `just retire-font-casks` | Opt-in, after the switch: uninstalls the font casks the Nix fonts replace |
+| `just cutover-test` / `just nix-test` | Offline tests (throwaway homes, fake switch); `_test/nix-lab.sh stow-rehearsal` in the Tart lab |
+
+A failure or Ctrl-C puts everything back; a killed run leaves a journal in
+`~/.local/state/stow-to-hm/` that the next run finishes (`just stow-to-hm`) or undoes
+(`just hm-to-stow`). The read-only guard `nix/modules/home/base/dotfiles-guard.sh` opens every
+workstation activation and refuses Stow links on Home Manager's paths, or a `manageLinks = false`
+generation over Home Manager's links (a worktree without the committed opt-in). After the
+cutover `just link`, `just <package>` and `install.sh` stop with a pointer (`_lib/nix-guard.sh`).
 
 ## Cargo Tool Management
 

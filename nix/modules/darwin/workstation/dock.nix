@@ -2,8 +2,9 @@
 # Changes go through the repo; manual drags are reset on the next switch.
 #
 # The layout mirrors _macOS/dock-apps.sh (DOCK_APPS / DOCK_FOLDERS) and the behaviour
-# _macOS/dock.sh, which pikachu keeps running (`mkdock`) until the Stow/Homebrew cutover.
-# Keep both in sync until then — _test/dock-sync-test.sh fails when the lists diverge.
+# _macOS/dock.sh, which Homebrew-only Macs keep running (`mkdock`); a workstation stops using it
+# with its first switch (_docs/workstation-cutover.md, "The Dock"). Keep both in sync until the
+# legacy path is retired — _test/dock-sync-test.sh fails when the lists diverge.
 #
 # Not here: Mission Control's expose-group-apps (aerospace.nix sets it on for AeroSpace;
 # dock.sh had it off) and dock.sh's Launchpad reset (Tahoe replaced Launchpad).
