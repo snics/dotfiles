@@ -66,7 +66,6 @@ in
     brews = [
       "j0urneyk/tap/herdrctx"
       "kimi-cli"
-      "pkgx"
       "trash"
     ];
 

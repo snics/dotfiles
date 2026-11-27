@@ -4,7 +4,6 @@
   lib,
 }:
 
-# pkgx is unavailable on both pinned channels. Use direnv for project environments.
 # Left out on servers on purpose: pandoc (large, document tooling), asdf (runtimes come from
 # Nix; per-project versions via direnv/devShells), swift and numpy (Xcode / project envs).
 with pkgs;

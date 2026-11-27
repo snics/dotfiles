@@ -4,59 +4,8 @@
   lib,
 }:
 let
-  packageArgs = {
-    inherit pkgs lib;
-    # The uncached 0.82.0 source build exceeded the eval VM's memory.
-    pkgsUnstable =
-      pkgsUnstable
-      // lib.optionalAttrs (lib.getVersion pkgsUnstable.worktrunk == worktrunk.version) {
-        inherit worktrunk;
-      };
-  };
-  sharedPackages = lib.concatMap (file: import file packageArgs) [
-    ../packages/ai.nix
-    ../packages/core-cli.nix
-    ../packages/dev.nix
-    ../packages/git.nix
-    ../packages/security.nix
-    ../packages/shell.nix
-  ];
-  excluded = import ./container-exclude.nix;
-
-  inherit (pkgs.stdenv.hostPlatform) system;
   cpu = pkgs.stdenv.hostPlatform.parsed.cpu.name;
-
-  # Pinned upstream archives for tools without a usable cached Linux build.
-  releaseCli =
-    {
-      pname,
-      version,
-      url,
-      hashes,
-      license,
-      executable ? pname,
-      binary ? executable,
-      postInstall,
-    }:
-    pkgs.stdenvNoCC.mkDerivation {
-      inherit pname version postInstall;
-      src = pkgs.fetchurl {
-        inherit url;
-        sha256 = hashes.${system};
-      };
-      sourceRoot = ".";
-      nativeBuildInputs = [ pkgs.autoPatchelfHook ] ++ lib.optional (lib.hasSuffix ".zip" url) pkgs.unzip;
-      buildInputs = [ pkgs.stdenv.cc.cc.lib ];
-      installPhase = ''
-        runHook preInstall
-        install -Dm755 ${lib.escapeShellArg binary} "$out/bin/${executable}"
-        runHook postInstall
-      '';
-      meta = {
-        inherit license;
-        platforms = builtins.attrNames hashes;
-      };
-    };
+  releaseCli = pkgs.callPackage ../pkgs/release-cli.nix { };
 
   # The public Nix cache does not have these BSL-licensed builds.
   hashicorpCli =
@@ -95,8 +44,6 @@ let
     };
   };
 
-  coder = pkgs.coder.override { inherit terraform; };
-
   vault = hashicorpCli {
     pname = "vault";
     version = "2.0.3";
@@ -105,78 +52,6 @@ let
       x86_64-linux = "1e0ffb7a82491219c7242da6e05e2d756b05d1097c29799a42228661f229bc2a";
     };
   };
-
-  pkgx =
-    let
-      version = "2.11.1";
-      releaseCpu = lib.replaceStrings [ "_" ] [ "-" ] cpu;
-      licenseFile = pkgs.fetchurl {
-        url = "https://raw.githubusercontent.com/pkgxdev/pkgx/v${version}/LICENSE.txt";
-        sha256 = "f9e73cf0b1182acbe4d2c623f9970c131c0be0d955bb0609cd98551eabf9f118";
-      };
-    in
-    releaseCli {
-      inherit version;
-      pname = "pkgx";
-      url = "https://github.com/pkgxdev/pkgx/releases/download/v${version}/pkgx-${version}%2Blinux%2B${releaseCpu}-musl.tar.gz";
-      hashes = {
-        aarch64-linux = "ad8da727d846cbb5f93fd44e37271eccdc8ec55c5d125e1ed2a292eeefe7a10d";
-        x86_64-linux = "91fe77291b6e990a9b68e08efb03298683ef2c86f937cc4696707d88c6677fb5";
-      };
-      license = lib.licenses.asl20;
-      postInstall = ''
-        install -Dm644 ${licenseFile} "$out/share/licenses/pkgx/LICENSE.txt"
-      '';
-    };
-
-  pdfcraft =
-    let
-      version = "0.22.0";
-      directory = "pdfcraft-cli-${version}-linux-${cpu}";
-    in
-    releaseCli {
-      inherit version;
-      pname = "pdfcraft-cli";
-      url = "https://github.com/storytold/pdfcraft/releases/download/v${version}/${directory}.tar.gz";
-      hashes = {
-        aarch64-linux = "88bb4d5a08d112a54fb01713c0fafd2f746afd8c5ec92c30bc4d35bad63bfaa4";
-        x86_64-linux = "c9420654f839b9fb7a84923bf0fcf2fb13d2aa847dba39c305d9138c6961fcfb";
-      };
-      binary = "${directory}/pdfcraft-cli";
-      license = with lib.licenses; [
-        mit
-        asl20
-      ];
-      postInstall = ''
-        mkdir -p "$out/share/licenses/pdfcraft-cli"
-        cp -r ${directory}/LICENSE-* ${directory}/OFL-*.txt ${directory}/licenses \
-          "$out/share/licenses/pdfcraft-cli/"
-      '';
-    };
-
-  photocraft =
-    let
-      version = "0.23.1";
-      directory = "photocraft-${version}-linux-${cpu}";
-    in
-    releaseCli {
-      inherit version;
-      pname = "photocraft-cli";
-      url = "https://github.com/storytold/photocraft/releases/download/v${version}/${directory}.tar.gz";
-      hashes = {
-        aarch64-linux = "fcc81c38ae62c72fa9f4fd1ec3d18396493ba261662792d6995cc35905ce71d2";
-        x86_64-linux = "4383aef67a07cc370ad250a6ed60015205d3e6c463faf3ff4b0f67b8178ccfc8";
-      };
-      binary = "${directory}/bin/photocraft-cli";
-      license = with lib.licenses; [
-        mit
-        asl20
-      ];
-      postInstall = ''
-        mkdir -p "$out/share/licenses"
-        cp -r ${directory}/share/doc/photocraft "$out/share/licenses/photocraft-cli"
-      '';
-    };
 
   worktrunk =
     let
@@ -203,142 +78,77 @@ let
       '';
     };
 
-  cifer = pkgs.stdenv.mkDerivation rec {
-    pname = "cifer";
-    version = "1.2.0";
-    src = pkgs.fetchurl {
-      url = "https://storage.googleapis.com/google-code-archive-downloads/v2/code.google.com/cifer/cifer-${version}.tar.gz";
-      sha256 = "436816c1f9112b8b80cf974596095648d60ffd47eca8eb91fdeb19d3538ea793";
+  packageArgs = {
+    inherit lib;
+    pkgs = pkgs // {
+      inherit packer terraform vault;
+      coder = pkgs.coder.override { inherit terraform; };
+
+      # The workstation list enables both plugins. The Nix wrapper finds them
+      # in their own store paths via DOCKER_CLI_PLUGIN_DIRS.
+      docker = pkgs.docker-client;
+
+      bfg-repo-cleaner = pkgs.bfg-repo-cleaner.override { jre = pkgs.jre_headless; };
+      dex2jar = pkgs.dex2jar.override { jre = pkgs.jre_headless; };
+      ghostscript = pkgs.ghostscript_headless;
+      # Keep search, text, archive, PDF, and SVG support without video thumbnails
+      # or ImageMagick-backed previews.
+      yazi = pkgs.yazi.override {
+        optionalDeps = with pkgs; [
+          jq
+          poppler-utils
+          _7zz
+          fd
+          ripgrep
+          fzf
+          zoxide
+          chafa
+          resvg
+        ];
+      };
     };
-    buildInputs = [ pkgs.readline ];
-    env.NIX_CFLAGS_COMPILE = "-std=gnu17";
-    makeFlags = [ "prefix=$(out)" ];
-    postPatch = ''
-      substituteInPlace Makefile \
-        --replace-fail '-o $@ $(objects)' '-o $@ $(objects) $(LINKLIBS)' \
-        --replace-fail '$(CFLAGS) $(LINKLIBS)' '$(CFLAGS)'
-    '';
-    meta.license = lib.licenses.gpl3Plus;
+    # The uncached 0.82.0 source build exceeded the eval VM's memory.
+    pkgsUnstable =
+      pkgsUnstable
+      // lib.optionalAttrs (lib.getVersion pkgsUnstable.worktrunk == worktrunk.version) {
+        inherit worktrunk;
+      };
   };
 
-  # Tools previously installed from the split Brewfiles but outside the shared CLI lists.
-  imagePackages = with pkgs; [
-    act
-    age
-    ansible
-    argocd
-    asdf-vm
-    awscli2
-    binutils
-    binwalk
-    chafa
-    cifer
-    clair
-    cmctl
-    coder
-    ctop
-    devspace
-    dex2jar
-    direnv
-    dive
-    dns2tcp
-    docker-client
-    docker-compose
-    dockle
-    exiv2
-    fcrackzip
-    fluxcd
-    flux9s
-    foremost
-    freetds
-    gemini-cli
-    ghostscript
-    gnupg
-    hadolint
-    hcloud
-    istioctl
-    john
-    k9s
-    kompose
-    krb5
-    krew
-    kube-bench
-    kube-linter
-    kubebuilder
-    kubeconform
-    kubectl
-    kubectx
-    kubent
-    kubernetes-helm
-    kubescape
-    kubeshark
-    kustomize
-    lazydocker
-    lynis
-    minio-client
-    netpbm
-    nmap
-    openshift
-    openssh
-    opentofu
-    packer
-    pandoc
-    pass
-    pdfcraft
-    photocraft
-    pkgx
-    pkl
-    pngcheck
-    podman
-    podman-compose
-    polaris
-    popeye
-    poppler-utils
-    pwgen
-    # Keep the shared default python3 and both versioned executables on PATH.
-    (lib.setPrio 20 python312)
-    (lib.setPrio 19 python313)
-    rancher
-    reg
-    revolver
-    rke
-    rosa
-    s3cmd
-    skopeo
-    socat
-    sops
-    sqlmap
-    sshpass
-    stern
-    sysdig
-    tcpflow
-    tcpreplay
-    terraform
-    thc-hydra
-    trivy
-    ucspi-tcp
-    vault
-    vbindiff
-    woff2
-    yubikey-manager
-    zapp
+  sharedPackages = lib.concatMap (file: import file packageArgs) [
+    ../packages/ai.nix
+    ../packages/core-cli.nix
+    ../packages/git.nix
+    ../packages/security.nix
+    ../packages/shell.nix
+    ../packages/workstation-cli.nix
+    ../packages/workstation-containers.nix
+    ../packages/workstation-dev.nix
+    ../packages/workstation-k8s.nix
+    ../packages/workstation-media.nix
+    ../packages/workstation-pentest.nix
+    ../packages/workstation-sdks.nix
   ];
+  excluded = import ./container-exclude.nix;
 in
 pkgs.buildEnv {
   name = "devenv-env";
   paths =
     lib.filter (
       pkg: !(lib.elem (lib.getName pkg) excluded) && lib.meta.availableOn pkgs.stdenv.hostPlatform pkg
-    ) (sharedPackages ++ imagePackages)
-    ++ [
-      pkgs.glibcLocalesUtf8
-      pkgs.cacert
-    ];
+    ) sharedPackages
+    ++ (with pkgs; [
+      direnv # Enabled by a Home Manager module on workstations.
+      freetds # Keg-only on workstations.
+      krb5 # Keg-only on workstations.
+      ucspi-tcp # Nixpkgs only supports Linux.
+      glibcLocalesUtf8
+      cacert
+    ]);
   pathsToLink = [
     "/bin"
     "/sbin"
     "/etc/ssl/certs"
-    "/lib/docker/cli-plugins"
     "/lib/locale"
     "/share/zsh"
   ];

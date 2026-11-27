@@ -1,8 +1,6 @@
 # Formulae to exclude from Linux installations (VM tests, containers).
 # One formula name per line (exact match against brew formula name in Brewfile.*).
 # Lines starting with # are comments.
-#
-# See also: docker-exclude
 
 # macOS-only tools (no Linux equivalent)
 mas

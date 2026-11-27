@@ -147,6 +147,8 @@ jobs:
       - name: Reclaim the NeoVim builder layers
         run: docker builder prune --all --force
 
+      # Nix has its own binary cache. A Docker cache export for devenv or any
+      # image based on it would upload the full runtime closure.
       - name: Build snic/devenv
         uses: docker/build-push-action@v6
         with:
@@ -156,8 +158,6 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           load: true
           build-args: NVIM_TAG=ci
-          cache-from: type=gha,scope=devenv-${{ matrix.arch }}
-          cache-to: type=gha,mode=min,scope=devenv-${{ matrix.arch }}
 
       - name: Test snic/devenv
         run: |
@@ -174,9 +174,19 @@ jobs:
             tmux -V
             nvim --version
             python3.12 --version
-            python3.13 --version
+            python3 -c "import sys, numpy; assert sys.version_info[:2] == (3, 13)"
+            test ! -e /opt/devenv/bin/ld
+            gld --version
+            docker compose version
+            docker buildx version
             pkgx --version
             kimi --version
+            npm_probe=$(mktemp -d)
+            printf "%s\n" "{\"name\":\"devenv-npm-probe\",\"version\":\"1.0.0\",\"bin\":\"cli.js\"}" > "$npm_probe/package.json"
+            printf "%s\n" "#!/usr/bin/env node" "console.log(process.version)" > "$npm_probe/cli.js"
+            npm install --global --offline --no-audit --no-fund "$npm_probe"
+            test "$(command -v devenv-npm-probe)" = /home/developer/.local/bin/devenv-npm-probe
+            devenv-npm-probe
           '
 
       - name: Reclaim the Nix builder layers
@@ -190,8 +200,6 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           load: true
           build-args: DEVENV_TAG=ci
-          cache-from: type=gha,scope=web-terminal-${{ matrix.arch }}
-          cache-to: type=gha,mode=max,scope=web-terminal-${{ matrix.arch }}
 
       - name: Test snic/devenv-web-terminal
         run: |
@@ -205,8 +213,6 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           load: true
           build-args: DEVENV_TAG=ci
-          cache-from: type=gha,scope=web-desktop-${{ matrix.arch }}
-          cache-to: type=gha,mode=max,scope=web-desktop-${{ matrix.arch }}
 
       - name: Test snic/devenv-web-desktop
         run: |
