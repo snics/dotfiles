@@ -94,10 +94,14 @@ wait_ssh() {
   die "SSH not reachable"
 }
 
-# The cirruslabs images ship Homebrew; a fresh Mac mini has none. Move it aside so the
-# lab proves the shell and tools work from Nix alone.
+# The cirruslabs images ship Homebrew and a few shell dotfiles; a fresh Mac mini has
+# neither. Move them aside so the lab proves the shell and tools work from Nix alone
+# and Home Manager meets an untouched home directory.
 debrew() {
-  run 'if [ -d /opt/homebrew ]; then sudo mv /opt/homebrew /opt/homebrew.lab-disabled; fi; sudo rm -f /etc/paths.d/homebrew'
+  run 'if [ -d /opt/homebrew ]; then sudo mv /opt/homebrew /opt/homebrew.lab-disabled; fi; sudo rm -f /etc/paths.d/homebrew
+    for f in .zprofile .profile .gitconfig; do
+      if [ -e "$HOME/$f" ] || [ -L "$HOME/$f" ]; then mv "$HOME/$f" "$HOME/$f.lab-image"; fi
+    done'
 }
 
 cmd_up() {

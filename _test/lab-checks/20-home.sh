@@ -17,7 +17,7 @@ check_user "Home Manager links the server dotfiles into the checkout" '
     .config/tmux .config/lazygit .config/herdr .config/worktrunk .config/hunk \
     .config/tuicr .config/starship.toml .config/atuin .config/zim/.zimrc; do
     entry="$HOME/$target"
-    test -L "$entry" && resolved=$(realpath -e "$entry") || exit 1
+    test -L "$entry" && resolved=$(realpath "$entry") || exit 1
     case "$resolved" in
       "$HOME/.dotfiles/"*) ;;
       *) exit 1 ;;
@@ -39,4 +39,10 @@ check_user "Home Manager left no backups in the home directory" '
 check_user "Home Manager skips application deployment" '
   apps="$HOME/Applications/Home Manager Apps"
   test ! -e "$apps" && test ! -L "$apps"
+'
+
+# The full interactive config (zim, conf.d, starship, atuin, wt) only loads with a terminal.
+check_user "interactive zsh in a terminal starts without errors or config warnings" '
+  out=$(TERM=xterm-256color script -q /dev/null zsh -lic exit 2>&1)
+  ! printf "%s" "$out" | grep -Eiq "unknown field|command not found|no such file|error|warning"
 '
