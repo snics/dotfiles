@@ -109,7 +109,9 @@ check_user "the user's Library directory has no hidden flag" '
   case ",$flags," in *,hidden,*) false ;; *) true ;; esac
 '
 
-for ws_update_key in AutomaticCheckEnabled AutomaticDownload CriticalUpdateInstall ConfigDataInstall; do
+# softwareupdated drops AutomaticCheckEnabled from the plist after a reboot; ask it for the state.
+check "macOS updates are checked automatically" "sudo -n softwareupdate --schedule | grep -q 'turned on'"
+for ws_update_key in AutomaticDownload CriticalUpdateInstall ConfigDataInstall; do
   check_workstation_default /Library/Preferences/com.apple.SoftwareUpdate "$ws_update_key" 1
 done
 check_workstation_default /Library/Preferences/com.apple.SoftwareUpdate AutomaticallyInstallMacOSUpdates 0

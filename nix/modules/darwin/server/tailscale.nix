@@ -64,9 +64,12 @@ in
 
   # This root job survives an interrupted switch over Tailscale SSH and
   # restores access even when postActivation never runs (nix-darwin #1688).
+  # `command` (not ProgramArguments): nix-darwin then waits for /nix/store (wait4path). At boot
+  # launchd loads daemons before the Nix volume is mounted; a raw store path fails with
+  # "Missing executable" and launchd never starts the job again.
+  launchd.daemons.tailscale-prefs.command = lib.getExe reconcile;
   launchd.daemons.tailscale-prefs.serviceConfig = {
     Label = prefsLabel;
-    ProgramArguments = [ (lib.getExe reconcile) ];
     RunAtLoad = true;
     StartInterval = 60;
     ProcessType = "Background";

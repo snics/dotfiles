@@ -12,7 +12,8 @@ else
   check "restart after a power failure is enabled" "sudo -n systemsetup -getrestartpowerfailure | grep -Eq ':[[:space:]]+On$'"
 fi
 
-check "macOS updates are checked automatically" "test \"\$(defaults read /Library/Preferences/com.apple.SoftwareUpdate AutomaticCheckEnabled)\" = 1"
+# softwareupdated drops AutomaticCheckEnabled from the plist after a reboot; ask it for the state.
+check "macOS updates are checked automatically" "sudo -n softwareupdate --schedule | grep -q 'turned on'"
 check "macOS updates download automatically" "test \"\$(defaults read /Library/Preferences/com.apple.SoftwareUpdate AutomaticDownload)\" = 1"
 check "macOS updates require a manual install" "test \"\$(defaults read /Library/Preferences/com.apple.SoftwareUpdate AutomaticallyInstallMacOSUpdates)\" = 0"
 check "critical updates install automatically" "test \"\$(defaults read /Library/Preferences/com.apple.SoftwareUpdate CriticalUpdateInstall)\" = 1"
@@ -82,3 +83,4 @@ check "fleet-apply accepts a pushed, signed commit and ignores the user's git ho
 
 check "newsyslog rotates the fleet logs" \
   "grep -q '/Library/Logs/nod-up.log' /etc/newsyslog.d/dotfiles.conf && sudo -n newsyslog -n -f /etc/newsyslog.d/dotfiles.conf"
+

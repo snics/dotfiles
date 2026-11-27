@@ -24,3 +24,14 @@ fi
 if [[ "$ROLE" == server ]]; then
   check_not "no Homebrew on the login PATH" "sh -lc 'command -v brew'"
 fi
+
+# At boot launchd loads daemons before the Nix volume is mounted. A daemon that starts a store path
+# directly fails once ("Missing executable") and is never started again; nix-darwin's `command`
+# wraps it in /bin/wait4path /nix/store.
+check "no LaunchDaemon starts a Nix store path before /nix is mounted" '
+  for plist in /Library/LaunchDaemons/*.plist; do
+    program=$(plutil -extract ProgramArguments.0 raw -o - "$plist" 2>/dev/null) ||
+      program=$(plutil -extract Program raw -o - "$plist" 2>/dev/null) || continue
+    case "$program" in /nix/store/*) echo "$plist" >&2; exit 1 ;; esac
+  done
+'
