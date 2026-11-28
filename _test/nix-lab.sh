@@ -52,7 +52,8 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VM="${NIX_LAB_VM:-nix-lab}"
 # Every lab VM (nix-lab, nix-lab-ws, …) starts from the same pristine "fresh Mac + Nix" image.
 BASE="${NIX_LAB_BASE:-nix-lab-base}"
-IMAGE="${TART_IMAGE:-ghcr.io/cirruslabs/macos-tahoe-base:latest}"
+# macOS 27 (Golden Gate): what pikachu and new Mac minis run. TART_IMAGE=…/macos-tahoe-base:latest for 26.
+IMAGE="${TART_IMAGE:-ghcr.io/cirruslabs/macos-golden-gate-base:latest}"
 STATE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/nix-lab"
 KEY="$STATE_DIR/id_ed25519"
 LOG="$STATE_DIR/$VM.log"
