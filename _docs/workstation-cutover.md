@@ -29,8 +29,7 @@ activation has exited.
 
 | | |
 |---|---|
-| Linked by Home Manager | zsh, git, nvim, tmux, lazygit, k9s, tuicr, hunk, worktrunk, herdr, ghostty, zed, cursor — 53 paths |
-| New | `~/.config/tmux` (tmux was never stowed on pikachu) |
+| Linked by Home Manager | zsh, git, nvim, lazygit, k9s, tuicr, hunk, worktrunk, herdr, ghostty, zed, cursor — 52 paths |
 | Gone | Stow links without a counterpart: `~/README.md` (an older Stow run; zed ignores its README now), `~/mcp-servers.json` (the claude package; `_install/claude.sh` merges the file from the checkout), `~/.config/herdr/plugins.lock.1…3` (herdr-lazy's rotated backups) |
 | Untouched | the copy-based configs — `~/.claude/settings.json`, `~/.clauth/profiles.toml`, `~/.t3/userdata` — and obsidian (a vault template, never stowed here) |
 
@@ -135,7 +134,7 @@ and run the dry run again. The plan also names the record it will write and the 
    | the switch fails after Home Manager linked every path, before the activation finished | the links stay (verified), the journal says *switch pending*: fix the cause, run `just stow-to-hm` again — it switches and closes the journal |
    | the terminal closes or the Mac loses power half way | see [An unfinished run](#an-unfinished-run) |
 
-3. Open a new terminal. `just stow-to-hm --verify` says `OK: Home Manager links all 53 dotfile
+3. Open a new terminal. `just stow-to-hm --verify` says `OK: Home Manager links all 52 dotfile
    paths of pikachu …`. Spot checks: the zsh prompt and plugins, `git config user.name`, `nvim`,
    Ghostty reloads its config, Zed and Cursor keep their settings and keybindings, `herdr` starts
    with its plugins, `ls -l ~/.config/nvim` points into `/nix/store/…-home-manager-files`.
@@ -284,7 +283,6 @@ never had Stow; the guard does not run there.
 
   | Where | Uses | After an uninstall |
   |---|---|---|
-  | `tmux/.config/tmux/tmux.conf:11` | `/opt/homebrew/bin/zsh` as tmux's shell | falls back to `/bin/zsh`, not Nix's zsh |
   | `zed/.config/zed/settings.json:850` | `node.path` / `npm_path` `/opt/homebrew/bin/node` | Zed loses its pinned Node (Nix has `nodejs_24`) |
   | `herdr/.config/herdr/plugins/config/jhochenbaum.hunkdiff/config.toml:27` | `bin = "/opt/homebrew/bin/hunk"` | the plugin cannot start hunk (Nix has `pkgsUnstable.hunk`) |
   | `_install/clauth-daemon.sh:66` | `/opt/homebrew/bin` in the launchd agent's PATH | harmless while clauth is elsewhere |

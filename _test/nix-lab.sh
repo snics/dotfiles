@@ -351,7 +351,7 @@ cmd_verify() {
 }
 
 # ── Stow → Home Manager rehearsal ────────────────────────────────────────
-# The packages pikachu has stowed (`just link` minus tmux and obsidian, never linked there).
+# The packages pikachu has stowed (`just link` minus obsidian, never linked there; tmux is gone).
 REHEARSAL_PACKAGES=(zsh git nvim lazygit k9s tuicr hunk worktrunk herdr claude ghostty zed cursor)
 
 # Lays out the guest's home like pikachu's, then stows (args: fold 0|1, stow binary, packages).

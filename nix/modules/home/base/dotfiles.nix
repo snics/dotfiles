@@ -61,7 +61,6 @@ let
     ".gitconfig" = "git/.gitconfig";
     ".config/git" = "git/.config/git";
     ".config/nvim" = "nvim/.config/nvim";
-    ".config/tmux" = "tmux/.config/tmux";
     ".config/lazygit/config.yml" = "lazygit/.config/lazygit/config.yml";
     ".config/k9s/aliases.yaml" = "k9s/.config/k9s/aliases.yaml";
     ".config/k9s/config.yaml" = "k9s/.config/k9s/config.yaml";

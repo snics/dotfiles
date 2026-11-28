@@ -51,7 +51,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     && echo 'path-exclude=/usr/share/locale/*' >> /etc/dpkg/dpkg.cfg.d/excludes \
     && echo 'path-exclude=/usr/share/info/*' >> /etc/dpkg/dpkg.cfg.d/excludes \
     && apt-get update && apt-get install -y --no-install-recommends \
-    zsh tmux jq less file locales procps knockd woff-tools \
+    zsh jq less file locales procps knockd woff-tools \
     && sed -i '/en_US.UTF-8/s/^# //g' /etc/locale.gen \
     && locale-gen \
     && chsh -s /bin/zsh developer \
@@ -80,7 +80,6 @@ ENV LANG=en_US.UTF-8 \
 # Runs as root to avoid host file permission issues on bind mounts,
 # then chown everything to dev at the end.
 RUN --mount=type=bind,source=zsh,target=/tmp/src/zsh \
-    --mount=type=bind,source=tmux,target=/tmp/src/tmux \
     --mount=type=bind,source=git,target=/tmp/src/git \
     --mount=type=bind,source=lazygit,target=/tmp/src/lazygit \
     --mount=type=bind,source=k9s,target=/tmp/src/k9s \
@@ -91,7 +90,7 @@ RUN --mount=type=bind,source=zsh,target=/tmp/src/zsh \
     /home/developer/.config/zim /home/developer/.config/zim-modules \
     /home/developer/.config/fzf /home/developer/.config/bat \
     /home/developer/.config/btop /home/developer/.config/atuin \
-    /home/developer/.config/yazi /home/developer/.config/tmux \
+    /home/developer/.config/yazi \
     /home/developer/.config/lazygit /home/developer/.config/k9s \
     /home/developer/.config/tuicr /home/developer/.config/hunk \
     /home/developer/.config/git \
@@ -107,7 +106,6 @@ RUN --mount=type=bind,source=zsh,target=/tmp/src/zsh \
     && cp -r /tmp/src/zsh/.config/btop/. /home/developer/.config/btop/ \
     && cp -r /tmp/src/zsh/.config/atuin/. /home/developer/.config/atuin/ \
     && cp -r /tmp/src/zsh/.config/yazi/. /home/developer/.config/yazi/ \
-    && cp /tmp/src/tmux/.config/tmux/tmux.conf /home/developer/.config/tmux/tmux.conf \
     && cp /tmp/src/git/.gitconfig /home/developer/.gitconfig \
     && cp /tmp/src/git/catppuccin.gitconfig /home/developer/.dotfiles/git/catppuccin.gitconfig \
     && cp /tmp/src/git/.config/git/ignore /home/developer/.config/git/ignore \
@@ -119,7 +117,7 @@ RUN --mount=type=bind,source=zsh,target=/tmp/src/zsh \
 
 USER developer
 
-# ── Zimfw + TPM + bat cache (one layer) ─────────────────
+# ── Zimfw + bat cache (one layer) ───────────────────────
 # 1. zimfw install clones all modules (including zim-starship)
 # 2. zim-starship only generates starship-init.zsh when init.zsh is *sourced*,
 #    not during zimfw install — so we explicitly generate it via starship CLI
@@ -128,9 +126,6 @@ RUN curl -fsSL --create-dirs -o "${ZIM_HOME}/zimfw.zsh" \
     && ZDOTDIR="${ZIM_HOME}" zsh -c 'source "${ZIM_HOME}/zimfw.zsh" init -q && source "${ZIM_HOME}/zimfw.zsh" install' 2>&1 \
     && starship init zsh --print-full-init > "${ZIM_HOME}/modules/zim-starship/starship-init.zsh" \
     && test -s "${ZIM_HOME}/modules/zim-starship/starship-init.zsh" \
-    && git clone --depth 1 --branch v3.1.0 https://github.com/tmux-plugins/tpm \
-    /home/developer/.config/tmux/plugins/tpm \
-    && { /home/developer/.config/tmux/plugins/tpm/bin/install_plugins 2>&1 || true; } \
     && { bat cache --build 2>/dev/null || true; }
 
 WORKDIR /home/developer

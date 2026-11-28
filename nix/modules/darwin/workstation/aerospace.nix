@@ -41,7 +41,7 @@ in
         ${hyper "up"} = "move up";
         ${hyper "right"} = "move right";
 
-        # `\` side by side and `-` stacked, like the split keys in tmux/herdr/Ghostty;
+        # `\` side by side and `-` stacked, like the split keys in herdr/Ghostty;
         # a toggles accordion (keeps the orientation).
         ${hyper "backslash"} = "layout h_tiles";
         ${hyper "minus"} = "layout v_tiles";

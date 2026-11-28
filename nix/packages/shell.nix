@@ -11,7 +11,6 @@ with pkgs;
   nushell
   sesh
   starship
-  tmux
   zoxide
   zsh
 ]
