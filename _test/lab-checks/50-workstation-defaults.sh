@@ -41,6 +41,10 @@ check_workstation_accessibility com.apple.universalaccess closeViewZoomFollowsFo
 check_workstation_default com.apple.WindowManager GloballyEnabled 0
 check_workstation_default com.apple.WindowManager StandardHideWidgets 1
 check_workstation_default com.apple.WindowManager EnableStandardClickToShowDesktop 0
+# The types macOS writes itself (a boolean and an integer on pikachu).
+check_user "AppleMetricUnits keeps its boolean type" 'test "$(defaults read-type -g AppleMetricUnits)" = "Type is boolean"'
+check_user "EnableStandardClickToShowDesktop keeps its integer type" \
+  'test "$(defaults read-type com.apple.WindowManager EnableStandardClickToShowDesktop)" = "Type is integer"'
 check_workstation_default com.apple.screencapture show-thumbnail 0
 check_workstation_default com.apple.screencapture location "/Users/$HOST_USER/Documents/Screenshots"
 check_workstation_default com.apple.screencapture disable-shadow 1

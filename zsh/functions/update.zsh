@@ -206,10 +206,14 @@ _update_brew_upgradable_casks() { # <var> <cask…>
 # casks that are outdated get upgraded.
 _update_brew_nix() {
   _update_header "🍺" "Homebrew (nix-darwin)"
-  local brewfile=${HOMEBREW_BUNDLE_FILE:-} store=${NIX_STORE_DIR:-/nix/store} f
+  local brewfile store=${NIX_STORE_DIR:-/nix/store} f
   local -a _brew_failed=() declared_f=() declared_c=() outdated=() upgrade_f=() upgrade_c=()
-  if [[ $brewfile != "$store"/*-Brewfile || ! -r $brewfile ]]; then
-    brewfile=$(grep -Eo "$store/[a-z0-9]+-Brewfile" /run/current-system/activate 2>/dev/null | head -n 1)
+  # The active generation's Brewfile first: a shell opened before the last switch still has the
+  # previous one in HOMEBREW_BUNDLE_FILE.
+  brewfile=$(grep -Eo "$store/[a-z0-9]+-Brewfile" /run/current-system/activate 2>/dev/null | head -n 1)
+  if [[ -z $brewfile || ! -r $brewfile ]]; then
+    brewfile=${HOMEBREW_BUNDLE_FILE:-}
+    [[ $brewfile == "$store"/*-Brewfile ]] || brewfile=""
   fi
   if [[ -z $brewfile || ! -r $brewfile ]]; then
     _update_fail "Homebrew (nix-darwin's Brewfile not found — switch first: update nix)"

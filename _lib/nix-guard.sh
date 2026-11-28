@@ -93,10 +93,12 @@ EOF
     ;;
   brewfile)
     [ -e "$marker" ] || exit 1
-    f="${HOMEBREW_BUNDLE_FILE:-}"
-    case "$f" in "$store"/*-Brewfile) ;; *) f="" ;; esac
+    # The active generation's Brewfile first: a shell opened before the last switch still has
+    # the previous one in HOMEBREW_BUNDLE_FILE.
+    f="$(grep -Eo "$store/[a-z0-9]+-Brewfile" /run/current-system/activate 2>/dev/null | head -n 1 || true)"
     if [ -z "$f" ] || [ ! -r "$f" ]; then
-      f="$(grep -Eo "$store/[a-z0-9]+-Brewfile" /run/current-system/activate 2>/dev/null | head -n 1 || true)"
+      f="${HOMEBREW_BUNDLE_FILE:-}"
+      case "$f" in "$store"/*-Brewfile) ;; *) f="" ;; esac
     fi
     if [ -z "$f" ] || [ ! -r "$f" ]; then
       echo "nix-darwin's Brewfile not found (HOMEBREW_BUNDLE_FILE, /run/current-system/activate) — switch first: just nix-switch" >&2

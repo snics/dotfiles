@@ -60,6 +60,9 @@ in
       cleanup = "none";
       autoUpdate = false;
       upgrade = false;
+      # cleanup = "none" covers bundle's own cleanup; this stops `brew install`'s periodic
+      # cleanup from pruning the kegs and caches the first switch keeps.
+      extraEnv.HOMEBREW_NO_INSTALL_CLEANUP = "1";
     };
 
     # Fully qualified names use nix-darwin's per-formula tap trust.
@@ -70,7 +73,7 @@ in
 
     # The shared Nix list provides Claude Code and Codex. Fonts are managed
     # through fonts.packages.
-    casks = [
+    casks = lib.subtractLists config.my.homebrew.deferredCasks [
       "1password"
       "1password-cli"
       "balenaetcher"

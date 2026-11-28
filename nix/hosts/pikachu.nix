@@ -6,6 +6,16 @@
   # packages and sets it to true, `just hm-to-stow` sets it back — change it only with those.
   home-manager.users.${host.user}.my.dotfiles.manageLinks = false;
 
+  # First switch only (_docs/workstation-cutover.md, "First switch"): the declared casks that are
+  # not installed on pikachu yet. Their installers (tailscale-app runs a privileged pkg) must not
+  # be able to stop the first activation after Homebrew's migration. Empty this list and switch
+  # again once the first switch went through.
+  my.homebrew.deferredCasks = [
+    "tailscale-app"
+    "thebrowsercompany-dia" # installed outside Homebrew: bundle would adopt it
+    "vscodium"
+  ];
+
   # App Store apps need the signed-in Apple ID that owns them (activation runs `mas install`), so
   # they are this host's, not the workstation role's.
   homebrew.masApps = {

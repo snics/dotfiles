@@ -289,23 +289,29 @@ Host age key (from /etc/ssh/ssh_host_ed25519_key.pub):
 
     ${HOST_AGE:-<unknown — just host-register $HOST scans it>}
 
-Next, on the workstation (dotfiles checkout):
 EOF
-  step "just host-register $HOST          (the key it prints must match the one above)"
-  case " $FEATURES " in *" nod "*) step "just nod-secrets $HOST            (Nod's .env: token, vault key, Postgres password)" ;; esac
   if [ "$ROLE" = server ]; then
+    echo "Next, on the workstation (dotfiles checkout):"
+    step "just host-register $HOST          (the key it prints must match the one above)"
+    case " $FEATURES " in *" nod "*) step "just nod-secrets $HOST            (Nod's .env: token, vault key, Postgres password)" ;; esac
     step "just tailscale-authkey $HOST      (optional: headless Tailscale login)"
-  fi
-  step "git add nix .sops.yaml && git commit && git push"
-  step "just deploy $HOST"
-  if [ "$ROLE" = server ]; then
+    step "git add nix .sops.yaml && git commit && git push"
+    step "just deploy $HOST"
     cat <<EOF
 
 Then on this Mac, once (runbook: ~/.dotfiles/_docs/mac-mini-server.md):
   - System Settings → Users & Groups → automatically log in as $user (FileVault stays off)
-  - sign-ins: Tailscale (sudo tailscale up, unless an auth key was stored), clauth, Codex,
-    T3 Code pairing, Nod (ChatGPT, Telegram)
-  - bash ~/.dotfiles/_install/claude.sh; bash ~/.dotfiles/_install/clauth.sh; bash ~/.dotfiles/_install/t3.sh
+  - sign-ins: Tailscale (sudo tailscale up, unless an auth key was stored), Claude Code per
+    T3 account, Codex, T3 Code pairing, Nod (ChatGPT, Telegram)
+  - bash ~/.dotfiles/_install/claude.sh; bash ~/.dotfiles/_install/t3.sh
+EOF
+  else
+    # Workstations switch locally (just nix-switch); fleet-apply and deploy are for servers.
+    cat <<EOF
+Next, on this Mac (runbook: ~/.dotfiles/_docs/workstation-cutover.md):
+  - casks deferred for this first switch (my.homebrew.deferredCasks in nix/hosts/$HOST.nix):
+    empty the list, commit, then: just nix-switch
+  - the dotfile links stay with Stow until: just stow-to-hm
 EOF
   fi
   cat <<EOF

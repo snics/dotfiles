@@ -21,8 +21,8 @@ in
 
     WindowManager = {
       GloballyEnabled = false;
-      # False limits clicking the wallpaper to show the desktop to Stage Manager.
-      EnableStandardClickToShowDesktop = false;
+      # EnableStandardClickToShowDesktop: an integer in CustomUserPreferences below, the type
+      # macOS writes (the typed option would write a boolean).
       EnableTiledWindowMargins = false;
       StandardHideWidgets = true;
     };
@@ -48,6 +48,10 @@ in
     };
 
     CustomUserPreferences = {
+      # Keep the types macOS itself writes (pikachu's live values).
+      NSGlobalDomain.AppleMetricUnits = true;
+      # 0 limits clicking the wallpaper to show the desktop to Stage Manager.
+      "com.apple.WindowManager".EnableStandardClickToShowDesktop = 0;
       "com.apple.print.PrintingPrefs"."Quit When Finished" = true;
       # Siri is disabled independently of Apple Intelligence.
       "com.apple.Siri" = {

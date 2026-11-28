@@ -17,7 +17,8 @@ _: {
       NSAutomaticSpellingCorrectionEnabled = false;
 
       AppleMeasurementUnits = "Centimeters";
-      AppleMetricUnits = 1;
+      # AppleMetricUnits: a boolean in CustomUserPreferences (ui.nix) — nix-darwin's typed option
+      # writes an integer over pikachu's boolean.
     };
 
     # nix-darwin writes these to both the built-in and Bluetooth trackpad domains.

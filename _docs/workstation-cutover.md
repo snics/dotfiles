@@ -38,8 +38,10 @@ activation has exited.
 
 ## 0. Prerequisites
 
-1. The workstation branch is merged into the checkout `~/.dotfiles` (master), and pikachu's own
-   setup works: Homebrew, `just link`, the usual tools.
+1. The checkout `~/.dotfiles` has the `nix/` tree: check out `feat/nix-server-migration` there
+   (or merge it into master once you decide to). Commit or set aside local edits first — `git
+   status` must be clean, the first switch and the cutover read and edit that checkout. pikachu's
+   own setup works: Homebrew, `just link`, the usual tools.
 2. **Nix and the first switch, with Stow still in charge.** `nix/hosts/pikachu.nix` ships with
    `manageLinks = false`, so this switch leaves every Stow link alone:
 
@@ -54,8 +56,30 @@ activation has exited.
    switch meet a Stow link on a path Home Manager links, the guard stops it **before anything
    changes** (*"Home Manager would link through these GNU Stow links …"*) — report it, do not work
    around it.
+   **Casks that are not installed yet wait for a second switch.** `my.homebrew.deferredCasks` in
+   `nix/hosts/pikachu.nix` lists them (tailscale-app, vscodium, and Dia, which Homebrew would adopt).
+   A new cask runs its installer during activation — tailscale-app a privileged pkg — and a
+   failure there would stop the first activation after Homebrew's migration, before Home Manager.
+   After the first switch went through: empty that list, commit, `just nix-switch`. If one of
+   them fails then, the rest of the system is already in place; fix it or put it back on the list.
 3. Check: `just stow-to-hm --verify` → `OK: Stow links the dotfiles of pikachu (… Stow links;
    manageLinks = false)`. Use the Mac for a while like this if you like — nothing forces the cutover.
+
+### If the first switch fails after Homebrew's migration
+
+nix-homebrew's `autoMigrate` removes the git checkout of the official Homebrew (bin/brew and
+`Library/Homebrew`) but keeps every installed keg and cask (`Cellar`, `Caskroom`); the switch moves
+the old taps to `/opt/homebrew/Library/Taps.pre-nix-<timestamp>`. A failed activation therefore
+leaves `brew` missing or half set up, never your packages. Two ways on:
+
+- **Forward (usual):** fix the reported error and run `bash ~/.dotfiles/_install/bootstrap-nix.sh
+  pikachu` again — it picks the pinned first-switch `darwin-rebuild` while `/run/current-system`
+  does not exist yet. The migration step is idempotent.
+- **Back to the official Homebrew:** reinstall it over the prefix — the installer keeps `Cellar`
+  and `Caskroom` — then put the taps back:
+  `/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"`,
+  `rm -rf /opt/homebrew/Library/Taps && mv /opt/homebrew/Library/Taps.pre-nix-* /opt/homebrew/Library/Taps`,
+  `rm -f /opt/homebrew/.managed_by_nix_darwin`, then `brew doctor`.
 
 ## 1. Dry run
 

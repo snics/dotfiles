@@ -134,9 +134,10 @@ paths (`my.dotfiles.links`, `nix/modules/home/base/dotfiles.nix`). Runbook:
 | `just retire-font-casks` | Opt-in, after the switch: uninstalls the font casks the Nix fonts replace |
 | `just cutover-test` / `just nix-test` | Offline tests (throwaway homes, fake switch); `_test/nix-lab.sh stow-rehearsal` in the Tart lab |
 
-A failure or Ctrl-C puts everything back; a killed run leaves a journal in
-`~/.local/state/stow-to-hm/` that the next run finishes (`just stow-to-hm`) or undoes
-(`just hm-to-stow`). The read-only guard `nix/modules/home/base/dotfiles-guard.sh` opens every
+A failure or Ctrl-C before the switch puts everything back. A switch that did not get through
+(failed, killed, or its activation never completed) leaves the run pending: the journal in
+`~/.local/state/stow-to-hm/` stays, `--verify` fails, and the next run switches again — finishing
+it (`just stow-to-hm`) or undoing it (`just hm-to-stow`). The read-only guard `nix/modules/home/base/dotfiles-guard.sh` opens every
 workstation activation and refuses Stow links on Home Manager's paths, or a `manageLinks = false`
 generation over Home Manager's links (a worktree without the committed opt-in). After the
 cutover `just link`, `just unlink`, `just <package>` for a package Home Manager links a path of

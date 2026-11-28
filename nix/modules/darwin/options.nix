@@ -20,6 +20,15 @@
       default = host.role == "workstation";
       description = "Whether this host has the workstation role.";
     };
+    homebrew.deferredCasks = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      description = ''
+        Declared casks left out of this switch. A cask that is not installed yet runs its
+        installer during activation, and a failure there stops the activation before Home
+        Manager — so a Mac's first switch defers them and a second switch adds them.
+      '';
+    };
     dotfiles.path = lib.mkOption {
       type = lib.types.str;
       default = host.dotfilesPath;
