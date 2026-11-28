@@ -16,7 +16,6 @@
   "krunkit"
   "mackup"
   "mas"
-  "reattach-to-user-namespace"
   "swift"
 
   # Host infrastructure, wireless hardware, and heavyweight desktop tools.

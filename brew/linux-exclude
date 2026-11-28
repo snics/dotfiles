@@ -5,7 +5,6 @@
 # macOS-only tools (no Linux equivalent)
 mas
 mackup
-reattach-to-user-namespace
 trash
 lotyp/formulae/dockutil
 

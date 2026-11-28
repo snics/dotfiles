@@ -13,7 +13,6 @@
   my.homebrew.deferredCasks = [
     "tailscale-app"
     "thebrowsercompany-dia" # installed outside Homebrew: bundle would adopt it
-    "vscodium"
   ];
 
   # App Store apps need the signed-in Apple ID that owns them (activation runs `mas install`), so

@@ -9,7 +9,6 @@ with pkgs;
   bash
   fzf
   nushell
-  sesh
   starship
   zoxide
   zsh

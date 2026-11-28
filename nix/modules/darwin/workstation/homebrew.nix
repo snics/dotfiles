@@ -138,7 +138,6 @@ in
       "tyme"
       "vagrant"
       "vlc"
-      "vscodium"
       "yubico-authenticator"
       "zed"
       "zoom"

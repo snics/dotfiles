@@ -12,7 +12,6 @@ with pkgs;
   git-filter-repo
   git-lfs
   glab
-  jjui
   jujutsu
   lazygit
   lefthook

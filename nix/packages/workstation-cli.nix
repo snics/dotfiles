@@ -14,7 +14,6 @@ with pkgs;
   openssh # Also provides ssh-copy-id.
   pass
   pwgen
-  reattach-to-user-namespace
   revolver
   socat
   sops

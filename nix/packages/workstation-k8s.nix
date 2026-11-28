@@ -40,7 +40,6 @@ with pkgs;
   polaris
   popeye
   rancher # Homebrew: rancher-cli
-  rke
   rosa # Homebrew: rosa-cli
   s3cmd
   stern
