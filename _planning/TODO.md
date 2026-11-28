@@ -72,6 +72,10 @@ Decisions: `_planning/nix-research/findings-2026-11-27.md` · Runbook: `_docs/ma
 - [x] Features: `t3-server` (T3 nightly service + Tailscale Serve 443), `nod` (Colima + Nod self-host, watchdog, backups), `ai-browser`
 - [x] Fleet tooling: `host-add`, `host-register`, `secrets-*`, `nod-secrets`, `tailscale-authkey`, `fleet-key`, `deploy`, `bootstrap-nix.sh`
 - [x] Lab: `_test/nix-lab.sh` (Tart, real switch over SSH + checks), `_test/nix-eval.sh` (Lima, eval + nixfmt)
+- [x] Once per fleet: fleet SSH key (`nico-macbook-5-fleet`), sops admin key (`nix/keys/admins.age`)
+- [x] `mini-m5pro-24g-01` (Mac mini M5 Pro, 24 GB, user `admin`) registered in `hosts.toml`
+- [ ] Tailscale admin console: MagicDNS, HTTPS certificates, `tag:server`, auth key (`_docs/mac-mini-server.md` §0)
+- [ ] Back up the sops admin key and the fleet key passphrase in 1Password, and verify both
 - [ ] First real Mac mini: bootstrap + sign-ins + hardware acceptance tests (`_docs/mac-mini-server.md` §6)
 - [ ] Bump the stable channel to 26.11 once nixpkgs/nix-darwin/home-manager branches exist
 

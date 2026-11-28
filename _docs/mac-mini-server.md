@@ -3,8 +3,9 @@
 From "new Mac mini in the box" to "T3 Code + Nod reachable over Tailscale". The design behind it:
 `docs/superpowers/specs/2026-11-27-nix-fleet-mac-mini-server-design.md`; the flake: `nix/AGENTS.md`.
 
-Conventions below: `<host>` is the name you choose (e.g. `mini-01`), `<user>` the macOS short
-name of the admin account (e.g. `nico`). Commands marked **MacBook** run in your dotfiles checkout,
+Conventions below: `<host>` is the name you choose, `<user>` the macOS short name of the admin
+account (`admin` on the servers). Server names follow `mini-<chip>-<memory>-<nn>`, so the name says
+what the machine is: `mini-m5pro-24g-01` is the first Mac mini with an M5 Pro and 24 GB. Commands marked **MacBook** run in your dotfiles checkout,
 commands marked **mini** run on the Mac mini.
 
 ## 0. Once per fleet (MacBook)
