@@ -17,11 +17,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: ShellCheck
-        uses: ludeeus/action-shellcheck@2.0.0
-        with:
-          scandir: .
-          additional_files: bootstrap.sh install.sh
+      # sh/bash only (by extension or shebang), at warning level: the action used before also fed
+      # it the zsh files, which ShellCheck cannot parse, so Lint failed on every run.
+      - name: ShellCheck (sh/bash)
+        run: |
+          mapfile -t files < <({
+            git ls-files '*.sh' '*.bash'
+            printf '%s\n' bootstrap.sh install.sh
+            git ls-files | while IFS= read -r f; do
+              [ -f "$f" ] && head -n1 "$f" 2>/dev/null |
+                grep -qE '^#!(/usr/bin/env[[:space:]]+|/bin/|/usr/bin/)(ba|da|k)?sh([[:space:]]|$)' &&
+                printf '%s\n' "$f"
+            done
+          } | sort -u)
+          echo "==> ShellCheck $(shellcheck --version | sed -n 's/^version: //p') on ${#files[@]} files"
+          shellcheck -S warning "${files[@]}"
+
+      - name: zsh syntax
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq zsh >/dev/null
+          fail=0
+          while IFS= read -r f; do
+            zsh -n "$f" || { echo "FAIL: $f"; fail=1; }
+          done < <(git ls-files '*.zsh' zsh/.zshrc zsh/.zprofile zsh/.zshenv zsh/.config/zim/.zimrc)
+          exit "$fail"
 
       - name: Validate JSON configs
         run: |
