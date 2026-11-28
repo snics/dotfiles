@@ -50,7 +50,8 @@ cmd_up() {
   fi
 }
 
-ensure_up() { [[ "$(vm_status)" == "Running" ]] || cmd_up; }
+# Booting reads nothing from stdin: `run` passes its stdin (an expression, say) to the command.
+ensure_up() { [[ "$(vm_status)" == "Running" ]] || cmd_up </dev/null; }
 
 flake() { echo "path:$REPO/nix"; }
 
