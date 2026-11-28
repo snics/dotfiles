@@ -155,6 +155,50 @@ _update_nix() {
 # The definition lives in 00-init.zsh; this one only covers a shell that skipped it.
 (( $+functions[_nix_homebrew] )) || _nix_homebrew() { [[ -e /opt/homebrew/.managed_by_nix_darwin ]] }
 
+# The names `brew outdated <args…> --json=v2` lists (jq <filter>), into the array named <var>.
+# A failing brew or unreadable JSON is a failure (noted in the caller's _brew_failed), never an
+# empty list that reads as "all up to date".
+_update_brew_outdated() { # <var> <jq filter> <brew outdated args…>
+  local var=$1 filter=$2 json names
+  local -i rc
+  shift 2
+  json=$(HOMEBREW_NO_AUTO_UPDATE=1 brew outdated "$@" --json=v2)
+  rc=$?
+  if (( rc )); then
+    _brew_failed+=("brew outdated $* exit $rc")
+    return 1
+  fi
+  names=$(print -r -- "$json" | jq -r "$filter")
+  rc=$?
+  if (( rc )); then
+    _brew_failed+=("brew outdated $*: unreadable JSON (jq exit $rc)")
+    return 1
+  fi
+  set -A "$var" ${(f)names}
+}
+
+# Of the casks given, those brew can upgrade — not the `installer manual` ones (they update
+# themselves; listed explicitly they abort the upgrade) — into the array named <var>.
+_update_brew_upgradable_casks() { # <var> <cask…>
+  local var=$1 json names
+  local -i rc
+  shift
+  json=$(brew info --cask --json=v2 "$@")
+  rc=$?
+  if (( rc )); then
+    _brew_failed+=("brew info --cask exit $rc")
+    return 1
+  fi
+  names=$(print -r -- "$json" |
+    jq -r '.casks[] | select(any(.artifacts[]; .installer? | arrays | any(has("manual"))) | not) | .token')
+  rc=$?
+  if (( rc )); then
+    _brew_failed+=("brew info --cask: unreadable JSON (jq exit $rc)")
+    return 1
+  fi
+  set -A "$var" ${(f)names}
+}
+
 # nix-homebrew Macs: nix-darwin declares what Homebrew installs (its Brewfile in the store) and
 # pins the taps in nix/flake.lock — `update nix` moves them forward. No `brew update` (the taps
 # are read-only store links) and no split-Brewfile bundle (its other taps cannot be cloned
@@ -175,29 +219,30 @@ _update_brew_nix() {
   declared_c=(${(f)"$(sed -n 's/^cask "\([^"]*\)".*/\1/p' "$brewfile")"})
   echo "nix-darwin declares ${#declared_f} formulae and ${#declared_c} casks ($brewfile)."
   echo "Upgrading the outdated declared formulae..."
-  outdated=(${(f)"$(HOMEBREW_NO_AUTO_UPDATE=1 brew outdated --formula --json=v2 | jq -r '.formulae[].name | split("/") | last')"})
-  for f in "${declared_f[@]}"; do
-    if (( ${outdated[(Ie)${f##*/}]} )); then upgrade_f+=("$f"); fi
-  done
-  if (( ${#upgrade_f} )); then
-    HOMEBREW_NO_AUTO_UPDATE=1 brew upgrade --formula "${upgrade_f[@]}" || _brew_failed+=("brew upgrade exit $?")
-  else
-    echo "All declared formulae up to date."
+  if _update_brew_outdated outdated '.formulae[].name | split("/") | last' --formula; then
+    for f in "${declared_f[@]}"; do
+      if (( ${outdated[(Ie)${f##*/}]} )); then upgrade_f+=("$f"); fi
+    done
+    if (( ${#upgrade_f} )); then
+      HOMEBREW_NO_AUTO_UPDATE=1 brew upgrade --formula "${upgrade_f[@]}" || _brew_failed+=("brew upgrade exit $?")
+    else
+      echo "All declared formulae up to date."
+    fi
   fi
   # Like the Homebrew-only path: auto-updating casks too, but never `installer manual` ones.
   echo "Upgrading the outdated declared casks..."
-  outdated=(${(f)"$(HOMEBREW_NO_AUTO_UPDATE=1 brew outdated --cask --greedy-auto-updates --json=v2 | jq -r '.casks[].name')"})
-  for f in "${declared_c[@]}"; do
-    if (( ${outdated[(Ie)$f]} )); then upgrade_c+=("$f"); fi
-  done
-  if (( ${#upgrade_c} )); then
-    upgrade_c=(${(f)"$(brew info --cask --json=v2 "${upgrade_c[@]}" \
-      | jq -r '.casks[] | select(any(.artifacts[]; .installer? | arrays | any(has("manual"))) | not) | .token')"})
-  fi
-  if (( ${#upgrade_c} )); then
-    HOMEBREW_NO_AUTO_UPDATE=1 brew upgrade --cask --greedy-auto-updates "${upgrade_c[@]}" || _brew_failed+=("brew upgrade --cask exit $?")
-  else
-    echo "All declared casks up to date."
+  outdated=()
+  if _update_brew_outdated outdated '.casks[].name' --cask --greedy-auto-updates; then
+    for f in "${declared_c[@]}"; do
+      if (( ${outdated[(Ie)$f]} )); then upgrade_c+=("$f"); fi
+    done
+    if (( ! ${#upgrade_c} )) || _update_brew_upgradable_casks upgrade_c "${upgrade_c[@]}"; then
+      if (( ${#upgrade_c} )); then
+        HOMEBREW_NO_AUTO_UPDATE=1 brew upgrade --cask --greedy-auto-updates "${upgrade_c[@]}" || _brew_failed+=("brew upgrade --cask exit $?")
+      else
+        echo "All declared casks up to date."
+      fi
+    fi
   fi
   echo "Cleaning up..."
   brew cleanup || _brew_failed+=("brew cleanup exit $?")
@@ -243,15 +288,14 @@ _update_brew() {
   # be upgraded by brew at all — listed explicitly they abort the step with
   # "Not upgrading 1 `installer manual` cask". They update themselves anyway.
   echo "Upgrading Cask apps (auto-updating ones included)..."
-  local -a _casks=(${(f)"$(brew outdated --cask --greedy-auto-updates --json=v2 | jq -r '.casks[].name')"})
-  if (( ${#_casks} )); then
-    _casks=(${(f)"$(brew info --cask --json=v2 "${_casks[@]}" \
-      | jq -r '.casks[] | select(any(.artifacts[]; .installer? | arrays | any(has("manual"))) | not) | .token')"})
-  fi
-  if (( ${#_casks} )); then
-    brew upgrade --cask --greedy-auto-updates "${_casks[@]}" || _brew_failed+=("brew upgrade --cask exit $?")
-  else
-    echo "All casks up to date."
+  local -a _casks=()
+  if _update_brew_outdated _casks '.casks[].name' --cask --greedy-auto-updates &&
+    { (( ! ${#_casks} )) || _update_brew_upgradable_casks _casks "${_casks[@]}"; }; then
+    if (( ${#_casks} )); then
+      brew upgrade --cask --greedy-auto-updates "${_casks[@]}" || _brew_failed+=("brew upgrade --cask exit $?")
+    else
+      echo "All casks up to date."
+    fi
   fi
   echo "Cleaning up..."
   brew cleanup || _brew_failed+=("brew cleanup exit $?")

@@ -1165,6 +1165,9 @@ case "${1:-}" in
     echo "export INFOPATH=\"$p/share/info:\${INFOPATH:-}\";"
     ;;
   outdated)
+    # FAKE_BREW_OUTDATED_RC: brew outdated fails; FAKE_BREW_OUTDATED_JSON: it prints that instead.
+    [ -z "${FAKE_BREW_OUTDATED_RC:-}" ] || exit "$FAKE_BREW_OUTDATED_RC"
+    if [ -n "${FAKE_BREW_OUTDATED_JSON:-}" ]; then echo "$FAKE_BREW_OUTDATED_JSON"; exit 0; fi
     case "$*" in
       *--formula*) echo '{"formulae":[{"name":"kimi-cli"},{"name":"git"},{"name":"j0urneyk/tap/herdrctx"}],"casks":[]}' ;;
       *) echo '{"formulae":[],"casks":[{"name":"zed"},{"name":"battle-net"},{"name":"font-fira-code"}]}' ;;
@@ -1269,6 +1272,25 @@ t_grep "the outdated declared casks are upgraded, manual installers skipped" "$L
 t_out "it points at update nix for newer versions" "update nix"
 zrun "_nix_homebrew() { true }; $UPD; update brew" HOMEBREW_BUNDLE_FILE="$ZH/.Brewfile" NIX_STORE_DIR="$TMP/store" FAKE_BREW_PREFIX="$FP"
 t_rc1 "without nix-darwin's Brewfile it fails instead of using ~/.Brewfile"
+
+section "update brew: a failing brew outdated, or JSON it cannot read, fails the target"
+for mac in nix-homebrew homebrew-only; do
+  if [ "$mac" = nix-homebrew ]; then
+    brew_env="_nix_homebrew() { true }" bundle="$nix_brewfile" current="All declared formulae up to date"
+  else
+    brew_env="_nix_homebrew() { false }" bundle="$ZH/.Brewfile" current="All casks up to date"
+  fi
+  : >"$LOGS/ubrew.log"
+  zrun "$brew_env; $UPD; update brew" HOMEBREW_BUNDLE_FILE="$bundle" NIX_STORE_DIR="$TMP/store" FAKE_BREW_PREFIX="$FP" FAKE_BREW_OUTDATED_RC=7
+  t_rc1 "$mac: brew outdated exits 7 → update brew fails"
+  t_no_out "… instead of reporting everything current" "$current"
+  t_out "… naming the failure" "brew outdated --cask --greedy-auto-updates exit 7"
+  t_true "… and upgrades no cask" test -z "$(grep '^upgrade --cask' "$LOGS/ubrew.log" || true)"
+  zrun "$brew_env; $UPD; update brew" HOMEBREW_BUNDLE_FILE="$bundle" NIX_STORE_DIR="$TMP/store" FAKE_BREW_PREFIX="$FP" FAKE_BREW_OUTDATED_JSON='<html>rate limited</html>'
+  t_rc1 "$mac: JSON jq cannot read → update brew fails"
+  t_no_out "… instead of reporting everything current" "$current"
+  t_out "… naming it" "unreadable JSON"
+done
 : >"$LOGS/ubrew.log"
 zrun "_nix_homebrew() { false }; $UPD; update brew" HOMEBREW_BUNDLE_FILE="$ZH/.Brewfile" FAKE_BREW_PREFIX="$FP"
 t_rc0 "update brew on a Homebrew-only Mac"
