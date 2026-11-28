@@ -16,7 +16,10 @@ Each direction is **one command that switches and verifies**: it sets the opt-in
 runs `sudo /run/current-system/sw/bin/darwin-rebuild switch --flake ~/.dotfiles/nix#pikachu` — the
 checkout the links point into, never a worktree — and checks the result. If anything fails before
 the switch, or you press Ctrl-C, everything is put back. After the switch the result stays when it
-verifies and is put back when it does not.
+verifies and is put back when it does not. A direction is complete only when its links verify
+**and** `/run/current-system` is the system it built; until a switch gets that far its journal stays
+("switch pending") and the next run switches again. One run at a time: a second run, in either
+direction, stops before it reads anything while the first holds the lock.
 
 ## What changes on pikachu
 
@@ -81,8 +84,8 @@ and run the dry run again. The plan also names the record it will write and the 
    | If … | then |
    |---|---|
    | a check, the build or anything before the switch fails, or you press Ctrl-C | the Stow links and the host file are put back exactly; nothing was activated |
-   | the switch fails before Home Manager ran (e.g. a Homebrew bundle error) | same — back to Stow, verified. It prints the switch to run again once the cause is fixed |
-   | the switch fails after Home Manager linked every path | the cutover is kept (verified); fix the cause and switch again |
+   | the switch fails before Home Manager ran (e.g. a Homebrew bundle error) | same — back to Stow, verified. Fix the cause, then run `just stow-to-hm` again |
+   | the switch fails after Home Manager linked every path, before the activation finished | the links stay (verified), the journal says *switch pending*: fix the cause, run `just stow-to-hm` again — it switches and closes the journal |
    | the terminal closes or the Mac loses power half way | see [An unfinished run](#an-unfinished-run) |
 
 3. Open a new terminal. `just stow-to-hm --verify` says `OK: Home Manager links all 53 dotfile
@@ -161,10 +164,17 @@ just stow-to-hm --verify    # OK: Stow links the dotfiles … all N recorded one
 
 Before it removes anything it checks every recorded path and the directories above it: each must
 stay inside `$HOME` (no symlinked directory on the way) and be free — otherwise it lists what is in
-the way and changes nothing. A replay that comes back incomplete is undone (Home Manager's links
-return). The switch warns once per path *"… does not link into a Home Manager generation. Skipping
-delete."* — expected. `--restow` also runs `stow` for the recorded packages after the replay (new
-files since the cutover); a refused Stow run fails the rollback instead of reporting success.
+the way and changes nothing. A **fold** — a directory Stow linked whole (`~/.config/btop` on a Mac
+where btop had not run before Stow) while Home Manager links files inside it — comes back too: the
+record marks it, and the real directory Home Manager made there may hold nothing but Home Manager's
+links (anything else, say a log btop wrote, is named; move it into the checkout or away). Those
+links go, the then empty directories are removed (`rmdir` only) and the fold link is replayed. A
+replay that comes back incomplete is undone (Home Manager's links return). The switch warns once per
+path *"… does not link into a Home Manager generation. Skipping delete."* — expected. If the switch
+fails before its activation finished, the Stow links stay (verified) with the journal at *switch
+pending* — `just hm-to-stow` again switches and closes it. `--restow` also runs `stow` for the
+recorded packages after the replay (new files since the cutover); a refused Stow run fails the
+rollback instead of reporting success.
 
 Commit `nix/hosts/pikachu.nix` again if the cutover had been committed.
 
@@ -179,21 +189,26 @@ to a temporary file beside it and moved into place):
 
 | File | |
 |---|---|
-| `pikachu.links` | the Stow links before the cutover, with an `# end: N entries` line. Written once per cutover → rollback cycle and never overwritten: a rerun logs links that are not in it instead. The rollback replays it exactly; `--verify` fails while Stow owns the links and one is missing or different. A new cutover from a clean, verified Stow home archives it as `pikachu.links.<UTC time>` and records anew |
+| `lock` | one run at a time per home directory: a symlink to the owner's pid, taken before anything is read and held until the run has verified; a run that was killed leaves it, the next run breaks it (logged) |
+| `pikachu.links` | the Stow links before the cutover, each a link or a fold (a directory linked whole), with an `# end: N entries` line. Written once per cutover → rollback cycle and never overwritten: a rerun logs links that are not in it instead. The rollback replays it exactly; `--verify` fails while Stow owns the links and one is missing or different. A new cutover from a clean, verified Stow home archives it as `pikachu.links.<UTC time>` and records anew |
 | `pikachu.log` | what every run did (append-only), including stray links a rerun removed |
-| `pikachu.journal` | exists only while an operation runs: the direction, the phase, the side to go back to, plus a copy of the host file (`pikachu.host.nix.orig`) and the links the rollback removed or made |
+| `pikachu.journal` | exists only while an operation runs or its switch is pending: the direction, the phase, the side to go back to, the system active before it, plus a copy of the host file (`pikachu.host.nix.orig`) and the links the rollback removed or made |
 | `pikachu.switch.log` | the transcript of the last switch |
 
 ### An unfinished run
 
-A run that was killed (terminal closed, power lost) leaves its journal behind. Meanwhile
-`just stow-to-hm --verify` fails and names it, `update nix` and `just link` refuse to run. Then:
+A run that was killed (terminal closed, power lost) leaves its journal behind, and so does a run
+whose switch did not finish its activation (*switch pending*). Meanwhile `just stow-to-hm --verify`
+fails and names it, `update nix` and `just link` refuse to run. Then:
 
 - `just stow-to-hm` — finishes the move to Home Manager (or takes an unfinished rollback back);
 - `just hm-to-stow` — goes back to Stow (or finishes an unfinished rollback).
 
-Either one ends with a switch and a verification. Should even the recovery be unable to put
-something back (a path that became occupied), it says what is in the way and keeps the journal.
+Either one ends with a switch and a verification; the journal closes once the links verify and
+the system that goes with them is active. An undo after a switch that had activated the other
+side's system keeps the journal as well, until one of the two runs switches again. Should even the
+recovery be unable to put something back (a path that became occupied), it says what is in the
+way and keeps the journal.
 
 ## 6. The activation guard
 
@@ -240,6 +255,9 @@ never had Stow; the guard does not run there.
 | The switch stops: *"Home Manager would link through these GNU Stow links"* | A Stow link survived (or was recreated); `just stow-to-hm` removes it |
 | The switch stops: *"This generation has my.dotfiles.manageLinks = false …"* | A checkout without the committed opt-in, or `darwin-rebuild --rollback`: switch from `~/.dotfiles`, or `just hm-to-stow` |
 | `an unfinished cutover of pikachu (phase …)` | [An unfinished run](#an-unfinished-run) |
+| `… (phase switch: the switch is pending …)` | The links verify, the switch did not activate their system: fix its cause (transcript `pikachu.switch.log`), run the same direction again |
+| `another stow-to-hm run (pid …) is working on this home directory` | Wait for that run; nothing changed. A lock of a run that is gone is broken by the next run |
+| `~/… is not one of Home Manager's links, but the Stow fold ~/… replaces its directory` (rollback) | Something was written into the directory Home Manager made where Stow had a fold: move it into the checkout (where it lives with the fold) or away |
 | `the directory ~/… above it is a symlink` (rollback) | A recorded path would lead outside `$HOME`; put the real directory back, then retry |
 | `… is cut short or edited` / `… is damaged` | The record was changed by hand; restore it (an archived `pikachu.links.*` or the log), never edit it |
 | `*.hm-backup` files appear | Home Manager moved something out of its way — compare it with the checkout, then delete it |
@@ -256,11 +274,17 @@ Manager ran), then the cutover script, which switches itself:
 export NIX_LAB_VM=nix-lab-ws
 _test/nix-lab.sh reset                                   # a fresh Mac with Nix
 _test/nix-lab.sh stow-rehearsal lab-workstation          # add --rollback to rehearse the way back too
+                                                         # (and --fold, --fail-switch: see below)
 _test/nix-lab.sh verify lab-workstation                  # 53-workstation-cutover.sh checks the result
 ```
 
 With `--rollback` the rehearsal also hands the links back and fails unless the Stow links come back
-exactly as before the cutover; `verify` then checks the Stow side. Without a VM,
-`just cutover-test` (part of `just nix-test`) runs the same flows — failures, Ctrl-C at every
-step, killed runs, symlinked state paths, redirected directories — in throwaway homes with a fake
-switch.
+exactly as before the cutover; `verify` then checks the Stow side. Every rehearsal switches once
+more after the cutover (a plain `darwin-rebuild switch`, as `just nix-switch` would) and checks the
+links did not move. `--fold` lets Stow fold `~/.config/btop` (btop had not run first), so the round
+trip exercises a fold; `--fail-switch` breaks the switch of each direction once (an unknown
+`/etc/zshrc` stops nix-darwin's activation before Home Manager) and checks the journal stays
+*switch pending* until the retry switches. Without a VM, `just cutover-test` (part of
+`just nix-test`) runs the same flows — failures, Ctrl-C at every step, killed runs, concurrent
+runs, folds, pending switches, symlinked state paths, redirected directories — in throwaway homes
+with a fake switch.

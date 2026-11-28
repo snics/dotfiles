@@ -27,12 +27,15 @@
 #   check              sync + `nix flake check` (evaluates every host)
 #   verify [host]      run _test/lab-checks/*.sh against the VM (default: lab-mini); files
 #                      read $ROLE (server|workstation) and return early when they don't apply
-#   stow-rehearsal [host] [--rollback]
+#   stow-rehearsal [host] [--rollback] [--fold] [--fail-switch]
 #                      rehearse pikachu's Stow → Home Manager cutover (default: lab-workstation):
 #                      sync, stow the packages like pikachu, switch, prove that a manageLinks = true
 #                      switch over the Stow links stops before it changes anything, then
-#                      _install/stow-to-hm.sh (it switches itself); --rollback also hands the links
-#                      back and compares them. Needs a VM before its cutover (reset); then: verify <host>
+#                      _install/stow-to-hm.sh (it switches itself) and a plain switch after it;
+#                      --rollback also hands the links back and compares them; --fold lets Stow fold
+#                      ~/.config/btop; --fail-switch breaks each direction's first switch (an unknown
+#                      /etc/zshrc) and checks the undo or the pending journal, then the retry.
+#                      Needs a VM before its cutover (reset); then: verify <host>
 #   status | stop | destroy
 #
 # Requires: tart, rsync, ssh-keygen. Apple Silicon host.
@@ -344,13 +347,13 @@ cmd_verify() {
 # The packages pikachu has stowed (`just link` minus tmux and obsidian, never linked there).
 REHEARSAL_PACKAGES=(zsh git nvim lazygit k9s tuicr hunk worktrunk herdr claude ghostty zed cursor)
 
-# Lays out the guest's home like pikachu's, then stows (args: stow binary, packages). The apps
-# had created these directories before Stow ran on pikachu (Claude Code its ~/.claude), so Stow
-# linked the files inside.
+# Lays out the guest's home like pikachu's, then stows (args: fold 0|1, stow binary, packages).
+# The apps had created these directories before Stow ran on pikachu (Claude Code its ~/.claude),
+# so Stow linked the files inside. fold=1: btop had not run, so Stow links ~/.config/btop whole.
 REHEARSAL_STOW='
 set -euo pipefail
-stow="$1"
-shift
+fold="$1" stow="$2"
+shift 2
 cd "$HOME"
 for dir in .config .local/bin .config/btop/themes .config/k9s/skins .config/lazygit .config/zim \
   .config/herdr/plugins/config/cloudmanic.herdr-plus/projects \
@@ -358,6 +361,7 @@ for dir in .config .local/bin .config/btop/themes .config/k9s/skins .config/lazy
   .config/herdr/plugins/config/jhochenbaum.hunkdiff .config/herdr/plugins/config/persiyanov.reviewr \
   .config/herdr/plugins/config/sessionizer .config/herdr/plugins/config/worktrunk \
   .config/herdr/plugins/config/clauth .config/zed .cursor "Library/Application Support/Cursor/User" .claude; do
+  if [ "$fold" = 1 ]; then case "$dir" in .config/btop*) continue ;; esac; fi
   mkdir -p "$dir"
 done
 # The image ships some of these as files; Stow refuses to replace them.
@@ -388,6 +392,24 @@ fi
 grep -n "manageLinks" "$f"
 '
 
+# Home Manager's links below $HOME, the paths only (their targets name the generation), sorted.
+REHEARSAL_HM_INVENTORY='cd "$HOME" && { find . \( -path ./Library -o -path ./.dotfiles -o -path ./.Trash -o -path ./.cache -o -path ./.local/state \) -prune -o -type l -print; find "./Library/Application Support/Cursor" -type l -print; } 2>/dev/null |
+  while IFS= read -r l; do case "$(readlink "$l")" in /nix/store/*-home-manager-files/*) printf "%s\n" "${l#./}" ;; esac; done | LC_ALL=C sort'
+
+# --fail-switch: an /etc/zshrc of unknown content makes nix-darwin abort its activation ("Unexpected
+# files in /etc") after the dotfile guard, before Home Manager. The symlink waits beside it.
+ETC_BROKEN=0
+break_switch() {
+  run 'test -L /etc/zshrc' || die "--fail-switch: /etc/zshrc is not nix-darwin's link — switch the VM once first"
+  run 'set -e; sudo mv /etc/zshrc /etc/zshrc.rehearsal
+    { cat /etc/zshrc.rehearsal; echo "# stow-rehearsal: unknown content"; } | sudo tee /etc/zshrc >/dev/null'
+  ETC_BROKEN=1
+}
+mend_switch() {
+  [[ "$ETC_BROKEN" -eq 1 ]] || return 0
+  run 'sudo mv -f /etc/zshrc.rehearsal /etc/zshrc' && ETC_BROKEN=0
+}
+
 # Links into the checkout below $HOME, "path -> target", sorted (Home Manager's point into the store).
 REHEARSAL_INVENTORY='cd "$HOME" && { find . \( -path ./Library -o -path ./.dotfiles -o -path ./.Trash -o -path ./.cache -o -path ./.local/state \) -prune -o -type l -print; find "./Library/Application Support/Cursor" -type l -print; } 2>/dev/null |
   while IFS= read -r l; do t=$(readlink "$l"); case "$t" in /nix/store/*) ;; *.dotfiles/*) printf "%s -> %s\n" "${l#./}" "$t" ;; esac; done | LC_ALL=C sort'
@@ -401,10 +423,12 @@ host_role() {
 # that must leave them alone (manageLinks = false), then _install/stow-to-hm.sh, which switches.
 # No sync after the cutover — it would revert the host file the script changed in the VM.
 cmd_stow_rehearsal() {
-  local host=lab-workstation rollback=0 arg stow before after cutover rc=0
+  local host=lab-workstation rollback=0 fold=0 failswitch=0 arg stow before after hm_links cutover verify rc=0
   for arg in "$@"; do
     case "$arg" in
       --rollback) rollback=1 ;;
+      --fold) fold=1 ;;
+      --fail-switch) failswitch=1 ;;
       -*) die "unknown option $arg" ;;
       *) host="$arg" ;;
     esac
@@ -414,14 +438,20 @@ cmd_stow_rehearsal() {
   if run 'test -L "$HOME/.zshrc" && case "$(readlink "$HOME/.zshrc")" in /nix/store/*) true ;; *) false ;; esac'; then
     die "the VM is past a cutover (Home Manager links ~/.zshrc) — reset it first: NIX_LAB_VM=$VM $0 reset"
   fi
+  trap 'mend_switch || echo "WARNING: put /etc/zshrc back by hand: $0 ssh sudo mv -f /etc/zshrc.rehearsal /etc/zshrc" >&2' EXIT
   info "GNU Stow from the flake's nixpkgs (GC root ~/.cache/stow-rehearsal)"
   stow="$(run "$NIX --extra-experimental-features 'nix-command flakes' build --print-out-paths \
     --out-link \"\$HOME/.cache/stow-rehearsal\" --inputs-from '$(flake_ref)' nixpkgs#stow")/bin/stow"
-  info "Stowing like pikachu: ${REHEARSAL_PACKAGES[*]}"
-  run "bash -s -- $(printf '%q ' "$stow" "${REHEARSAL_PACKAGES[@]}")" <<<"$REHEARSAL_STOW"
+  info "Stowing like pikachu: ${REHEARSAL_PACKAGES[*]}$([[ "$fold" -eq 0 ]] || echo ' (~/.config/btop folded)')"
+  run "bash -s -- $(printf '%q ' "$fold" "$stow" "${REHEARSAL_PACKAGES[@]}")" <<<"$REHEARSAL_STOW"
+  if [[ "$fold" -eq 1 ]]; then
+    run 'test "$(readlink "$HOME/.config/btop")" = ../.dotfiles/zsh/.config/btop' ||
+      die "--fold: Stow did not fold ~/.config/btop"
+  fi
   info "Switch over the Stow home (manageLinks = false)"
   switch_host "$host" || die "the switch over the Stow home failed (log: $SWITCH_LOG)"
-  run "bash ~/$GUEST_REPO/_install/stow-to-hm.sh --verify --host $host"
+  verify="bash ~/$GUEST_REPO/_install/stow-to-hm.sh --verify --host $host"
+  run "$verify"
   before="$(run "$REHEARSAL_INVENTORY")"
   info "$(printf '%s\n' "$before" | grep -c .) Stow links before the cutover"
 
@@ -446,20 +476,67 @@ cmd_stow_rehearsal() {
 
   # The script switches itself (sudo darwin-rebuild switch of ~/.dotfiles/nix) and verifies.
   cutover="STOW=$(printf '%q' "$stow") bash ~/$GUEST_REPO/_install/stow-to-hm.sh --host $host --yes"
+  if [[ "$failswitch" -eq 1 ]]; then
+    info "Cutover with a switch that fails before Home Manager (unknown /etc/zshrc): it must undo"
+    break_switch
+    rc=0
+    run "$cutover" 2>&1 | tee "$SWITCH_LOG" || rc=$?
+    mend_switch
+    [[ "$rc" -ne 0 ]] || die "--fail-switch: the cutover succeeded although its switch was broken (log: $SWITCH_LOG)"
+    grep -q 'Unexpected files in /etc' "$SWITCH_LOG" || die "--fail-switch: the switch failed, but not at /etc (log: $SWITCH_LOG)"
+    grep -q 'Back as before: Stow links the dotfiles' "$SWITCH_LOG" || die "--fail-switch: the cutover did not undo (log: $SWITCH_LOG)"
+    run "$verify" || die "--fail-switch: --verify fails after the undo (the journal should be closed)"
+    after="$(run "$REHEARSAL_INVENTORY")"
+    [[ "$before" == "$after" ]] || {
+      diff <(printf '%s\n' "$before") <(printf '%s\n' "$after") || true
+      die "--fail-switch: the undo did not restore the Stow links exactly (diff above)"
+    }
+    info "The failed cutover put every Stow link back and closed its journal; now the retry"
+  fi
   info "Cutover: _install/stow-to-hm.sh --host $host --yes (switches; log: $SWITCH_LOG)"
   run "$cutover" 2>&1 | tee "$SWITCH_LOG" || die "the cutover failed (log: $SWITCH_LOG) — see its last lines for what it put back"
-  run "bash ~/$GUEST_REPO/_install/stow-to-hm.sh --verify --host $host"
+  run "$verify"
+  if [[ "$fold" -eq 1 ]]; then
+    run 'test -d "$HOME/.config/btop" && test ! -L "$HOME/.config/btop"' ||
+      die "--fold: Home Manager did not make ~/.config/btop a directory"
+    run "grep -q \"\$(printf 'zsh\\t.config/btop\\t../.dotfiles/zsh/.config/btop\\tfold')\" ~/.local/state/stow-to-hm/$host.links" ||
+      die "--fold: the record does not mark ~/.config/btop as a fold"
+  fi
+
+  # Life after the cutover: a plain switch of the checkout (just nix-switch) keeps every link.
+  hm_links="$(run "$REHEARSAL_HM_INVENTORY")"
+  info "Plain switch after the cutover ($(printf '%s\n' "$hm_links" | grep -c .) Home Manager links)"
+  switch_host "$host" || die "the switch after the cutover failed (log: $SWITCH_LOG)"
+  run "$verify"
+  [[ "$hm_links" == "$(run "$REHEARSAL_HM_INVENTORY")" ]] || die "the switch after the cutover changed Home Manager's links"
 
   if [[ "$rollback" -eq 1 ]]; then
+    if [[ "$failswitch" -eq 1 ]]; then
+      info "Rollback with a switch that fails before Home Manager: the Stow links stay, the switch pending"
+      break_switch
+      rc=0
+      run "$cutover --rollback" 2>&1 | tee "$SWITCH_LOG" || rc=$?
+      mend_switch
+      [[ "$rc" -ne 0 ]] || die "--fail-switch: the rollback succeeded although its switch was broken (log: $SWITCH_LOG)"
+      grep -q 'but the system that goes with them is not active' "$SWITCH_LOG" ||
+        die "--fail-switch: the rollback did not keep its switch pending (log: $SWITCH_LOG)"
+      if run "$verify" 2>&1 | tee -a "$SWITCH_LOG"; then
+        die "--fail-switch: --verify passed while the rollback's switch is pending"
+      fi
+      grep -q 'the switch is pending' "$SWITCH_LOG" || die "--fail-switch: --verify does not name the pending switch"
+      run "test -f ~/.local/state/stow-to-hm/$host.journal" || die "--fail-switch: the journal is gone"
+      info "The rollback kept its journal (switch pending); now the retry, which must switch"
+    fi
     info "Rollback: _install/stow-to-hm.sh --rollback --host $host --yes (switches)"
     run "$cutover --rollback" 2>&1 | tee "$SWITCH_LOG" || die "the rollback failed (log: $SWITCH_LOG)"
-    run "bash ~/$GUEST_REPO/_install/stow-to-hm.sh --verify --host $host"
+    grep -q 'switched and verified' "$SWITCH_LOG" || die "the rollback did not switch (log: $SWITCH_LOG)"
+    run "$verify"
     after="$(run "$REHEARSAL_INVENTORY")"
     if [[ "$before" != "$after" ]]; then
       diff <(printf '%s\n' "$before") <(printf '%s\n' "$after") || true
       die "the rollback did not restore the Stow links exactly (diff above: < before, > after)"
     fi
-    info "The rollback restored all Stow links exactly"
+    info "The rollback restored all Stow links exactly$([[ "$fold" -eq 0 ]] || echo ', the ~/.config/btop fold included')"
   fi
   info "Rehearsal done. Next: NIX_LAB_VM=$VM $0 verify $host"
 }
@@ -487,5 +564,5 @@ case "${1:-}" in
   status) cmd_status ;;
   stop) tart stop "$VM" ;;
   destroy) tart stop "$VM" 2>/dev/null || true; tart delete "$VM" ;;
-  *) sed -n '2,35p' "$0"; exit 1 ;;
+  *) sed -n '2,38p' "$0"; exit 1 ;;
 esac

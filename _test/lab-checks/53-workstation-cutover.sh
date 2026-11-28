@@ -20,6 +20,8 @@ check "the dotfile guard runs before nix-homebrew, Homebrew and Home Manager" '
 
 check "no Stow ↔ Home Manager operation is unfinished (no journal)" \
   "test ! -e /Users/$HOST_USER/.local/state/stow-to-hm/$HOST.journal"
+check "no stow-to-hm run holds the lock" \
+  "test ! -L /Users/$HOST_USER/.local/state/stow-to-hm/lock"
 
 # The active Home Manager generation tells who owns the links.
 if ! run "test -L /Users/$HOST_USER/.local/state/home-manager/gcroots/current-home/home-files/.zshrc" >/dev/null 2>&1; then
