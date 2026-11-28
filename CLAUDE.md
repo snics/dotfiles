@@ -87,9 +87,9 @@ source files that are concatenated into `~/.Brewfile` at shell startup.
 On **nix-homebrew Macs** (`/opt/homebrew/.managed_by_nix_darwin` — nix-darwin workstations such as
 pikachu after its first switch) the split Brewfiles are not in charge: nix-darwin installs what
 `nix/modules/darwin/workstation/homebrew.nix` declares, `HOMEBREW_BUNDLE_FILE` is its Brewfile,
-`update brew` only upgrades the declared packages, and `just brew-install` / `brew-gen` /
-`brew-tap` / `brew-trust` / `install` / `update` stop with a pointer (`_lib/nix-guard.sh`). See
-`brew/AGENTS.md`.
+`update brew` only upgrades the declared packages, `just brew-check` reads nix-darwin's
+Brewfile, and `just brew-install` / `brew-gen` / `brew-tap` / `brew-trust` / `install` / `update`
+stop with a pointer (`_lib/nix-guard.sh`). See `brew/AGENTS.md`.
 
 ### Split files (13 categories, numeric prefix = load order)
 
@@ -139,7 +139,9 @@ A failure or Ctrl-C puts everything back; a killed run leaves a journal in
 (`just hm-to-stow`). The read-only guard `nix/modules/home/base/dotfiles-guard.sh` opens every
 workstation activation and refuses Stow links on Home Manager's paths, or a `manageLinks = false`
 generation over Home Manager's links (a worktree without the committed opt-in). After the
-cutover `just link`, `just <package>` and `install.sh` stop with a pointer (`_lib/nix-guard.sh`).
+cutover `just link`, `just unlink`, `just <package>` for a package Home Manager links a path of
+(plus `just claude`) and `install.sh` stop with a pointer (`_lib/nix-guard.sh`); a package it
+links nothing of (obsidian) still stows. Linux and Macs without nix-darwin are never guarded.
 
 ## Cargo Tool Management
 

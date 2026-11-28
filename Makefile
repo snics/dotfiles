@@ -7,8 +7,10 @@
 
 SHELL := /bin/bash
 DOTFILES := $(HOME)/.dotfiles
+# This Makefile (for the sub-make of `all`), read before anything is included.
+SELF := $(abspath $(lastword $(MAKEFILE_LIST)))
 # Stops Homebrew + Stow steps where nix-darwin / Home Manager own the job (_lib/nix-guard.sh).
-GUARD := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))/_lib/nix-guard.sh
+GUARD := $(patsubst %/,%,$(dir $(SELF)))/_lib/nix-guard.sh
 
 # Stow package lists (CLI = universal, GUI = macOS only)
 CLI_PACKAGES := zsh git nvim tmux lazygit k9s tuicr hunk worktrunk herdr claude
@@ -34,7 +36,11 @@ ALL_PACKAGES := $(CLI_PACKAGES) $(GUI_PACKAGES)
 
 # ── Full Setup ──────────────────────────────────────────
 
-all: install link macos ## Full setup: brew + link + macos (macOS settings skipped on Linux)
+# The macOS step is part of all's recipe, as in the justfile: it runs only once install and link
+# succeeded — also under `make -k`, which keeps going past a refused step but never runs the
+# recipe of a target whose prerequisite failed.
+all: install link ## Full setup: brew + link + macos (macOS settings skipped on Linux)
+	@$(MAKE) --no-print-directory -f $(SELF) macos
 	@echo "Done! Open a new shell to apply changes."
 
 # ── Install ─────────────────────────────────────────────
@@ -57,12 +63,12 @@ install: ## Install Homebrew and all packages from Brewfile
 link: link-cli link-gui ## Symlink all stow packages (CLI on all platforms, GUI on macOS only)
 
 link-cli: ## Symlink CLI packages (universal)
-	@bash $(GUARD) stow "make link-cli"
+	@bash $(GUARD) stow "make link-cli" $(CLI_PACKAGES)
 	@echo "==> Linking CLI dotfiles..."
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" $(CLI_PACKAGES)
 
 link-gui: ## Symlink GUI packages (macOS only)
-	@bash $(GUARD) stow "make link-gui"
+	@bash $(GUARD) stow "make link-gui" $(GUI_PACKAGES)
 	@if [[ "$$(uname -s)" == "Darwin" ]]; then \
 		echo "==> Linking GUI dotfiles..."; \
 		cd $(DOTFILES) && stow --restow -t "$(HOME)" $(GUI_PACKAGES); \
@@ -71,7 +77,7 @@ link-gui: ## Symlink GUI packages (macOS only)
 	fi
 
 unlink: ## Remove all symlinks
-	@bash $(GUARD) stow "make unlink"
+	@bash $(GUARD) stow "make unlink" $(ALL_PACKAGES)
 	@echo "==> Unlinking dotfiles..."
 	@cd $(DOTFILES) && stow --delete -t "$(HOME)" $(ALL_PACKAGES)
 
@@ -80,46 +86,46 @@ relink: link ## Re-link all packages
 # ── Per-Package ─────────────────────────────────────────
 
 zsh: ## Link zsh config
-	@bash $(GUARD) stow "make zsh"
+	@bash $(GUARD) stow "make zsh" zsh
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" zsh
 
 git: ## Link git config
-	@bash $(GUARD) stow "make git"
+	@bash $(GUARD) stow "make git" git
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" git
 
 nvim: ## Link nvim config
-	@bash $(GUARD) stow "make nvim"
+	@bash $(GUARD) stow "make nvim" nvim
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" nvim
 
 ghostty: ## Link ghostty config
-	@bash $(GUARD) stow "make ghostty"
+	@bash $(GUARD) stow "make ghostty" ghostty
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" ghostty
 
 tmux: ## Link tmux config
-	@bash $(GUARD) stow "make tmux"
+	@bash $(GUARD) stow "make tmux" tmux
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" tmux
 
 lazygit: ## Link lazygit config
-	@bash $(GUARD) stow "make lazygit"
+	@bash $(GUARD) stow "make lazygit" lazygit
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" lazygit
 
 k9s: ## Link k9s config
-	@bash $(GUARD) stow "make k9s"
+	@bash $(GUARD) stow "make k9s" k9s
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" k9s
 
 tuicr: ## Link tuicr config
-	@bash $(GUARD) stow "make tuicr"
+	@bash $(GUARD) stow "make tuicr" tuicr
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" tuicr
 
 hunk: ## Link hunk config
-	@bash $(GUARD) stow "make hunk"
+	@bash $(GUARD) stow "make hunk" hunk
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" hunk
 
 hunk-skill: ## Register Hunk's hunk-review skill for Claude Code and Codex
 	bash $(DOTFILES)/_install/hunk-skill.sh
 
 worktrunk: ## Link worktrunk (wt) config
-	@bash $(GUARD) stow "make worktrunk"
+	@bash $(GUARD) stow "make worktrunk" worktrunk
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" worktrunk
 
 worktrunk-plugins: ## Install Worktrunk's Claude Code plugin + Codex marketplace
@@ -139,13 +145,15 @@ legal-skills: ## Install/update curated German-law skills (contracts, AGB, GDPR)
 	bash $(DOTFILES)/_install/legal-skills.sh
 
 herdr: ## Link herdr config
-	@bash $(GUARD) stow "make herdr"
+	@bash $(GUARD) stow "make herdr" herdr
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" herdr
 
 zed: ## Link zed config
-	@bash $(GUARD) stow "make zed"
+	@bash $(GUARD) stow "make zed" zed
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" zed
 
+# claude is retired with the cutover like the rest (its one link is the accidental
+# ~/mcp-servers.json): the guard checks the whole home, not the package's paths.
 claude: ## Link claude config
 	@bash $(GUARD) stow "make claude"
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" claude
@@ -160,11 +168,11 @@ clauth-sync: ## Sync live ~/.clauth/profiles.toml back into the repo
 	@echo "Synced ~/.clauth/profiles.toml -> repo. Review the diff and commit."
 
 cursor: ## Link cursor config
-	@bash $(GUARD) stow "make cursor"
+	@bash $(GUARD) stow "make cursor" cursor
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" cursor
 
 obsidian: ## Link obsidian config
-	@bash $(GUARD) stow "make obsidian"
+	@bash $(GUARD) stow "make obsidian" obsidian
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" obsidian
 
 # ── Updates ─────────────────────────────────────────────
@@ -200,8 +208,14 @@ brew-trust: ## Trust all non-official taps (Homebrew 6.0+ tap-trust requirement)
 brew-list: ## List all packages from split Brewfiles
 	cat $(DOTFILES)/brew/Brewfile.* | brew bundle list --file=-
 
-brew-check: brew-gen ## Check which packages are not installed
-	brew bundle check --file=~/.Brewfile
+# Read-only: on nix-homebrew Macs nix-darwin's Brewfile, elsewhere ~/.Brewfile (regenerated first).
+brew-check: ## Check which packages are not installed
+	@rc=0; brewfile="$$(bash $(GUARD) brewfile)" || rc=$$?; \
+	case "$$rc" in \
+		0) brew bundle check --file="$$brewfile" ;; \
+		1) cat $(DOTFILES)/brew/Brewfile.* > ~/.Brewfile && brew bundle check --file=~/.Brewfile ;; \
+		*) exit 1 ;; \
+	esac
 
 brew-cleanup: brew-gen ## Remove packages not in Brewfile (dry-run)
 	brew bundle cleanup --file=~/.Brewfile

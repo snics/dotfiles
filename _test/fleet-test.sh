@@ -100,9 +100,11 @@ exit 1
 EOF
 cat > "$TMP/fake-nix" <<'EOF'
 #!/usr/bin/env bash
-# fake nix for bootstrap-nix.sh's evaluate_host: answers `eval --raw <flake>#lib.hosts.<h>.<attr>`.
-for a in "$@"; do case "$a" in *"#lib.hosts."*) attr="${a##*.}" ;; esac; done
+# fake nix for bootstrap-nix.sh's evaluate_host: answers `eval --raw <flake>#lib.hosts.<h>.<attr>`
+# and whether <flake>#lib.hosts has a host (FAKE_REGISTERED, default lab-mini).
+for a in "$@"; do case "$a" in *"#lib.hosts."*) attr="${a##*.}" ;; *"#lib.hosts") attr=registry ;; esac; done
 case "${attr:-}" in
+  registry) case "$*" in *"hasAttr \"${FAKE_REGISTERED:-lab-mini}\""*) printf yes ;; *) printf no ;; esac ;;
   channel) printf '%s' "${FAKE_CHANNEL:-stable}" ;;
   role) printf 'server' ;;
   user) printf '%s' "${FAKE_USER:-$(id -un)}" ;;
@@ -563,11 +565,17 @@ boot() {
 mkdir -p "$TMP/boot-home/.dotfiles/nix/hosts"
 new_root boot
 cp "$ROOT/nix/hosts/hosts.toml" "$TMP/boot-home/.dotfiles/nix/hosts/hosts.toml"
-boot 'HOST=lab-mini LOCAL=1; check_registered'
-t_rc0 "a registered host passes the registry check"
-boot 'HOST=mini-99 LOCAL=1; check_registered'
-t_rc1 "an unregistered host is refused"
+# Without the registry helper nothing before Nix reads TOML: the check moves to Nix's evaluation.
+# shellcheck disable=SC2016 # code for the sourced library
+boot 'HOST=mini-99 LOCAL=1; check_registered; echo "unknown=$REGISTRY_UNKNOWN"'
+t_rc0 "without fleet_registry.py the check before Nix cannot tell (no guess by pattern)"
+t_out "… says Nix checks it after the install" "Nix checks mini-99 right after the install"
+t_eq "… and leaves it to evaluate_host" "unknown=1" "$(printf '%s\n' "$OUT" | tail -n 1)"
+boot 'HOST=mini-99 LOCAL=1 REGISTRY_UNKNOWN=1 FLAKE=path:/x; evaluate_host'
+t_rc1 "then Nix's evaluation refuses an unregistered host"
 t_out "points to host-add on the workstation" "just host-add mini-99"
+boot 'HOST=lab-mini LOCAL=1 REGISTRY_UNKNOWN=1 FLAKE=path:/x; evaluate_host'
+t_rc0 "… and passes a registered one"
 # With the registry helper in the checkout the check reads TOML, quoted table names included.
 mkdir -p "$TMP/boot-home/.dotfiles/_install"
 cp "$HELPER" "$TMP/boot-home/.dotfiles/_install/fleet_registry.py"
@@ -583,6 +591,37 @@ if [ -x /usr/bin/python3 ] && ! /usr/bin/python3 -c 'import tomllib' 2>/dev/null
   t_true "the Command Line Tools' Python ($(/usr/bin/python3 -V 2>&1)) finds quoted tables without tomllib" \
     /usr/bin/python3 "$HELPER" --root "$TMP/boot-home/.dotfiles" exists quoted-mini
 fi
+# Without tomllib (blocked here, so it holds for any Python): the strict subset reader.
+mkdir -p "$TMP/notoml"
+echo 'raise ImportError("tomllib blocked by fleet-test")' >"$TMP/notoml/tomllib.py"
+run env PYTHONPATH="$TMP/notoml" "$PY" "$HELPER" --root "$TMP/boot-home/.dotfiles" exists single-mini
+t_rc0 "without tomllib: a quoted table is found"
+run env PYTHONPATH="$TMP/notoml" "$PY" "$HELPER" --root "$TMP/boot-home/.dotfiles" exists mini-99
+t_eq "without tomllib: an unregistered host exits 1" 1 "$RC"
+cp "$TMP/boot-home/.dotfiles/nix/hosts/hosts.toml" "$TMP/hosts.subset"
+printf '\n["pi\\u006bachu-2"]\nrole = "server"\nuser = "nico"\n' >>"$TMP/boot-home/.dotfiles/nix/hosts/hosts.toml"
+run env PYTHONPATH="$TMP/notoml" "$PY" "$HELPER" --root "$TMP/boot-home/.dotfiles" exists pikachu-2
+t_rc0 "without tomllib: an escaped table name is decoded"
+printf '\n[ghost-mini]\nloginwindowText = """\n[evil-mini]\n"""\n' >>"$TMP/boot-home/.dotfiles/nix/hosts/hosts.toml"
+run env PYTHONPATH="$TMP/notoml" "$PY" "$HELPER" --root "$TMP/boot-home/.dotfiles" exists evil-mini
+t_eq "without tomllib: a header inside a multi-line string — cannot tell (3), no guess" 3 "$RC"
+t_out "… naming the line" "hosts.toml:"
+run "$PY" "$HELPER" --root "$TMP/boot-home/.dotfiles" exists evil-mini
+t_eq "with tomllib: that header is no host (1)" 1 "$RC"
+# bootstrap-nix.sh's check before Nix on such a registry: tomllib decides where a Python has it;
+# where none has it, the check cannot tell and moves to Nix.
+boot 'HOST=evil-mini LOCAL=1; check_registered'
+t_rc1 "check_registered: a Python with tomllib refuses the host hidden in a string"
+# shellcheck disable=SC2016 # code for the sourced library
+run env PYTHONPATH="$TMP/notoml" HOME="$TMP/boot-home" TMPDIR="$TMP" NIX_FAKE="$TMP/fake-nix" "$SH" -c \
+  'source "$1"; NIX="$NIX_FAKE"; eval "$2"' boot "$TMP/boot-lib.sh" \
+  'HOST=evil-mini LOCAL=1 FLAKE=path:/x; check_registered; evaluate_host'
+t_rc1 "check_registered without tomllib anywhere: cannot tell, then Nix refuses the host"
+t_out "… after saying Nix checks it" "Nix checks evil-mini right after the install"
+t_out "… pointing to host-add" "just host-add evil-mini"
+cp "$TMP/hosts.subset" "$TMP/boot-home/.dotfiles/nix/hosts/hosts.toml"
+run "$PY" "$REPO/_test/fleet_registry_subset_test.py"
+t_rc0 "the subset reader refuses, or reads exactly like tomllib (cases + 4000 mutations)"
 rm -rf "$TMP/boot-home/.dotfiles/_install"
 # shellcheck disable=SC2016 # code for the sourced library
 boot 'HOST=lab-mini FLAKE=path:/x; evaluate_host; echo "pkg=$REBUILD_PKG"'

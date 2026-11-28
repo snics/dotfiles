@@ -4,9 +4,12 @@
 Host registry edits (nix/hosts/hosts.toml), .sops.yaml rendering, SSH → age key
 conversion and secret payloads. Standard library only.
 
-Registry commands need Python >= 3.11 (tomllib). `age-from-ssh` also runs on the
-Command Line Tools' Python 3.9, which bootstrap-nix.sh uses on a fresh Mac — so
-keep this file free of newer syntax and import tomllib lazily.
+Registry commands need Python >= 3.11 (tomllib). `age-from-ssh` and `exists` also
+run on the Command Line Tools' Python 3.9, which bootstrap.sh and bootstrap-nix.sh
+meet on a fresh Mac — so keep this file free of newer syntax and import tomllib
+lazily. Without tomllib, `exists` reads the registry with a strict subset reader
+that refuses (exit 3, "cannot tell") rather than guess; Nix's own evaluation of the
+registry decides once Nix is installed.
 
 Registry edits are textual (comments and layout survive) and are verified by
 re-parsing: an edit that would change anything but the intended keys is refused
@@ -83,22 +86,213 @@ def read_registry(root: Path) -> tuple[str, dict]:
     return text, parse_toml(text, str(REGISTRY))
 
 
-# A table header — [name], ["name"], ['name'], spaces and a trailing comment allowed — for the
-# host check on Pythons without tomllib (the Command Line Tools' 3.9 that bootstrap.sh meets).
-TABLE_HEADER_RE = re.compile(r"""\s*\[\s*(?:"([^"\\]*)"|'([^']*)'|([A-Za-z0-9_-]+))\s*\]\s*(?:#.*)?""")
+class RegistryUnreadable(FleetError):
+    """Without tomllib, the registry holds TOML the subset reader does not read: the answer is
+    unknown (exit status 3), never a guess."""
+
+
+_BARE_KEY_RE = re.compile(r"[A-Za-z0-9_-]+")
+_INTEGER_RE = re.compile(r"[+-]?(?:0|[1-9](?:_?[0-9])*)")
+_ESCAPES = {"b": "\b", "t": "\t", "n": "\n", "f": "\f", "r": "\r", '"': '"', "\\": "\\"}
+_HEX = "0123456789abcdefABCDEF"
+
+
+class _SubsetReader:
+    """The table names of a TOML document, for Pythons without tomllib (the Command Line Tools'
+    3.9 on a fresh Mac). It reads the subset the registry is written in — comments, [table]
+    headers whose name is a bare key, a "basic" string (TOML's escapes decoded) or a 'literal'
+    one, and key = value lines with basic or literal strings, booleans, decimal integers or
+    arrays of them (across lines, with comments and a trailing comma). Anything else — multi-line
+    strings, inline tables, dotted keys or headers, [[arrays of tables]], floats, dates, other
+    escapes, a key or table twice — raises RegistryUnreadable instead of being guessed at."""
+
+    def __init__(self, text: str, origin: str) -> None:
+        self.s, self.i, self.line, self.origin = text, 0, 1, origin
+
+    def refuse(self, what: str) -> None:
+        raise RegistryUnreadable(
+            f"{self.origin}:{self.line}: {what} — needs a TOML parser (Python >= 3.11, or Nix once installed)"
+        )
+
+    def peek(self, n: int = 1) -> str:
+        return self.s[self.i : self.i + n]
+
+    def check_char(self, ch: str, where: str) -> None:
+        if ch != "\t" and (ord(ch) < 0x20 or ch == "\x7f"):
+            self.refuse(f"a control character in {where}")
+
+    def newline(self) -> bool:
+        """Consumes one LF or CRLF."""
+        if self.peek() == "\n":
+            self.i += 1
+        elif self.peek(2) == "\r\n":
+            self.i += 2
+        else:
+            return False
+        self.line += 1
+        return True
+
+    def skip_blank(self) -> None:
+        while self.peek() in (" ", "\t"):
+            self.i += 1
+
+    def skip_comment(self) -> None:
+        if self.peek() == "#":
+            self.i += 1
+            while self.peek() not in ("", "\n") and self.peek(2) != "\r\n":
+                self.check_char(self.peek(), "a comment")
+                self.i += 1
+
+    def end_of_line(self) -> None:
+        self.skip_blank()
+        self.skip_comment()
+        if not self.newline() and self.peek() != "":
+            self.refuse("text after a value or header")
+
+    def basic_string(self) -> str:
+        if self.peek(3) == '"""':
+            self.refuse("a multi-line string")
+        self.i += 1
+        out = []
+        while True:
+            ch = self.peek()
+            if ch in ("", "\n", "\r"):
+                self.refuse("an unterminated string")
+            self.i += 1
+            if ch == '"':
+                return "".join(out)
+            if ch != "\\":
+                self.check_char(ch, "a string")
+                out.append(ch)
+                continue
+            esc = self.peek()
+            self.i += 1
+            if esc in _ESCAPES:
+                out.append(_ESCAPES[esc])
+            elif esc in ("u", "U"):
+                digits = self.peek(4 if esc == "u" else 8)
+                if len(digits) != (4 if esc == "u" else 8) or any(c not in _HEX for c in digits):
+                    self.refuse("a broken \\u escape")
+                code = int(digits, 16)
+                if 0xD800 <= code <= 0xDFFF or code > 0x10FFFF:
+                    self.refuse("a \\u escape that is no Unicode scalar value")
+                out.append(chr(code))
+                self.i += len(digits)
+            else:
+                self.refuse("an escape the subset does not read")
+
+    def literal_string(self) -> str:
+        if self.peek(3) == "'''":
+            self.refuse("a multi-line string")
+        self.i += 1
+        start = self.i
+        while self.peek() != "'":
+            if self.peek() in ("", "\n", "\r"):
+                self.refuse("an unterminated string")
+            self.check_char(self.peek(), "a string")
+            self.i += 1
+        self.i += 1
+        return self.s[start : self.i - 1]
+
+    def key(self) -> str:
+        if self.peek() == '"':
+            return self.basic_string()
+        if self.peek() == "'":
+            return self.literal_string()
+        m = _BARE_KEY_RE.match(self.s, self.i)
+        if not m:
+            self.refuse("a line the subset does not read")
+        self.i = m.end()
+        return m.group(0)
+
+    def delimited(self, j: int) -> bool:
+        """Whether the token ending before s[j] ends there (not a float, date, 0x…)."""
+        return self.s[j : j + 1] in ("", " ", "\t", "\n", "\r", ",", "]", "#")
+
+    def skip_array_space(self) -> None:
+        while True:
+            self.skip_blank()
+            self.skip_comment()
+            if not self.newline():
+                return
+
+    def value(self) -> None:
+        ch = self.peek()
+        if ch == '"':
+            self.basic_string()
+        elif ch == "'":
+            self.literal_string()
+        elif ch == "[":
+            self.i += 1
+            while True:
+                self.skip_array_space()
+                if self.peek() == "]":
+                    break
+                self.value()
+                self.skip_array_space()
+                if self.peek() == ",":
+                    self.i += 1
+                elif self.peek() != "]":
+                    self.refuse("an array the subset does not read")
+            self.i += 1
+        elif ch == "{":
+            self.refuse("an inline table")
+        else:
+            for word in ("true", "false"):
+                if self.s.startswith(word, self.i) and self.delimited(self.i + len(word)):
+                    self.i += len(word)
+                    return
+            m = _INTEGER_RE.match(self.s, self.i)
+            if not m or not self.delimited(m.end()):
+                self.refuse("a value the subset does not read (strings, booleans, integers, arrays)")
+            self.i = m.end()
+
+    def tables(self) -> list:
+        names, keys = [], {None: set()}
+        current = None
+        while True:
+            self.skip_blank()
+            if self.peek() == "":
+                return names
+            if self.peek() == "#" or self.peek() in ("\n", "\r"):
+                self.end_of_line()
+                continue
+            if self.peek() == "[":
+                if self.peek(2) == "[[":
+                    self.refuse("an array of tables ([[…]])")
+                self.i += 1
+                self.skip_blank()
+                name = self.key()
+                self.skip_blank()
+                if self.peek() != "]":
+                    self.refuse("a dotted or broken table header")
+                self.i += 1
+                if name in keys or name in keys[None]:
+                    self.refuse(f"[{name}] defined twice")
+                keys[name] = set()
+                names.append(name)
+                current = name
+                self.end_of_line()
+                continue
+            key = self.key()
+            self.skip_blank()
+            if self.peek() != "=":
+                self.refuse("a dotted key, or a line that is neither key = value nor a [table]")
+            self.i += 1
+            self.skip_blank()
+            if key in keys[current]:
+                self.refuse(f"the key {key} twice")
+            keys[current].add(key)
+            self.value()
+            self.end_of_line()
 
 
 def host_names(text: str, origin: str) -> list:
-    """Names of the host tables: parsed with tomllib, or by their headers without it."""
+    """Names of the host tables: parsed with tomllib, or without it by the subset reader."""
     try:
         import tomllib  # noqa: F401
     except ImportError:
-        names = []
-        for line in text.splitlines():
-            m = TABLE_HEADER_RE.fullmatch(line)
-            if m:
-                names.append(next(g for g in m.groups() if g is not None))
-        return names
+        return _SubsetReader(text, origin).tables()
     return [name for name, table in parse_toml(text, origin).items() if isinstance(table, dict)]
 
 
@@ -650,7 +844,9 @@ def main(argv: list[str]) -> int:
     p.add_argument("--computer-name", default="")
     p.add_argument("--ssh-host", default="")
 
-    p = sub.add_parser("exists", help="exit 0 if the host is in the registry (works without tomllib)")
+    p = sub.add_parser(
+        "exists", help="exit 0 if the host is in the registry, 1 if not, 3 if it cannot tell (no tomllib, TOML beyond the subset)"
+    )
     p.add_argument("host")
 
     p = sub.add_parser("get", help="print a normalised registry value")
@@ -787,6 +983,9 @@ def main(argv: list[str]) -> int:
 if __name__ == "__main__":
     try:
         sys.exit(main(sys.argv[1:]))
+    except RegistryUnreadable as err:
+        print(f"ERROR: {err}", file=sys.stderr)
+        sys.exit(3)
     except FleetError as err:
         print(f"ERROR: {err}", file=sys.stderr)
         sys.exit(1)

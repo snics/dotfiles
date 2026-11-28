@@ -52,6 +52,7 @@ NIXF=(--extra-experimental-features 'nix-command flakes')
 NAME_RE='^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
 FLAKE=""
 ROLE="" CHANNEL="" FEATURES="" REBUILD_PKG="" HOST_AGE=""
+REGISTRY_UNKNOWN=0 # the registry check before Nix could not tell: Nix's evaluation decides
 KEEPALIVE_PID=""
 
 parse_args() {
@@ -160,25 +161,33 @@ sync_repo() {
   FLAKE="$DOTFILES/nix"
 }
 
-# The registry is TOML ([host], ["host"], ['host']); fleet_registry.py reads it, also on the
-# Command Line Tools' Python 3.9 (installed in step 2).
-check_registered() {
-  local toml="$DOTFILES/nix/hosts/hosts.toml" helper="$DOTFILES/_install/fleet_registry.py" where="the checkout" py
-  [ -f "$toml" ] || die "$toml not found — is $DOTFILES the dotfiles repository?"
-  for py in /usr/bin/python3 python3; do
-    if [ ! -f "$helper" ] || ! command -v "$py" >/dev/null 2>&1; then continue; fi
-    "$py" "$helper" --root "$DOTFILES" exists "$HOST" >/dev/null 2>&1 && return 0
-    py=asked
-    break
-  done
-  # Only without Python (or the helper): the table headers by pattern.
-  if [ "$py" != asked ] &&
-    grep -Eq "^[[:space:]]*\[[[:space:]]*(\"$HOST\"|'$HOST'|$HOST)[[:space:]]*\][[:space:]]*(#.*)?$" "$toml"; then
-    return 0
-  fi
+not_registered() {
+  local where="the checkout"
   if [ "$LOCAL" -eq 0 ]; then where="branch $(git -C "$DOTFILES" symbolic-ref --quiet --short HEAD || echo HEAD)"; fi
   die "$HOST is not in nix/hosts/hosts.toml ($where). Register it on the workstation first —" \
     "just host-add $HOST server $(id -un) <features>, commit, push — then re-run this script."
+}
+
+# Before Nix is installed: the registry is TOML ([host], ["host"], ['host'], escapes), read by
+# fleet_registry.py — with tomllib, or on the Command Line Tools' Python 3.9 (installed in step 2)
+# by its strict subset reader. When neither can tell (exit 3, no Python, no helper), the check
+# moves to Nix's own evaluation of the registry right after the install (evaluate_host).
+check_registered() {
+  local toml="$DOTFILES/nix/hosts/hosts.toml" helper="$DOTFILES/_install/fleet_registry.py" py rc
+  [ -f "$toml" ] || die "$toml not found — is $DOTFILES the dotfiles repository?"
+  if [ -f "$helper" ]; then
+    for py in /usr/bin/python3 python3; do
+      command -v "$py" >/dev/null 2>&1 || continue
+      rc=0
+      "$py" "$helper" --root "$DOTFILES" exists "$HOST" >/dev/null 2>&1 || rc=$?
+      case "$rc" in
+        0) return 0 ;;
+        1) not_registered ;;
+      esac
+    done
+  fi
+  REGISTRY_UNKNOWN=1
+  warn "cannot read nix/hosts/hosts.toml before Nix is installed (no Python >= 3.11 here, or TOML the fallback does not read) — Nix checks $HOST right after the install"
 }
 
 # ── 4. Nix ───────────────────────────────────────────────────────────────
@@ -195,8 +204,13 @@ install_nix() {
 host_attr() { "$NIX" "${NIXF[@]}" eval --raw "$FLAKE#lib.hosts.$HOST.$1"; }
 
 evaluate_host() {
-  local user
+  local user known
   info "Reading lib.hosts.$HOST from the flake (the first evaluation downloads the inputs)"
+  if [ "$REGISTRY_UNKNOWN" -eq 1 ]; then
+    known="$("$NIX" "${NIXF[@]}" eval --raw "$FLAKE#lib.hosts" --apply "h: if builtins.hasAttr \"$HOST\" h then \"yes\" else \"no\"")" ||
+      die "cannot evaluate $FLAKE#lib.hosts — see the error above"
+    [ "$known" = yes ] || not_registered
+  fi
   CHANNEL="$(host_attr channel)" || die "cannot evaluate $FLAKE#lib.hosts.$HOST — see the error above"
   ROLE="$(host_attr role)"
   user="$(host_attr user)"

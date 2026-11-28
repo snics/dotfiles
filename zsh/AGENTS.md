@@ -43,6 +43,8 @@ zsh/
   1. conf.d/00-init.zsh       ← Explicit source (before Zimfw)
   2. Homebrew shellenv
   3. Zimfw init               ← Plugin manager
+     nix-homebrew Macs: Homebrew's bin/sbin back behind the Nix profiles (Zim's
+     homebrew module prepends them again, whatever init.zsh was generated from)
   4. conf.d/[1-9]*.zsh        ← Glob loop (after Zimfw, sorted by number)
 ```
 
