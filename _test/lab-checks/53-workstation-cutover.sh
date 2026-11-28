@@ -20,8 +20,9 @@ check "the dotfile guard runs before nix-homebrew, Homebrew and Home Manager" '
 
 check "no Stow ↔ Home Manager operation is unfinished (no journal)" \
   "test ! -e /Users/$HOST_USER/.local/state/stow-to-hm/$HOST.journal"
+# The run lock is a flock on run.lock (the file stays): free unless a run, or its switch, works.
 check "no stow-to-hm run holds the lock" \
-  "test ! -L /Users/$HOST_USER/.local/state/stow-to-hm/lock"
+  "perl -MFcntl=:flock -e 'exit 0 unless open(my \$h, q(<), shift); exit(flock(\$h, LOCK_EX | LOCK_NB) ? 0 : 1)' /Users/$HOST_USER/.local/state/stow-to-hm/run.lock"
 
 # The active Home Manager generation tells who owns the links.
 if ! run "test -L /Users/$HOST_USER/.local/state/home-manager/gcroots/current-home/home-files/.zshrc" >/dev/null 2>&1; then

@@ -36,11 +36,14 @@ ALL_PACKAGES := $(CLI_PACKAGES) $(GUI_PACKAGES)
 
 # ── Full Setup ──────────────────────────────────────────
 
-# The macOS step is part of all's recipe, as in the justfile: it runs only once install and link
-# succeeded — also under `make -k`, which keeps going past a refused step but never runs the
-# recipe of a target whose prerequisite failed.
-all: install link ## Full setup: brew + link + macos (macOS settings skipped on Linux)
-	@$(MAKE) --no-print-directory -f $(SELF) macos
+# install, link and the macOS step run one after another in all's recipe, each only once the one
+# before it succeeded — like `just all`, which stops at the first failure. No prerequisites:
+# `make -k` would go on to the next one (link's Stow runs after a refused install), and -S
+# cancels a -k the sub-makes inherit, so link also stops at a refused link-cli.
+all: ## Full setup: brew + link + macos (macOS settings skipped on Linux)
+	@$(MAKE) --no-print-directory -S -f $(SELF) install && \
+		$(MAKE) --no-print-directory -S -f $(SELF) link && \
+		$(MAKE) --no-print-directory -S -f $(SELF) macos
 	@echo "Done! Open a new shell to apply changes."
 
 # ── Install ─────────────────────────────────────────────

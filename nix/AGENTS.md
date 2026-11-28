@@ -52,8 +52,10 @@ Decisions and research: `_planning/nix-research/findings-2026-11-27.md`.
 - **Dotfile links on workstations** (`modules/home/base/dotfiles.nix`, runbook
   `_docs/workstation-cutover.md`). GNU Stow owns them until `just stow-to-hm` sets
   `manageLinks = true` in `hosts/<host>.nix`, switches and verifies (`just hm-to-stow` goes back;
-  both keep a recovery journal in `~/.local/state/stow-to-hm/`, closed only once the links verify
-  and `/run/current-system` is the system the run built, and run one at a time under its lock).
+  both keep a recovery journal in `~/.local/state/stow-to-hm/`, closed only once the run's own
+  `darwin-rebuild switch` exited 0, the links verify and `/run/current-system` is the system it
+  built — an already active system proves nothing — and run one at a time under a kernel lock
+  (flock on `run.lock`) that the run's switch keeps even when the script is killed).
   Change the opt-in only with those two. The read-only guard `modules/home/base/dotfiles-guard.sh` must stay the first step of every
   workstation activation — nix-darwin `preActivation` (`lib.mkBefore`,
   `modules/darwin/workstation/dotfiles-guard.nix`) and Home Manager's `dotfilesGuard` entry — so

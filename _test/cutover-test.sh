@@ -69,7 +69,8 @@ exit 1
 EOF
 cat >"$TMP/bin/sudo" <<'EOF'
 #!/usr/bin/env bash
-# fake sudo: logs argv; -n true / -v succeed unless FAKE_SUDO_FAIL; -H <cmd> runs it as is.
+# fake sudo: logs argv; -n true / -v succeed unless FAKE_SUDO_FAIL; -H <cmd> runs it with the
+# descriptors above stderr closed, like sudo's closefrom (the run's lock does not reach it).
 # FAKE_SUDO_HOLD=<dir>: while <dir>/hold exists, the first `sudo -n true` (a run past its
 # preflight, about to start its operation) waits until it is removed.
 printf '%s\n' "$*" >>"$FAKE_LOG/sudo.log"
@@ -81,7 +82,10 @@ case "${1:-}" in
     fi
     exit 0 ;;
   -v) [ -z "${FAKE_SUDO_FAIL:-}" ]; exit $? ;;
-  -H) shift; exec "$@" ;;
+  -H)
+    shift
+    for fd in 3 4 5 6 7 8 9; do eval "exec $fd>&-"; done
+    exec "$@" ;;
 esac
 echo "fake sudo: unsupported: $*" >&2
 exit 1
@@ -133,6 +137,8 @@ cat >"$TMP/bin/darwin-rebuild" <<'EOF'
 # activate, it points $STOW_TO_HM_CURRENT_SYSTEM at the new system (after: a failure past that).
 # Interrupting signals the caller like a Ctrl-C would. FAKE_SWITCH_UNLINK=<path> removes ~/<path>
 # during the activation (a switch that activates, yet leaves a link out of place).
+# FAKE_SWITCH_HOLD=<dir>: while <dir>/hold exists the activation waits after its first steps (it
+# says so with <dir>/held). FAKE_SWITCH_NO_ACTIVATE=1: exits 0 without pointing at the new system.
 printf '%s\n' "$*" >>"$FAKE_LOG/darwin-rebuild.log"
 [ "${1:-}" = switch ] && [ "${2:-}" = --flake ] || { echo "fake darwin-rebuild: unsupported: $*" >&2; exit 2; }
 ref="$3" flake="${ref%%#*}"
@@ -165,6 +171,10 @@ PATH="$FAKE_GNU:$PATH" bash "$GUARD" "$home" "$FAKE_DOTFILES" "$manage" "$FAKE_S
 # Something of the activation writes a file where a recorded Stow link goes (an undo cannot finish).
 if [ -n "${FAKE_SWITCH_CLOBBER:-}" ]; then echo clobbered >"$home/$FAKE_SWITCH_CLOBBER"; fi
 step pre
+if [ -n "${FAKE_SWITCH_HOLD:-}" ] && [ -e "$FAKE_SWITCH_HOLD/hold" ]; then
+  mkdir -p "$FAKE_SWITCH_HOLD/held"
+  while [ -e "$FAKE_SWITCH_HOLD/hold" ]; do sleep 0.05; done
+fi
 n="$(cat "$store/.gen" 2>/dev/null || echo 0)"
 n=$((n + 1))
 echo "$n" >"$store/.gen"
@@ -203,6 +213,7 @@ fi
 echo "$gen" >"$FAKE_STATE/current"
 if [ -n "${FAKE_SWITCH_UNLINK:-}" ]; then rm -f "$home/$FAKE_SWITCH_UNLINK"; fi
 step post
+if [ -n "${FAKE_SWITCH_NO_ACTIVATE:-}" ]; then echo "fake switch: done, but nothing activated"; exit 0; fi
 ln -sfn "$(fake-system "$flake")" "$STOW_TO_HM_CURRENT_SYSTEM"
 step after
 echo "fake switch: done (manageLinks = $manage)"
@@ -300,30 +311,42 @@ run_s() {
   set -e
 }
 
-# stow-to-hm.sh in the background, stopped by itself (SIGSTOP) at <checkpoint>; BG is its pid.
+# stow-to-hm.sh in the background, stopped by itself (SIGSTOP) at <checkpoint>; BG is its pid,
+# its output goes to <out file>. run_bg/resume_bg: the same with $TMP/bg.out.
 BG="" BG_RC=0 BG_OUT=""
-run_bg() { # <checkpoint> [args…]
-  local point="$1" st=""
-  shift
+start_bg() { # <out file> <checkpoint> [args…]
+  local out="$1" point="$2" st=""
+  shift 2
   (cd "$H" && HOME="$H" STOW_TO_HM_TEST_SIGNAL=STOP STOW_TO_HM_TEST_SIGNAL_AT="$point" \
-    exec "$SH" "$DOT/_install/stow-to-hm.sh" --host testhost "$@" >"$TMP/bg.out" 2>&1 </dev/null) &
+    exec "$SH" "$DOT/_install/stow-to-hm.sh" --host testhost "$@" >"$out" 2>&1 </dev/null) &
   BG=$!
   for _ in $(seq 1 400); do
     st="$(ps -o state= -p "$BG" 2>/dev/null || true)"
     case "$st" in T*) return 0 ;; '') break ;; esac
     sleep 0.05
   done
-  fail "the background run stops at $point (state '${st:-gone}')" "$(cat "$TMP/bg.out")"
+  fail "the background run stops at $point (state '${st:-gone}')" "$(cat "$out")"
 }
-resume_bg() { # lets the stopped run go on and waits for it
-  kill -CONT "$BG" 2>/dev/null || true
+finish_bg() { # <pid> <out file> — lets the stopped run go on and waits for it
+  kill -CONT "$1" 2>/dev/null || true
   set +e
-  wait "$BG"
+  wait "$1"
   BG_RC=$?
   set -e
-  BG_OUT="$(cat "$TMP/bg.out")"
+  BG_OUT="$(cat "$2")"
 }
+run_bg() { start_bg "$TMP/bg.out" "$@"; }
+resume_bg() { finish_bg "$BG" "$TMP/bg.out"; }
 t_bg_ok() { if [ "$BG_RC" -eq 0 ]; then pass "$1"; else fail "$1 (exit $BG_RC)" "$BG_OUT"; fi; }
+t_bg_rc1() { if [ "$BG_RC" -ne 0 ]; then pass "$1"; else fail "$1 (unexpected success)" "$BG_OUT"; fi; }
+
+# The run lock (a flock on $STATE/run.lock), probed with lockf's command form (-k keeps the file).
+lock_free() { lockf -s -t 0 -k "$STATE/run.lock" true; }
+lock_held() { local rc=0; lockf -s -t 0 -k "$STATE/run.lock" true || rc=$?; [ "$rc" -eq 75 ]; }
+wait_lock_free() { # up to 10 s
+  for _ in $(seq 1 200); do lock_free && return 0; sleep 0.05; done
+  return 1
+}
 
 # Every symlink of the fixture home but the checkout and the state: "path -> target", sorted.
 inventory() {
@@ -442,7 +465,7 @@ t_true "the switch uses the git flake path" grep -qF -- "--flake $DOT/nix#testho
 hm_system="$(active)"
 FAKE_SWITCH_FAIL=pre run_s --rollback --yes
 t_rc1 "rollback whose switch fails before Home Manager ran"
-t_out "… keeps the Stow links it verified, but not as complete" "Stow links the dotfiles of testhost again (verified), but the system that goes with them is not active"
+t_out "… keeps the Stow links it verified, but not as complete" "Stow links the dotfiles of testhost again (verified), but its switch is pending"
 t_eq "… exactly" "$base" "$(inventory)"
 t_true "… and drops the opt-in again (host file false)" grep -q 'manageLinks = false;' "$HOSTFILE"
 t_true "the journal stays: switch pending" pending
@@ -500,7 +523,7 @@ new_home postfail
 stow_system="$(active)"
 FAKE_SWITCH_FAIL=post run_s --yes
 t_rc1 "the cutover reports the failed switch"
-t_out "… keeps the verified links, but not as complete" "Home Manager links every dotfile path of testhost (verified), but the system that goes with them is not active"
+t_out "… keeps the verified links, but not as complete" "Home Manager links every dotfile path of testhost (verified), but its switch is pending"
 t_true "Home Manager owns every dotfile link" all_hm
 t_true "the journal stays: switch pending" pending
 t_eq "the system from before is still the active one" "$stow_system" "$(active)"
@@ -513,13 +536,33 @@ t_true "the journal is closed" no_journal
 t_true "Home Manager owns every dotfile link" all_hm
 t_eq "the cutover's system is active" "$(fake-system "$DOT/nix")" "$(active)"
 
-section "cutover: the switch fails after the activation finished"
+section "cutover: the switch fails after the activation finished — no exit 0, no completion"
 new_home afterfail
 FAKE_SWITCH_FAIL=after run_s --yes
 t_rc1 "the run reports the failed switch"
-t_out "… and that the cutover is complete" "The cutover itself is complete (verified)"
-t_true "the journal is closed" no_journal
+t_out "… keeps the verified links, the switch pending" "Home Manager links every dotfile path of testhost (verified), but its switch is pending"
+t_out "… naming the exit status" "darwin-rebuild switch exit 1"
+t_eq "fixture: the activation had pointed at the new system" "$(fake-system "$DOT/nix")" "$(active)"
 t_true "Home Manager owns every dotfile link" all_hm
+t_true "the journal stays: switch pending" pending
+run_s --verify
+t_rc1 "--verify fails while the switch is pending"
+before_retry="$(switches)"
+run_s --yes
+t_rc0 "the retry switches and completes"
+t_eq "… with a switch of its own" "$((before_retry + 1))" "$(switches)"
+t_true "the journal is closed" no_journal
+
+section "cutover: darwin-rebuild exits 0 without activating the built system"
+new_home noactivate
+FAKE_SWITCH_NO_ACTIVATE=1 run_s --yes
+t_rc1 "the cutover does not complete"
+t_out "… the switch pending" "Home Manager links every dotfile path of testhost (verified), but its switch is pending"
+t_out "… because the built system is not active" "darwin-rebuild switch exit 0, but"
+t_true "the journal stays: switch pending" pending
+run_s --yes
+t_rc0 "the retry switches and completes"
+t_true "the journal is closed" no_journal
 
 section "cutover: Home Manager links half, then the switch fails"
 new_home partial
@@ -556,6 +599,36 @@ t_out "… before changing anything" "nothing changed"
 t_eq "no link changed" "$base" "$(inventory)"
 t_true "the host file is untouched" host_file_is "$orig"
 t_true "no journal was started" no_journal
+
+section "cutover: a control character in a Stow path is refused before anything changes"
+for ch in nl cr soh; do
+  case "$ch" in
+    nl) odd="$(printf 'odd\nname.conf')" shown="~/\$'.config/odd\\nname.conf'" ;;
+    cr) odd="$(printf 'odd\rname.conf')" shown="~/\$'.config/odd\\rname.conf'" ;;
+    soh) odd="$(printf 'odd\001name.conf')" shown="~/\$'.config/odd\\001name.conf'" ;;
+  esac
+  new_home "ctrl-$ch"
+  echo x >"$DOT/zsh/.config/$odd"
+  HOME="$H" "$STOW_BIN" -d "$DOT" -t "$H" zsh
+  t_true "fixture ($ch): Stow linked a file with it in its name" test -L "$H/.config/$odd"
+  base="$(inventory)" orig="$(cat "$HOSTFILE")"
+  run_s --dry-run
+  t_rc1 "($ch) the dry run already refuses"
+  run_s --yes
+  t_rc1 "($ch) the cutover is refused"
+  t_out "($ch) … naming the link" "$shown -> "
+  t_out "($ch) … before anything changed" "cannot be recorded for the way back — nothing changed"
+  t_eq "($ch) no link changed" "$base" "$(inventory)"
+  t_true "($ch) the host file is untouched" host_file_is "$orig"
+  t_true "($ch) no journal, no record" test ! -e "$STATE/testhost.journal" -a ! -e "$STATE/testhost.links"
+  t_true "($ch) nothing was built or switched" test -z "$(grep -E '^build| build ' "$LOGS/nix.log" || true)" -a ! -s "$LOGS/darwin-rebuild.log"
+done
+rm -f "$H/.config/$odd" "$DOT/zsh/.config/$odd"
+run_s --yes
+t_rc0 "without it the cutover goes through"
+t_grep "… and its record reads back" "$STATE/testhost.links" "# end: 9 entries"
+run_s --rollback --yes
+t_rc0 "… and so does the way back"
 
 for point in publish-host-file publish-manifest unstow switch; do
   section "cutover: Ctrl-C at $point"
@@ -606,7 +679,7 @@ section "rollback: Ctrl-C as the switch starts (the links are Stow's already)"
 cut_over rint-switch
 STOW_TO_HM_TEST_SIGNAL_AT=switch run_s --rollback --yes
 t_rc1 "the run reports the interrupt"
-t_out "… keeps the verified Stow links, the switch pending" "Stow links the dotfiles of testhost again (verified), but the system that goes with them is not active"
+t_out "… keeps the verified Stow links, the switch pending" "Stow links the dotfiles of testhost again (verified), but its switch is pending"
 t_true "the journal stays: switch pending" pending
 t_true "the host file says false" grep -q 'manageLinks = false;' "$HOSTFILE"
 run_s --rollback --yes
@@ -630,6 +703,7 @@ cut_over undo-active
 hm="$(inventory)" hm_system="$(active)"
 FAKE_SWITCH_UNLINK=.gitconfig run_s --rollback --yes
 t_rc1 "the rollback fails"
+t_out "… after a switch that got through" "after the switch (darwin-rebuild switch exit 0; transcript:"
 t_out "… names the link" "~/.gitconfig is missing (recorded: .dotfiles/git/.gitconfig)"
 t_eq "Home Manager's links are back exactly" "$hm" "$(inventory)"
 t_grep "the host file says true again" "$HOSTFILE" "manageLinks = true;"
@@ -680,6 +754,29 @@ t_rc0 "--rollback puts the host file back"
 t_true "the host file is back byte for byte" host_file_is "$orig"
 t_eq "no link changed" "$base" "$(inventory)"
 t_true "the journal is closed" no_journal
+
+section "the rollback of a killed cutover, its switch failing: the system from before proves nothing"
+new_home killedpre
+base="$(inventory)" orig="$(cat "$HOSTFILE")" stow_system="$(active)"
+STOW_TO_HM_TEST_SIGNAL=KILL STOW_TO_HM_TEST_SIGNAL_AT=unstow run_s --yes
+t_eq "fixture: the cutover was killed after stow -D" 137 "$RC"
+FAKE_SWITCH_FAIL=pre run_s --rollback --yes
+t_rc1 "the rollback reports the failed switch"
+t_out "… the Stow links verify, its switch pending" "Stow links the dotfiles of testhost again (verified), but its switch is pending"
+t_eq "the links are back as before" "$base" "$(inventory)"
+t_true "the host file is back byte for byte" host_file_is "$orig"
+t_eq "fixture: the system from before is active all along" "$stow_system" "$(active)"
+t_true "the journal stays: switch pending" pending
+run_s --verify
+t_rc1 "--verify fails meanwhile"
+before_retry="$(switches)"
+run_s --rollback --yes
+t_rc0 "the retry switches and completes"
+t_eq "… with a switch of its own" "$((before_retry + 1))" "$(switches)"
+t_true "the journal is closed" no_journal
+t_eq "the links are as before the cutover" "$base" "$(inventory)"
+run_s --verify
+t_rc0 "--verify passes (Stow)"
 
 section "a killed rollback; the cutover direction undoes it"
 cut_over killed4
@@ -800,6 +897,29 @@ t_true "Home Manager still owns every dotfile link" all_hm
 t_true "the journal is closed" no_journal
 rm "$DOT/claude/extra.json"
 
+section "a rerun that only removes stray links, its switch failing: the active system proves nothing"
+cut_over rerunpre
+hm_system="$(active)"
+echo '{}' >"$DOT/claude/extra.json"
+HOME="$H" "$STOW_BIN" -d "$DOT" -t "$H" claude
+t_eq "fixture: the rerun builds the system that is active already" "$hm_system" "$(fake-system "$DOT/nix")"
+FAKE_SWITCH_FAIL=pre run_s --yes
+t_rc1 "the rerun reports the failed switch"
+t_out "… the links verify, its switch pending" "Home Manager links every dotfile path of testhost (verified), but its switch is pending"
+t_true "the stray links are gone" test ! -L "$H/mcp-servers.json" -a ! -L "$H/extra.json"
+t_true "the journal stays: switch pending" pending
+run_s --verify
+t_rc1 "--verify fails while the switch is pending"
+before_retry="$(switches)"
+run_s --yes
+t_rc0 "the retry is no shortcut: it switches and completes"
+t_eq "… once more" "$((before_retry + 1))" "$(switches)"
+t_true "the journal is closed" no_journal
+t_true "Home Manager owns every dotfile link" all_hm
+run_s --verify
+t_rc0 "--verify passes after the retry"
+rm "$DOT/claude/extra.json"
+
 section "a reversal that fails keeps the side from before the first operation"
 cut_over reversal
 STOW_TO_HM_TEST_SIGNAL=KILL STOW_TO_HM_TEST_SIGNAL_AT=replay run_s --rollback --yes
@@ -900,10 +1020,12 @@ t_rc0 "the rollback replays it"
 t_true "… the fold included" test -L "$H/.config/btop"
 
 # ── One run at a time ────────────────────────────────────────────────────
+# The lock is a flock on $STATE/run.lock that the run and everything it starts share; the kernel
+# drops it with the last of them. No pid is ever read back.
 section "lock: a rollback meets a live cutover (it stopped in the middle of its switch phase)"
 new_home lock
 run_bg switch --yes
-t_true "fixture: the cutover holds the lock" test "$(readlink "$STATE/lock")" = "$BG"
+t_true "fixture: the cutover holds the lock" lock_held
 t_grep "fixture: … and its journal" "$STATE/testhost.journal" "phase=switch"
 journal="$(cat "$STATE/testhost.journal")" links="$(inventory)"
 run_s --rollback --yes
@@ -920,7 +1042,8 @@ resume_bg
 t_bg_ok "the cutover finishes"
 t_true "Home Manager owns every dotfile link" all_hm
 t_true "the journal is closed" no_journal
-t_true "the lock is gone" test ! -e "$STATE/lock" -a ! -L "$STATE/lock"
+t_true "the lock is free" lock_free
+t_true "… its file stays (a regular file)" test -f "$STATE/run.lock" -a ! -L "$STATE/run.lock"
 run_s --verify
 t_rc0 "--verify passes (Home Manager)"
 
@@ -949,7 +1072,7 @@ for _ in $(seq 1 400); do [ ! -d "$hold/held" ] || break; sleep 0.05; done
 t_true "fixture: the rollback passed its preflight and waits for sudo" test -d "$hold/held"
 FAKE_SUDO_HOLD="$hold" run_s --yes
 t_rc1 "the cutover rerun is refused"
-t_out "… naming the rollback" "another stow-to-hm run (pid $BG) is working on this home directory"
+t_out "… naming the rollback" "another stow-to-hm run (pid $BG"
 t_true "… before it started an operation" no_journal
 t_grep "… and the host file is untouched (true)" "$HOSTFILE" "manageLinks = true;"
 rm "$hold/hold"
@@ -974,27 +1097,115 @@ t_rc1 "a second run is refused"
 resume_bg
 t_bg_ok "the first run finishes"
 
-section "lock: a killed run's lock is broken by the next run"
+section "lock: a killed run leaves nothing to break"
 new_home lock4
 STOW_TO_HM_TEST_SIGNAL=KILL STOW_TO_HM_TEST_SIGNAL_AT=locked run_s --yes
-t_eq "the run was killed" 137 "$RC"
-t_true "its lock stays behind" test -L "$STATE/lock"
+t_eq "the run was killed holding the lock" 137 "$RC"
+t_true "the kernel dropped its lock with it" lock_free
 run_s --yes
-t_rc0 "the next run takes over"
-t_grep "… and logs the broken lock" "$STATE/testhost.log" "broke the stale lock of pid"
-t_true "the lock is gone afterwards" test ! -L "$STATE/lock"
-sleep 30 &
-alien=$!
-ln -s "$alien" "$STATE/lock"
+t_rc0 "the next run takes the lock right away"
+t_true "… and logs no broken lock" test -z "$(grep 'stale lock' "$STATE/testhost.log" || true)"
+t_true "the lock is free afterwards" lock_free
+mv "$STATE/run.lock" "$TMP/run.lock.real"
+ln -s "$TMP/run.lock.real" "$STATE/run.lock"
 run_s --verify
-t_rc0 "a lock whose pid is some other program counts as stale"
-kill "$alien" 2>/dev/null || true
-wait "$alien" 2>/dev/null || true
-rm -f "$STATE/lock" && mkdir "$STATE/lock"
+t_rc1 "a symlink in the lock's place is refused"
+t_out "… with the reason" "run.lock must be a regular file"
+rm "$STATE/run.lock" && mkdir "$STATE/run.lock"
 run_s --verify
 t_rc1 "a directory in the lock's place is refused"
-t_out "… with the reason" "is not a lock of stow-to-hm"
-t_true "… and nothing is left inside it" rmdir "$STATE/lock"
+t_true "… and nothing is left inside it" rmdir "$STATE/run.lock"
+
+section "lock: a contender stopped right before it locks cannot get in after the lock changed hands"
+new_home lockpause
+base="$(inventory)"
+STOW_TO_HM_TEST_SIGNAL=KILL STOW_TO_HM_TEST_SIGNAL_AT=unstow run_s --yes
+t_eq "fixture: a cutover was killed after stow -D (its journal stays)" 137 "$RC"
+start_bg "$TMP/bg.contender.out" lock --yes
+contender=$BG
+t_true "fixture: the contender opened the lock file and stopped before locking it" lock_free
+run_bg switch --rollback --yes
+t_true "a rollback takes the lock meanwhile and stops in its switch phase" lock_held
+t_grep "fixture: … its journal" "$STATE/testhost.journal" "op=rollback"
+journal="$(cat "$STATE/testhost.journal")" links="$(inventory)"
+finish_bg "$contender" "$TMP/bg.contender.out"
+t_bg_rc1 "the contender, let go, is refused"
+t_true "… by the lock" grep -q "another stow-to-hm run (pid $BG) is working on this home directory" "$TMP/bg.contender.out"
+t_eq "… and leaves the rollback's journal alone" "$journal" "$(cat "$STATE/testhost.journal")"
+run_s --yes
+t_rc1 "a third run is refused as well"
+t_eq "… the journal still the rollback's" "$journal" "$(cat "$STATE/testhost.journal")"
+t_eq "… and no link changed" "$links" "$(inventory)"
+resume_bg
+t_bg_ok "the rollback finishes"
+t_true "the journal is closed" no_journal
+t_eq "the links are as before the killed cutover" "$base" "$(inventory)"
+run_s --verify
+t_rc0 "--verify passes (Stow)"
+
+section "lock: a killed run's switch keeps the lock until its activation exits"
+new_home lockkill
+hold="$TMP/hold.lockkill"
+mkdir -p "$hold" && : >"$hold/hold"
+(cd "$H" && HOME="$H" FAKE_SWITCH_HOLD="$hold" exec "$SH" "$DOT/_install/stow-to-hm.sh" --host testhost --yes \
+  >"$TMP/bg.out" 2>&1 </dev/null) &
+BG=$!
+for _ in $(seq 1 400); do [ ! -d "$hold/held" ] || break; sleep 0.05; done
+t_true "fixture: the cutover's switch is in its activation" test -d "$hold/held"
+kill -KILL "$BG"
+set +e
+wait "$BG"
+BG_RC=$?
+set -e
+t_eq "the cutover was killed (SIGKILL) during its switch" 137 "$BG_RC"
+t_true "its activation still holds the lock (through tee; sudo closed it for darwin-rebuild)" lock_held
+journal="$(cat "$STATE/testhost.journal")" links="$(inventory)"
+run_s --rollback --yes
+t_rc1 "a rollback is refused while that activation runs"
+t_out "… by the lock" "another stow-to-hm run (pid"
+t_eq "… and leaves the journal alone" "$journal" "$(cat "$STATE/testhost.journal")"
+t_eq "… and every link" "$links" "$(inventory)"
+run_s --verify
+t_rc1 "--verify waits as well"
+rm "$hold/hold"
+t_true "the lock goes once the activation has exited" wait_lock_free
+run_s --yes
+t_rc0 "the next cutover run takes the journal over, switches and completes"
+t_true "Home Manager owns every dotfile link" all_hm
+t_true "the journal is closed" no_journal
+
+section "lock: a pid in the state decides nothing (a reused pid that looks like stow-to-hm)"
+new_home lockpid
+base="$(inventory)"
+STOW_TO_HM_TEST_SIGNAL=KILL STOW_TO_HM_TEST_SIGNAL_AT=unstow run_s --yes
+t_eq "fixture: a cutover was killed after stow -D" 137 "$RC"
+(exec -a "$DOT/_install/stow-to-hm.sh --host testhost" sleep 30) &
+alien=$!
+printf 'pid=%s\n' "$alien" >>"$STATE/testhost.journal" # an older journal's pid line, reused
+t_true "fixture: that pid is a live process whose command names stow-to-hm" \
+  test -n "$(ps -p "$alien" -o command= | grep stow-to-hm || true)"
+run_s --rollback --yes
+t_rc0 "the recovery is not blocked by it"
+t_eq "every Stow link is back exactly" "$base" "$(inventory)"
+t_true "the journal is closed" no_journal
+kill "$alien" 2>/dev/null || true
+wait "$alien" 2>/dev/null || true
+
+section "lock: without lockf's descriptor form, the system Perl takes the same lock"
+new_home lockperl
+mkdir -p "$TMP/oldlockf"
+printf '#!/bin/sh\necho "usage: lockf [-kns] [-t seconds] file command [arguments]" >&2\nexit 64\n' >"$TMP/oldlockf/lockf"
+chmod +x "$TMP/oldlockf/lockf"
+PATH="$TMP/oldlockf:$PATH" run_bg switch --yes
+t_true "a run takes the lock through Perl" lock_held
+PATH="$TMP/oldlockf:$PATH" run_s --rollback --yes
+t_rc1 "a second run (Perl as well) is refused"
+t_out "… by the lock" "another stow-to-hm run (pid $BG) is working"
+run_s --rollback --yes
+t_rc1 "… and so is one with lockf: it is the same kernel lock"
+resume_bg
+t_bg_ok "the first run finishes"
+t_true "the lock is free" lock_free
 
 # ── The activation guard ─────────────────────────────────────────────────
 guard() { # <manage> <paths…> — runs dotfiles-guard.sh against the fixture home (targets: the table)
@@ -1243,39 +1454,96 @@ t_out "Homebrew's completions are on fpath" "FPATH1=$FP/share/zsh/site-functions
 zshrc_block false
 t_out "a Homebrew-only Mac still puts Homebrew first (unchanged)" "PATH=$FP/bin:$FP/sbin:/etc/profiles"
 
-section "nix-homebrew Macs: Zim's homebrew module keeps Homebrew after the Nix profiles too"
-# The .zshrc Zimfw block with a generated init.zsh that is already there (newer than .zimrc, so
-# zimfw does not run): it sources the homebrew module (its PATH line as zimfw installs it), then
-# a module that prepends its own directory, like asdf's shims.
+section "nix-homebrew Macs: Zim's later modules find Nix's tools at startup, not Homebrew's"
+# The .zshrc Zimfw block with an init.zsh generated from the real .zimrc (sourced with a zmodule
+# that writes what zimfw would: `source …` lines, `if <test>; then … fi` for --if and
+# --if-command) and already newer than .zimrc, so zimfw does not run. The modules are stand-ins
+# — homebrew prepends $HOMEBREW_PREFIX/bin and sbin like Zim's, asdf its shims, zim-starship
+# notes the starship it resolves (as `${commands[starship]}` does there) — except the local
+# nix-homebrew module, which is the real one.
 zimblock="$(awk '/^# ── Zimfw/ { f = 1 } /^# ── Configuration/ { f = 0 } f' "$REPO/zsh/.zshrc")"
 ZM="$ZH/.config/zim"
-mkdir -p "$ZM/modules/homebrew" "$ZM/modules/shims"
+mkdir -p "$ZM/modules/homebrew" "$ZM/modules/shims" "$ZM/modules/zim-starship" "$ZH/.config/zim-modules" "$ZH/.nix-profile/bin"
+ln -sfn "$REPO/zsh/.config/zim-modules/nix-homebrew" "$ZH/.config/zim-modules/nix-homebrew"
 : >"$ZM/zimfw.zsh"
 printf '%s\n' 'if (( ${+HOMEBREW_PREFIX} )); then' \
   '  typeset -gU fpath=(${HOMEBREW_PREFIX}/share/zsh/site-functions ${fpath})' \
   '  typeset -gU path=(${HOMEBREW_PREFIX}/bin ${HOMEBREW_PREFIX}/sbin ${path})' 'fi' >"$ZM/modules/homebrew/init.zsh"
 printf '%s\n' 'path=($HOME/.asdf/shims $path)' >"$ZM/modules/shims/init.zsh"
-printf '%s\n' 'if (( ${+commands[brew]} )); then' '  source "${HOME}/.config/zim/modules/homebrew/init.zsh"' 'fi' \
-  'source "${HOME}/.config/zim/modules/shims/init.zsh"' >"$ZM/init.zsh"
+printf '%s\n' 'print -r -- "${commands[starship]:-none}" >"$HOME/.starship-at-startup"' >"$ZM/modules/zim-starship/init.zsh"
+for d in "$ZH/.nix-profile/bin" "$FP/bin"; do printf '#!/bin/sh\n' >"$d/starship" && chmod +x "$d/starship"; done
+printf '#!/bin/sh\n' >"$ZH/.nix-profile/bin/asdf" && chmod +x "$ZH/.nix-profile/bin/asdf" # asdf's module: --if-command asdf
+zim_init() { # <PATH> — init.zsh as zimfw would generate it from the real .zimrc
+  env -i HOME="$ZH" PATH="$1" TERM=dumb zsh -f -c '
+    zmodule() {
+      local name=$1 cond="" file=""
+      shift
+      while (( $# )); do
+        case $1 in
+          --if) cond=$2; shift 2 ;;
+          --if-command) cond="(( \${+commands[$2]} ))"; shift 2 ;;
+          -*) shift; if (( $# )) && [[ $1 != -* ]]; then shift; fi ;;
+          *) shift ;;
+        esac
+      done
+      case $name in
+        homebrew) file=modules/homebrew ;;
+        asdf) file=modules/shims ;;
+        joke/zim-starship) file=modules/zim-starship ;;
+        $HOME/.config/zim-modules/nix-homebrew) file=../zim-modules/nix-homebrew ;;
+        *) return 0 ;;
+      esac
+      file="source \"\${HOME}/.config/zim/$file/init.zsh\""
+      if [[ -n $cond ]]; then print -rl -- "if $cond; then" "  $file" fi; else print -r -- $file; fi
+    }
+    source "$1"' _ "$REPO/zsh/.config/zim/.zimrc"
+}
+nixpath_zim="$ZH/.nix-profile/bin:/etc/profiles/per-user/u/bin:/run/current-system/sw/bin:/nix/var/nix/profiles/default/bin:$FP/bin:$FP/sbin:/usr/local/bin:/usr/bin:/bin"
+zim_init "$nixpath_zim" >"$ZM/init.zsh"
+init_line() { grep -n -F -- "$1" "$ZM/init.zsh" | head -n 1 | cut -d: -f1; }
+zim_order() { # homebrew's block, then nix-homebrew's right after it, both before asdf and zim-starship
+  local hb nh as st
+  hb="$(init_line modules/homebrew/init.zsh)" nh="$(init_line zim-modules/nix-homebrew/init.zsh)"
+  as="$(init_line modules/shims/init.zsh)" st="$(init_line modules/zim-starship/init.zsh)"
+  [ -n "$hb" ] && [ -n "$nh" ] && [ -n "$as" ] && [ -n "$st" ] &&
+    [ "$nh" -eq $((hb + 3)) ] && [ "$nh" -lt "$as" ] && [ "$nh" -lt "$st" ]
+}
+t_true "fixture: init.zsh sources the nix-homebrew module right after homebrew, before asdf and zim-starship" zim_order
+t_true "… only on nix-homebrew Macs (--if _nix_homebrew)" grep -qx 'if _nix_homebrew; then' "$ZM/init.zsh"
 : >"$ZM/.zimrc"
 touch -t 202001010000 "$ZM/.zimrc"
 zim_block() { # <_nix_homebrew body> [VAR=value…]
   local body="$1"
   shift
+  rm -f "$ZH/.starship-at-startup"
   set +e
-  OUT="$(env -i HOME="$ZH" PATH="$nixpath" TERM=dumb "$@" zsh -f -c "_nix_homebrew() { $body }
+  OUT="$(env -i HOME="$ZH" PATH="$nixpath_zim" TERM=dumb "$@" zsh -f -c "_nix_homebrew() { $body }
 $zimblock
-print -r -- \"PATH=\$PATH\"" 2>&1 </dev/null)"
+print -r -- \"PATH=\$PATH\"
+print -r -- \"STARSHIP=\$(cat \$HOME/.starship-at-startup)\"" 2>&1 </dev/null)"
   RC=$?
   set -e
 }
+starship_cache="$ZM/modules/zim-starship/starship-init.zsh"
+printf 'STARSHIP_CAPTURED_TIME=$(%s/bin/starship time)\n' "$FP" >"$starship_cache" && : >"$starship_cache.zwc"
 zim_block true HOMEBREW_PREFIX="$FP"
 t_rc0 "the Zimfw block runs (nix-homebrew)"
-t_out "Nix profiles stay ahead of Homebrew; the shims a module prepended stay first" "PATH=$ZH/.asdf/shims:$nixpath"
+t_out "a module after homebrew resolves Nix's starship at startup" "STARSHIP=$ZH/.nix-profile/bin/starship"
+t_out "the finished shell: Nix profiles ahead of Homebrew, the shims a module prepended first" "PATH=$ZH/.asdf/shims:$nixpath_zim"
+t_true "zim-starship's cache that called Homebrew's starship is dropped (it is made anew)" test ! -e "$starship_cache" -a ! -e "$starship_cache.zwc"
+printf 'STARSHIP_CAPTURED_TIME=$(%s/.nix-profile/bin/starship time)\n' "$ZH" >"$starship_cache"
+zim_block true HOMEBREW_PREFIX="$FP"
+t_true "… one that calls Nix's stays" test -s "$starship_cache"
+printf 'STARSHIP_CAPTURED_TIME=$(%s/bin/starship time)\n' "$FP" >"$starship_cache"
 zim_block false HOMEBREW_PREFIX="$FP"
-t_out "a Homebrew-only Mac keeps the module's order (unchanged)" "PATH=$ZH/.asdf/shims:$FP/bin:$FP/sbin:/etc/profiles/per-user/u/bin:"
+t_out "a Homebrew-only Mac keeps the modules' order (unchanged)" "PATH=$ZH/.asdf/shims:$FP/bin:$FP/sbin:$ZH/.nix-profile/bin:"
+t_out "… and its modules find Homebrew's starship, as before" "STARSHIP=$FP/bin/starship"
+t_true "… and its zim-starship cache stays" test -s "$starship_cache"
 zim_block true
-t_out "without HOMEBREW_PREFIX (Linux, Docker) nothing is reordered" "PATH=$ZH/.asdf/shims:$nixpath"
+t_out "without HOMEBREW_PREFIX nothing is reordered" "PATH=$ZH/.asdf/shims:$nixpath_zim"
+t_true "Linux and snic/devenv (no brew when init.zsh is made): no homebrew or nix-homebrew module at all" \
+  test -z "$(zim_init "$ZH/.nix-profile/bin:/usr/bin:/bin" | grep homebrew || true)"
+rm -f "$starship_cache" "$FP/bin/starship"
 
 section "nix-homebrew Macs: no ~/.Brewfile in charge"
 init="$(sed "s#/opt/homebrew#$FP#g" "$REPO/zsh/conf.d/00-init.zsh")"
@@ -1444,20 +1712,31 @@ for tool in just make; do
   t_grep "… and checks it (brew expands the ~)" "$LOGS/guard-brew.log" "bundle check --file=~/.Brewfile"
 done
 touch "$FP/.managed_by_nix_darwin"
-# all: the macOS step (settings, Dock, Touch ID) only once install and link went through — under
-# make -k too, which goes on past a refused prerequisite.
+# all: install, link and the macOS step (settings, Dock, Touch ID) one after another, each only
+# once the one before went through — under make -k (and -j) too, which would go on past a refused
+# prerequisite. Before the cutover only install is refused (Stow still links): the case where
+# make -k used to run both Stow recipes anyway.
 mkdir -p "$GH/.dotfiles/_macOS"
 for f in settings.sh dock.sh touchid-sudo.sh; do
   printf 'echo %s >>"%s/macos-steps.log"\n' "$f" "$LOGS" >"$GH/.dotfiles/_macOS/$f"
 done
 : >"$LOGS/macos-steps.log"
-guarded just all
-t_rc1 "just all stops where nix-darwin owns the setup"
-t_true "… before the macOS settings, Dock and Touch ID" test ! -s "$LOGS/macos-steps.log"
-guarded make all -k
-t_rc1 "make -k all stops too"
-t_true "… before the macOS settings, Dock and Touch ID" test ! -s "$LOGS/macos-steps.log"
-rm "$GH/.zshrc" "$GH/.config/nvim" "$FP/.managed_by_nix_darwin"
+for when in "after the cutover" "before the cutover"; do
+  [ "$when" = "after the cutover" ] || rm "$GH/.zshrc" "$GH/.config/nvim"
+  guarded just all
+  t_rc1 "just all stops on a nix-homebrew Mac ($when)"
+  t_true "… before Stow ran" test ! -s "$LOGS/guard-stow.log"
+  t_true "… and before the macOS settings, Dock and Touch ID" test ! -s "$LOGS/macos-steps.log"
+  guarded make all -k
+  t_rc1 "make -k all stops too ($when)"
+  t_true "… before Stow ran (nothing goes on past the refused install)" test ! -s "$LOGS/guard-stow.log"
+  t_true "… and before the macOS settings, Dock and Touch ID" test ! -s "$LOGS/macos-steps.log"
+  guarded make all -k -j4
+  t_rc1 "make -k -j4 all stops too ($when)"
+  t_true "… before Stow ran" test ! -s "$LOGS/guard-stow.log"
+  t_true "… and before the macOS settings" test ! -s "$LOGS/macos-steps.log"
+done
+rm "$FP/.managed_by_nix_darwin"
 for tool in just make; do
   : >"$LOGS/macos-steps.log"
   guarded "$tool" all -k

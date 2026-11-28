@@ -30,6 +30,23 @@ check_fresh_login "nix-homebrew owns the brew launcher and prefix" '
     test "$(brew --prefix)" = /opt/homebrew
 '
 
+# Zim's homebrew module puts Homebrew first again; the local nix-homebrew module right after it
+# (zsh/.config/zim/.zimrc) must undo that before later modules resolve their tools at startup.
+# The init.zsh checked is the one zimfw generated in the VM for an interactive start.
+check_user "Zim loads the nix-homebrew module right after homebrew, before the modules that resolve tools" '
+  TERM=xterm-256color script -q /dev/null zsh -lic exit >/dev/null 2>&1
+  init="$HOME/.config/zim/init.zsh"
+  hb=$(grep -n "modules/homebrew/init.zsh" "$init" | head -n 1 | cut -d: -f1)
+  nh=$(grep -n "zim-modules/nix-homebrew/init.zsh" "$init" | head -n 1 | cut -d: -f1)
+  st=$(grep -n "modules/zim-starship/init.zsh" "$init" | head -n 1 | cut -d: -f1)
+  test -n "$hb" && test -n "$nh" && test -n "$st" && test "$nh" -eq $((hb + 3)) && test "$nh" -lt "$st" &&
+    sed -n "$((nh - 1))p" "$init" | grep -qx "if _nix_homebrew; then"
+'
+check_user "zim-starship calls Nix's starship, not Homebrew's" '
+  cache="$HOME/.config/zim/modules/zim-starship/starship-init.zsh"
+  test -r "$cache" && ! grep -q "/opt/homebrew/bin/starship" "$cache"
+'
+
 if [[ "$HOST" == lab-workstation ]]; then
   check_user "Homebrew installed KeepingYouAwake" '
     brew list --cask keepingyouawake >/dev/null &&

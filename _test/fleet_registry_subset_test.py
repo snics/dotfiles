@@ -4,16 +4,23 @@ Run by _test/fleet-test.sh with a Python that has tomllib:  python3 _test/fleet_
 For every document the subset reader either refuses (RegistryUnreadable) or returns exactly the
 table names tomllib finds — it never returns a name tomllib would not, nor misses one. The
 documents marked "read" must not be refused (the registry's own shapes); those marked "refuse"
-must be (where a header-by-pattern reader would have guessed wrong).
+must be (where a header-by-pattern reader would have guessed wrong). Then `exists` itself, on
+registry files: exit 1 ("absent") only after the whole file was read — a lone CR, invalid UTF-8,
+nesting or integers past a parser's limits are 3 ("cannot tell"), with tomllib and without.
 """
 
+import os
 import random
+import subprocess
 import sys
+import tempfile
 import tomllib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "_install"))
 import fleet_registry as fr  # noqa: E402
+
+HELPER = Path(__file__).resolve().parent.parent / "_install" / "fleet_registry.py"
 
 REGISTRY = (Path(__file__).resolve().parent.parent / "nix/hosts/hosts.toml").read_text(encoding="utf-8")
 
@@ -52,13 +59,23 @@ CASES = [
     ("refuse", "a control character in a comment", "# a\x01b\n[a]\n"),
     ("refuse", "a missing value", "[a]\nx =\n"),
     ("refuse", "an array without commas", "[a]\nx = [1 2]\n"),
+    ("refuse", "a lone CR after a value, then a header", "[a]\nx = 1\r[evil]\n"),
+    ("refuse", "a lone CR in a comment, then a header", "# c\r[evil]\n"),
+    ("read", "the 64-bit integer extremes", "[a]\nx = 9223372036854775807\ny = -9_223_372_036_854_775_808\n"),
+    ("refuse", "an integer beyond 64 bits (tomllib reads it, Nix does not)", "[a]\nx = 9223372036854775808\n"),
+    ("refuse", "an integer past tomllib's digit limit", "[a]\nx = " + "1" * 4301 + "\n"),
+    ("read", "arrays nested 32 deep", "[a]\nx = " + "[" * 32 + "]" * 32 + "\n"),
+    ("refuse", "arrays nested 33 deep (tomllib reads them)", "[a]\nx = " + "[" * 33 + "]" * 33 + "\n"),
+    ("refuse", "arrays nested past Python's recursion limit", "[a]\nx = " + "[" * 3000 + "]" * 3000 + "\n"),
 ]
 
 
 def tomllib_names(text):
+    """None where tomllib rejects the document — invalid TOML, or one of its limits (the integer
+    digit limit raises ValueError, deep nesting RecursionError)."""
     try:
         return [k for k, v in tomllib.loads(text).items() if isinstance(v, dict)]
-    except tomllib.TOMLDecodeError:
+    except (tomllib.TOMLDecodeError, ValueError, RecursionError, MemoryError):
         return None
 
 
@@ -94,7 +111,8 @@ for host in ("pikachu", "lab-mini", "lab-workstation"):
 # Mutations of the documents above (seeded, so every run is the same): whatever the subset reader
 # does not refuse, it must read exactly as tomllib does.
 rng = random.Random(20261128)
-ALPHABET = list('[]"\'=#,.{}\\\n\r\t ') + ["u0041", "\"\"\"", "'''", "[[", "a", "1", "-", "_", "\x01", "é"]
+ALPHABET = list('[]"\'=#,.{}\\\n\r\t ') + ["u0041", "\"\"\"", "'''", "[[", "a", "1", "-", "_", "\x01", "é",
+                                          "9223372036854775808", "1" * 25, "[" * 31, "\r\n"]
 seeds = [text for _, _, text in CASES if text]
 wrong = 0
 for _ in range(4000):
@@ -122,4 +140,48 @@ if wrong:
     failed += 1
 else:
     print("  OK    subset reader: 4000 mutations — refused, or read exactly as tomllib reads them")
+
+# `exists` on registry files, as bootstrap.sh and bootstrap-nix.sh run it: with tomllib and with
+# tomllib blocked (the subset reader). Never 1 for a registry it could not read whole.
+FILE_CASES = [
+    # label, the file's bytes, host, exit with tomllib, exit without
+    ("a registered host", b'[pikachu]\nrole = "workstation"\n', "pikachu", 0, 0),
+    ("an unregistered host", b'[pikachu]\nrole = "workstation"\n', "nope", 1, 1),
+    ("CRLF line ends", b'[pikachu]\r\nrole = "workstation"\r\n', "pikachu", 0, 0),
+    ("a header behind a lone CR in a comment", b'# note\r[evil-mini]\nrole = "server"\n', "evil-mini", 3, 3),
+    ("a header behind a lone CR after a value", b"[a]\nx = 1\r[evil-mini]\n", "evil-mini", 3, 3),
+    ("invalid UTF-8", b'[pikachu]\nx = "\xff"\n', "pikachu", 3, 3),
+    ("arrays nested past the parsers' limits", b"[a]\nx = " + b"[" * 3000 + b"]" * 3000 + b"\n", "nope", 3, 3),
+    ("an integer past tomllib's digit limit", b"[a]\nx = " + b"1" * 5000 + b"\n", "nope", 3, 3),
+    ("an integer beyond 64 bits", b"[a]\nx = 9223372036854775808\n", "nope", 1, 3),
+]
+with tempfile.TemporaryDirectory() as tmp:
+    root, block = Path(tmp, "root"), Path(tmp, "notoml")
+    (root / "nix/hosts").mkdir(parents=True)
+    block.mkdir()
+    (block / "tomllib.py").write_text('raise ImportError("tomllib blocked by fleet_registry_subset_test")\n')
+    plain_env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    for label, doc, host, want_toml, want_subset in FILE_CASES:
+        (root / "nix/hosts/hosts.toml").write_bytes(doc)
+        for how, env, want in (
+            ("tomllib", plain_env, want_toml),
+            ("subset", dict(plain_env, PYTHONPATH=str(block)), want_subset),
+        ):
+            rc = subprocess.run(
+                [sys.executable, str(HELPER), "--root", str(root), "exists", host],
+                env=env,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            ).returncode
+            if rc != want:
+                failed += 1
+                print(f"  FAIL  exists ({how}): {label}: exit {rc}, expected {want}")
+            else:
+                print(f"  OK    exists ({how}): {label} → {rc}")
+    (root / "nix/hosts/hosts.toml").write_bytes(b"[a]\r\nx = 1\r\n# c\rd\n")
+    if "\r" in fr.read_registry_text(root).replace("\r\n", ""):
+        print("  OK    read_registry_text keeps a lone CR (no newline translation)")
+    else:
+        failed += 1
+        print("  FAIL  read_registry_text keeps a lone CR (no newline translation)")
 sys.exit(1 if failed else 0)

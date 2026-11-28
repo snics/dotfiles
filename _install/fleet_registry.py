@@ -9,7 +9,9 @@ run on the Command Line Tools' Python 3.9, which bootstrap.sh and bootstrap-nix.
 meet on a fresh Mac — so keep this file free of newer syntax and import tomllib
 lazily. Without tomllib, `exists` reads the registry with a strict subset reader
 that refuses (exit 3, "cannot tell") rather than guess; Nix's own evaluation of the
-registry decides once Nix is installed.
+registry decides once Nix is installed. `exists` exits 1 ("absent") only after it
+read the whole registry: invalid TOML or UTF-8 and parser limits (nesting depth,
+integer size) are 3 as well.
 
 Registry edits are textual (comments and layout survive) and are verified by
 re-parsing: an edit that would change anything but the intended keys is refused
@@ -71,14 +73,22 @@ def parse_toml(text: str, origin: str) -> dict:
         return tomllib.loads(text)
     except tomllib.TOMLDecodeError as e:
         raise FleetError(f"{origin}: {e}") from None
+    except (RecursionError, MemoryError, ValueError) as e:  # parser limits: nesting depth, integer digits
+        raise FleetError(f"{origin}: beyond what the TOML parser reads ({type(e).__name__}: {e})") from None
 
 
 def read_registry_text(root: Path) -> str:
+    """The registry as written: UTF-8, its line ends untouched. Text mode would turn a lone CR
+    into a newline (universal newlines) — one TOML refuses, and that could reveal a [header]."""
     path = root / REGISTRY
     try:
-        return path.read_text(encoding="utf-8")
+        raw = path.read_bytes()
     except FileNotFoundError:
         raise FleetError(f"{REGISTRY} not found in {root}") from None
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError as e:
+        raise FleetError(f"{REGISTRY} is not UTF-8 ({e})") from None
 
 
 def read_registry(root: Path) -> tuple[str, dict]:
@@ -93,6 +103,10 @@ class RegistryUnreadable(FleetError):
 
 _BARE_KEY_RE = re.compile(r"[A-Za-z0-9_-]+")
 _INTEGER_RE = re.compile(r"[+-]?(?:0|[1-9](?:_?[0-9])*)")
+# TOML's integer range (Nix refuses more; tomllib reads up to its 4300-digit limit, then fails).
+_INT_MIN, _INT_MAX = -(2**63), 2**63 - 1
+# Arrays the subset reads nested; deeper ones are refused before Python's recursion limit.
+_MAX_DEPTH = 32
 _ESCAPES = {"b": "\b", "t": "\t", "n": "\n", "f": "\f", "r": "\r", '"': '"', "\\": "\\"}
 _HEX = "0123456789abcdefABCDEF"
 
@@ -101,10 +115,11 @@ class _SubsetReader:
     """The table names of a TOML document, for Pythons without tomllib (the Command Line Tools'
     3.9 on a fresh Mac). It reads the subset the registry is written in — comments, [table]
     headers whose name is a bare key, a "basic" string (TOML's escapes decoded) or a 'literal'
-    one, and key = value lines with basic or literal strings, booleans, decimal integers or
-    arrays of them (across lines, with comments and a trailing comma). Anything else — multi-line
-    strings, inline tables, dotted keys or headers, [[arrays of tables]], floats, dates, other
-    escapes, a key or table twice — raises RegistryUnreadable instead of being guessed at."""
+    one, and key = value lines with basic or literal strings, booleans, decimal 64-bit integers or
+    arrays of them (across lines, with comments and a trailing comma; nested at most _MAX_DEPTH
+    deep), lines ending in LF or CRLF. Anything else — multi-line strings, inline tables, dotted
+    keys or headers, [[arrays of tables]], floats, dates, other escapes, a key or table twice, a
+    lone CR, larger integers — raises RegistryUnreadable instead of being guessed at."""
 
     def __init__(self, text: str, origin: str) -> None:
         self.s, self.i, self.line, self.origin = text, 0, 1, origin
@@ -216,19 +231,21 @@ class _SubsetReader:
             if not self.newline():
                 return
 
-    def value(self) -> None:
+    def value(self, depth: int = 0) -> None:
         ch = self.peek()
         if ch == '"':
             self.basic_string()
         elif ch == "'":
             self.literal_string()
         elif ch == "[":
+            if depth >= _MAX_DEPTH:
+                self.refuse(f"arrays nested deeper than {_MAX_DEPTH}")
             self.i += 1
             while True:
                 self.skip_array_space()
                 if self.peek() == "]":
                     break
-                self.value()
+                self.value(depth + 1)
                 self.skip_array_space()
                 if self.peek() == ",":
                     self.i += 1
@@ -245,6 +262,9 @@ class _SubsetReader:
             m = _INTEGER_RE.match(self.s, self.i)
             if not m or not self.delimited(m.end()):
                 self.refuse("a value the subset does not read (strings, booleans, integers, arrays)")
+            digits = m.group(0).replace("_", "")
+            if len(digits.lstrip("+-")) > 19 or not _INT_MIN <= int(digits) <= _INT_MAX:
+                self.refuse("an integer beyond 64 bits")
             self.i = m.end()
 
     def tables(self) -> list:
@@ -294,6 +314,21 @@ def host_names(text: str, origin: str) -> list:
     except ImportError:
         return _SubsetReader(text, origin).tables()
     return [name for name, table in parse_toml(text, origin).items() if isinstance(table, dict)]
+
+
+def registry_has(root: Path, name: str) -> bool:
+    """`exists`: whether the registry has the host table `name` — True or False only once the whole
+    registry was read. Whatever stops that (TOML beyond the subset without tomllib, invalid TOML or
+    UTF-8, a parser limit: nesting depth, integer size, memory) raises RegistryUnreadable: exit 3,
+    "cannot tell", never a false 1. A registry that is not there has no hosts (1)."""
+    if not (root / REGISTRY).exists():
+        raise FleetError(f"{REGISTRY} not found in {root}")
+    try:
+        return name in host_names(read_registry_text(root), str(REGISTRY))
+    except RegistryUnreadable:
+        raise
+    except Exception as e:  # FleetError (not UTF-8, invalid TOML, a limit), RecursionError, MemoryError, …
+        raise RegistryUnreadable(f"{REGISTRY}: cannot read it ({type(e).__name__}: {e})") from None
 
 
 def host_table(data: dict, name: str) -> dict:
@@ -845,7 +880,9 @@ def main(argv: list[str]) -> int:
     p.add_argument("--ssh-host", default="")
 
     p = sub.add_parser(
-        "exists", help="exit 0 if the host is in the registry, 1 if not, 3 if it cannot tell (no tomllib, TOML beyond the subset)"
+        "exists",
+        help="exit 0 if the host is in the registry, 1 if not, 3 if it cannot tell (TOML beyond the subset "
+        "without tomllib, invalid TOML, a parser limit)",
     )
     p.add_argument("host")
 
@@ -904,7 +941,7 @@ def main(argv: list[str]) -> int:
         for w in warnings:
             print(f"WARNING: {w}", file=sys.stderr)
     elif args.cmd == "exists":
-        if args.host not in host_names(read_registry_text(root), str(REGISTRY)):
+        if not registry_has(root, args.host):
             raise FleetError(f"unknown host '{args.host}' — not in {REGISTRY} (add it with `just host-add`)")
     elif args.cmd == "get":
         _, data = read_registry(root)
