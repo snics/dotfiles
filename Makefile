@@ -243,6 +243,7 @@ brew-edit: ## Edit split Brewfiles (shows directory)
 # ── macOS ───────────────────────────────────────────────
 
 macos: ## Apply macOS system settings and dock
+	@bash $(GUARD) macos "make macos"
 	@if [[ "$$(uname -s)" != "Darwin" ]]; then \
 		echo "==> Skipping macOS settings (not macOS)"; \
 	elif [[ "$${CI:-}" != "true" ]]; then \
@@ -255,9 +256,11 @@ macos: ## Apply macOS system settings and dock
 	fi
 
 dock: ## Configure dock apps
+	@bash $(GUARD) macos "make dock"
 	source $(DOTFILES)/_macOS/dock.sh
 
 touchid-sudo: ## Enable Touch ID for sudo (/etc/pam.d/sudo_local)
+	@bash $(GUARD) macos "make touchid-sudo"
 	bash $(DOTFILES)/_macOS/touchid-sudo.sh
 
 project-folders: ## Create development project folder structure

@@ -15,7 +15,8 @@
 #   using `system_profiler SPUSBDataType -json` and, if found, runs `zapp update`
 #   to fetch the latest Oryx layout revision and flash it automatically.
 #   Notes:
-#     - `zapp` is now installed via brew/Brewfile.80-misc.
+#     - `zapp` comes from Nix on nix-darwin Macs (nix/packages/workstation-cli.nix), from
+#       brew/Brewfile.80-misc elsewhere.
 #     - `zapp update` only works when the keyboard runs Oryx-built firmware
 #       AND is NOT in bootloader mode — should prompt the user to reset
 #       the keyboard once detected, then continue.

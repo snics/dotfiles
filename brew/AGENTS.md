@@ -43,7 +43,9 @@ is not regenerated, `update brew` only upgrades the outdated declared formulae a
 `just brew-check` checks nix-darwin's Brewfile (read-only; `nix-guard.sh brewfile` finds it), and
 `just brew-install` / `brew-gen` / `brew-tap` / `brew-trust` / `install` / `update` stop
 with a pointer to the module (`_lib/nix-guard.sh`). Keep the Brewfiles for the Homebrew-only
-Macs and the Docker image.
+Macs. (The Docker image is built from `nix/` since W5.) **New tools: Nix first** — add them to
+`nix/packages/` (or `homebrew.nix` when nixpkgs lacks them) and mirror them here; the atuin and
+`_gnu_generic` sync obligations below apply to both.
 
 Additional justfile/Makefile targets: `brew-install`, `brew-tap`, `brew-trust`,
 `brew-list`, `brew-check`, `brew-cleanup`, `brew-dump`, `brew-edit`.

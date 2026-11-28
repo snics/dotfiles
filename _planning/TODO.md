@@ -75,16 +75,18 @@ Decisions: `_planning/nix-research/findings-2026-11-27.md` · Runbook: `_docs/ma
 - [ ] First real Mac mini: bootstrap + sign-ins + hardware acceptance tests (`_docs/mac-mini-server.md` §6)
 - [ ] Bump the stable channel to 26.11 once nixpkgs/nix-darwin/home-manager branches exist
 
-### Spec 2 — Package Migration [PLANNED]
-- [ ] Inventur-Skript: jedes Brew gegen `nix search` prüfen
-- [ ] Nix-first Policy: nixpkgs → `home.packages`, Rest → `homebrew.{brews,casks,masApps}`
+### Spec 2 — Package Migration [IMPLEMENTED on feat/nix-server-migration, pikachu pending]
+- [x] Inventory: every Brewfile formula mapped to nixpkgs or `homebrew.brews` (W3)
+- [x] Nix-first policy: nixpkgs → `home.packages`, rest → `homebrew.{brews,casks,masApps}` (CLAUDE.md, brew/AGENTS.md)
+- [ ] pikachu: first switch (`_docs/workstation-cutover.md` §0), then the deferred casks
 - [ ] `brew/Brewfile.*` löschen, `zsh/conf.d/15-brew.zsh` Generator löschen
 - [ ] `homebrew.onActivation.cleanup` schrittweise eskalieren ("none" → "uninstall" → "zap")
 - [ ] VM-Test + lokales Apply
 
-### Spec 3 — Home Manager / Config Migration [PLANNED]
-- [ ] Configs tool-by-tool: `programs.*` wo nativ, `mkOutOfStoreSymlink` für Repo-Configs
-- [ ] macOS Settings → `system.defaults` Vollmigration (`_macOS/settings.sh` ablösen)
+### Spec 3 — Home Manager / Config Migration [IMPLEMENTED on feat/nix-server-migration, pikachu pending]
+- [x] Dotfile links via Home Manager (`my.dotfiles.links`, out-of-store links into the checkout)
+- [x] macOS settings → `system.defaults` (W1/W2); `_macOS/*.sh` refuse to run on nix-darwin Macs
+- [ ] pikachu: `just stow-to-hm` (`_docs/workstation-cutover.md`), rehearsed in the lab
 - [ ] Stow am Ende: `stow -D */` + Stow-Package aus Brewfile (bzw. Nix nach Spec 2)
 - [ ] VM-Test zwischen jeder Tool-Migration
 

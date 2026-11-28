@@ -19,6 +19,7 @@ ALL_PACKAGES := CLI_PACKAGES + " " + GUI_PACKAGES
 
 # Full setup: brew + link + macos (macOS settings skipped on Linux)
 all: install link
+    @bash {{ GUARD }} macos "just all"
     @if [[ "$(uname -s)" == "Darwin" && "${CI:-}" != "true" ]]; then \
         echo "==> Applying macOS settings..."; \
         source {{ DOTFILES }}/_macOS/settings.sh; \
@@ -271,6 +272,7 @@ brew-edit:
 # Apply macOS system settings and dock
 [macos]
 macos:
+    @bash {{ GUARD }} macos "just macos"
     @if [[ "$${CI:-}" != "true" ]]; then \
         echo "==> Applying macOS settings..."; \
         source {{ DOTFILES }}/_macOS/settings.sh; \
@@ -283,11 +285,13 @@ macos:
 # Configure dock apps
 [macos]
 dock:
+    @bash {{ GUARD }} macos "just dock"
     source {{ DOTFILES }}/_macOS/dock.sh
 
 # Enable Touch ID for sudo (/etc/pam.d/sudo_local)
 [macos]
 touchid-sudo:
+    @bash {{ GUARD }} macos "just touchid-sudo"
     bash {{ DOTFILES }}/_macOS/touchid-sudo.sh
 
 # Create development project folder structure

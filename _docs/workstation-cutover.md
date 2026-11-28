@@ -62,8 +62,27 @@ activation has exited.
    failure there would stop the first activation after Homebrew's migration, before Home Manager.
    After the first switch went through: empty that list, commit, `just nix-switch`. If one of
    them fails then, the rest of the system is already in place; fix it or put it back on the list.
+   **Before it:** give the terminal you run it from **Full Disk Access** (System Settings →
+   Privacy & Security). Reduce Motion and the zoom keys are written into protected domains;
+   without it the switch skips them with a WARNING. Optionally rehearse first in the lab (see
+   [the end of this page](#rehearsal-in-the-lab-before-doing-it-for-real)).
+
+   **What you will notice afterwards** (all decided, decisions log in
+   `_planning/nix-research/findings-2026-11-27.md`):
+   - the Mac is called `pikachu` / "Pikachu" (was Nico-MacBook-5 / "Nico MacBook (2)"): ssh
+     `known_hosts`, Tailscale and T3 Code show the new name;
+   - the application firewall is on, in stealth mode; macOS updates download but no longer
+     install by themselves;
+   - three fingers drag, swipes moved to four fingers; Finder windows open in `~/Projects`;
+   - the download quarantine dialog and disk image verification are back to the macOS defaults;
+   - **AeroSpace starts.** Grant it Accessibility when macOS asks, set up Raycast's Hyper key
+     (`_docs/raycast-hyper-key.md`, "Include Shift" on), and **log out once**: one Space
+     across all displays only applies after a logout.
 3. Check: `just stow-to-hm --verify` → `OK: Stow links the dotfiles of pikachu (… Stow links;
    manageLinks = false)`. Use the Mac for a while like this if you like — nothing forces the cutover.
+   From now on `just macos`, `just dock`, `just touchid-sudo`, `mkdock` and `update -d` refuse:
+   nix-darwin owns those settings (`nix/modules/darwin/workstation/`). `nh darwin switch` is an
+   alternative to `just nix-switch` that shows what changes.
 
 ### If the first switch fails after Homebrew's migration
 

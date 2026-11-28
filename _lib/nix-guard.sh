@@ -11,6 +11,9 @@
 #                                       a path of one of the packages (walked like Stow mirrors them into
 #                                       $HOME). Without packages: where Home Manager owns the dotfile
 #                                       links (~/.zshrc — after the cutover, on servers).
+#   nix-guard.sh macos <what>           refuses on nix-darwin Macs: nix-darwin owns the macOS settings, the
+#                                       Dock and /etc/pam.d/sudo_local there (_macOS/*.sh would write back
+#                                       values the decisions changed, and sudo_local is a link into the store)
 #   nix-guard.sh brewfile               prints the Brewfile in charge on a nix-homebrew Mac (nix-darwin's:
 #                                       HOMEBREW_BUNDLE_FILE, else the one the active system names).
 #                                       Exit 1 elsewhere (~/.Brewfile from brew/Brewfile.* is in charge),
@@ -27,7 +30,8 @@ repo="$(cd "$(dirname "$0")/.." && pwd)"
 marker="${NIX_HOMEBREW_MARKER:-/opt/homebrew/.managed_by_nix_darwin}"
 store="${NIX_STORE_DIR:-/nix/store}"
 rebuild="${DARWIN_REBUILD:-/run/current-system/sw/bin/darwin-rebuild}"
-state="${XDG_STATE_HOME:-$HOME/.local/state}/stow-to-hm"
+# Always this directory, like _install/stow-to-hm.sh (never XDG_STATE_HOME).
+state="$HOME/.local/state/stow-to-hm"
 
 is_hm_link() { [ -L "$1" ] && case "$(readlink "$1")" in "$store"/*-home-manager-files/*) true ;; *) false ;; esac; }
 
@@ -91,6 +95,14 @@ $what: $reason.
 EOF
     exit 1
     ;;
+  macos)
+    [ -x "$rebuild" ] || exit 0
+    cat >&2 <<EOF
+$what: nix-darwin manages this Mac's settings, Dock and sudo_local (nix/modules/darwin/workstation/).
+  Change them there, then: just nix-switch.
+EOF
+    exit 1
+    ;;
   brewfile)
     [ -e "$marker" ] || exit 1
     # The active generation's Brewfile first: a shell opened before the last switch still has
@@ -107,7 +119,7 @@ EOF
     printf '%s\n' "$f"
     ;;
   *)
-    echo "usage: nix-guard.sh brew <what> | stow <what> [package...] | brewfile" >&2
+    echo "usage: nix-guard.sh brew <what> | stow <what> [package...] | macos <what> | brewfile" >&2
     exit 2
     ;;
 esac

@@ -1792,6 +1792,7 @@ for when in "after the cutover" "before the cutover"; do
   t_true "… and before the macOS settings" test ! -s "$LOGS/macos-steps.log"
 done
 rm "$FP/.managed_by_nix_darwin"
+GENV=(DARWIN_REBUILD=/nonexistent) # a Homebrew + Stow Mac has no nix-darwin either
 for tool in just make; do
   : >"$LOGS/macos-steps.log"
   guarded "$tool" all -k
@@ -1800,6 +1801,21 @@ for tool in just make; do
     "settings.sh dock.sh touchid-sudo.sh" "$(tr '\n' ' ' <"$LOGS/macos-steps.log" | sed 's/ $//')"
   t_grep "… after brew bundle ran" "$LOGS/guard-brew.log" "bundle --file=-"
 done
+GENV=()
+
+# The legacy macOS scripts write back settings nix-darwin owns (and sudo_local is a store link
+# there): every entry point refuses on a nix-darwin Mac.
+: >"$TMP/fake-darwin-rebuild" && chmod +x "$TMP/fake-darwin-rebuild"
+GENV=(DARWIN_REBUILD="$TMP/fake-darwin-rebuild")
+for tool in just make; do
+  for target in macos dock touchid-sudo; do
+    : >"$LOGS/macos-steps.log"
+    guarded "$tool" "$target"
+    t_rc1 "$tool $target refuses on a nix-darwin Mac"
+    t_true "… before any _macOS script ran" test ! -s "$LOGS/macos-steps.log"
+  done
+done
+GENV=()
 touch "$FP/.managed_by_nix_darwin"
 ln -s "$HMF/.zshrc" "$GH/.zshrc"
 ln -s "$HMF/.config/nvim" "$GH/.config/nvim"

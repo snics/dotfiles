@@ -20,7 +20,8 @@ commands marked **mini** run on the Mac mini.
    such a key exists.
 3. **sops admin key:** `just secrets-init` — creates `~/.config/sops/age/keys.txt` and adds its
    public key to `nix/keys/admins.age`. **Store the private key in 1Password** (it decrypts every
-   server secret). `sops` and `age` come from `brew/Brewfile.60-security`.
+   server secret). `sops` and `age` come from Nix on a nix-darwin MacBook (`brew/Brewfile.60-security`
+   before its first switch).
 4. **Break-glass VPN (UniFi gateway, optional but recommended):** Settings → VPN → VPN Server →
    WireGuard; restrict the VPN zone to the minis' SSH and the gateway; import the client config on
    the MacBook/iPhone WireGuard app. It reaches the LAN even when Tailscale is down.

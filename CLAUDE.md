@@ -93,7 +93,11 @@ stop with a pointer (`_lib/nix-guard.sh`). See `brew/AGENTS.md`.
 
 ### Split files (13 categories, numeric prefix = load order)
 
-Taps (`00`) must come first. Add new tools to the matching category file.
+Taps (`00`) must come first. **New CLI tools go to Nix first** (`nix/packages/*.nix`, the
+workstation lists or a feature; `homebrew.{brews,casks}` in
+`nix/modules/darwin/workstation/homebrew.nix` only when nixpkgs lacks them) — that is what
+pikachu installs after its first switch. Mirror them in the matching category file while
+Homebrew-only Macs exist.
 See `brew/AGENTS.md` for the full file list and sync obligations.
 
 ### Key commands
