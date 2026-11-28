@@ -1202,6 +1202,40 @@ t_out "Homebrew's completions are on fpath" "FPATH1=$FP/share/zsh/site-functions
 zshrc_block false
 t_out "a Homebrew-only Mac still puts Homebrew first (unchanged)" "PATH=$FP/bin:$FP/sbin:/etc/profiles"
 
+section "nix-homebrew Macs: Zim's homebrew module keeps Homebrew after the Nix profiles too"
+# The .zshrc Zimfw block with a generated init.zsh that is already there (newer than .zimrc, so
+# zimfw does not run): it sources the homebrew module (its PATH line as zimfw installs it), then
+# a module that prepends its own directory, like asdf's shims.
+zimblock="$(awk '/^# ── Zimfw/ { f = 1 } /^# ── Configuration/ { f = 0 } f' "$REPO/zsh/.zshrc")"
+ZM="$ZH/.config/zim"
+mkdir -p "$ZM/modules/homebrew" "$ZM/modules/shims"
+: >"$ZM/zimfw.zsh"
+printf '%s\n' 'if (( ${+HOMEBREW_PREFIX} )); then' \
+  '  typeset -gU fpath=(${HOMEBREW_PREFIX}/share/zsh/site-functions ${fpath})' \
+  '  typeset -gU path=(${HOMEBREW_PREFIX}/bin ${HOMEBREW_PREFIX}/sbin ${path})' 'fi' >"$ZM/modules/homebrew/init.zsh"
+printf '%s\n' 'path=($HOME/.asdf/shims $path)' >"$ZM/modules/shims/init.zsh"
+printf '%s\n' 'if (( ${+commands[brew]} )); then' '  source "${HOME}/.config/zim/modules/homebrew/init.zsh"' 'fi' \
+  'source "${HOME}/.config/zim/modules/shims/init.zsh"' >"$ZM/init.zsh"
+: >"$ZM/.zimrc"
+touch -t 202001010000 "$ZM/.zimrc"
+zim_block() { # <_nix_homebrew body> [VAR=value…]
+  local body="$1"
+  shift
+  set +e
+  OUT="$(env -i HOME="$ZH" PATH="$nixpath" TERM=dumb "$@" zsh -f -c "_nix_homebrew() { $body }
+$zimblock
+print -r -- \"PATH=\$PATH\"" 2>&1 </dev/null)"
+  RC=$?
+  set -e
+}
+zim_block true HOMEBREW_PREFIX="$FP"
+t_rc0 "the Zimfw block runs (nix-homebrew)"
+t_out "Nix profiles stay ahead of Homebrew; the shims a module prepended stay first" "PATH=$ZH/.asdf/shims:$nixpath"
+zim_block false HOMEBREW_PREFIX="$FP"
+t_out "a Homebrew-only Mac keeps the module's order (unchanged)" "PATH=$ZH/.asdf/shims:$FP/bin:$FP/sbin:/etc/profiles/per-user/u/bin:"
+zim_block true
+t_out "without HOMEBREW_PREFIX (Linux, Docker) nothing is reordered" "PATH=$ZH/.asdf/shims:$nixpath"
+
 section "nix-homebrew Macs: no ~/.Brewfile in charge"
 init="$(sed "s#/opt/homebrew#$FP#g" "$REPO/zsh/conf.d/00-init.zsh")"
 nix_brewfile="$TMP/store/00000000000000000000000000000000-Brewfile"
