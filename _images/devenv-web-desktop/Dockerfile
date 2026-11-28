@@ -131,6 +131,9 @@ RUN rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/* /var/cache/apt/*.bin \
     && cd /tmp/selkies-* \
     && sed -i '/"av[>=]/d' pyproject.toml \
     && sed -i '/cryptography/d' pyproject.toml \
+    # The pinned commit fetches python-xlib from selkies-project/python-xlib, which is gone (404).
+    && sed -i 's|"python-xlib @ [^"]*"|"python-xlib==0.33"|' pyproject.toml \
+    && grep -q '"python-xlib==0.33"' pyproject.toml \
     && /usr/bin/python3 -m venv --system-site-packages /opt/selkies \
     && /opt/selkies/bin/pip install --no-cache-dir . setuptools \
     && cd addons/js-interposer \
