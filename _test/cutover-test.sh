@@ -1454,39 +1454,96 @@ t_out "Homebrew's completions are on fpath" "FPATH1=$FP/share/zsh/site-functions
 zshrc_block false
 t_out "a Homebrew-only Mac still puts Homebrew first (unchanged)" "PATH=$FP/bin:$FP/sbin:/etc/profiles"
 
-section "nix-homebrew Macs: Zim's homebrew module keeps Homebrew after the Nix profiles too"
-# The .zshrc Zimfw block with a generated init.zsh that is already there (newer than .zimrc, so
-# zimfw does not run): it sources the homebrew module (its PATH line as zimfw installs it), then
-# a module that prepends its own directory, like asdf's shims.
+section "nix-homebrew Macs: Zim's later modules find Nix's tools at startup, not Homebrew's"
+# The .zshrc Zimfw block with an init.zsh generated from the real .zimrc (sourced with a zmodule
+# that writes what zimfw would: `source …` lines, `if <test>; then … fi` for --if and
+# --if-command) and already newer than .zimrc, so zimfw does not run. The modules are stand-ins
+# — homebrew prepends $HOMEBREW_PREFIX/bin and sbin like Zim's, asdf its shims, zim-starship
+# notes the starship it resolves (as `${commands[starship]}` does there) — except the local
+# nix-homebrew module, which is the real one.
 zimblock="$(awk '/^# ── Zimfw/ { f = 1 } /^# ── Configuration/ { f = 0 } f' "$REPO/zsh/.zshrc")"
 ZM="$ZH/.config/zim"
-mkdir -p "$ZM/modules/homebrew" "$ZM/modules/shims"
+mkdir -p "$ZM/modules/homebrew" "$ZM/modules/shims" "$ZM/modules/zim-starship" "$ZH/.config/zim-modules" "$ZH/.nix-profile/bin"
+ln -sfn "$REPO/zsh/.config/zim-modules/nix-homebrew" "$ZH/.config/zim-modules/nix-homebrew"
 : >"$ZM/zimfw.zsh"
 printf '%s\n' 'if (( ${+HOMEBREW_PREFIX} )); then' \
   '  typeset -gU fpath=(${HOMEBREW_PREFIX}/share/zsh/site-functions ${fpath})' \
   '  typeset -gU path=(${HOMEBREW_PREFIX}/bin ${HOMEBREW_PREFIX}/sbin ${path})' 'fi' >"$ZM/modules/homebrew/init.zsh"
 printf '%s\n' 'path=($HOME/.asdf/shims $path)' >"$ZM/modules/shims/init.zsh"
-printf '%s\n' 'if (( ${+commands[brew]} )); then' '  source "${HOME}/.config/zim/modules/homebrew/init.zsh"' 'fi' \
-  'source "${HOME}/.config/zim/modules/shims/init.zsh"' >"$ZM/init.zsh"
+printf '%s\n' 'print -r -- "${commands[starship]:-none}" >"$HOME/.starship-at-startup"' >"$ZM/modules/zim-starship/init.zsh"
+for d in "$ZH/.nix-profile/bin" "$FP/bin"; do printf '#!/bin/sh\n' >"$d/starship" && chmod +x "$d/starship"; done
+printf '#!/bin/sh\n' >"$ZH/.nix-profile/bin/asdf" && chmod +x "$ZH/.nix-profile/bin/asdf" # asdf's module: --if-command asdf
+zim_init() { # <PATH> — init.zsh as zimfw would generate it from the real .zimrc
+  env -i HOME="$ZH" PATH="$1" TERM=dumb zsh -f -c '
+    zmodule() {
+      local name=$1 cond="" file=""
+      shift
+      while (( $# )); do
+        case $1 in
+          --if) cond=$2; shift 2 ;;
+          --if-command) cond="(( \${+commands[$2]} ))"; shift 2 ;;
+          -*) shift; if (( $# )) && [[ $1 != -* ]]; then shift; fi ;;
+          *) shift ;;
+        esac
+      done
+      case $name in
+        homebrew) file=modules/homebrew ;;
+        asdf) file=modules/shims ;;
+        joke/zim-starship) file=modules/zim-starship ;;
+        $HOME/.config/zim-modules/nix-homebrew) file=../zim-modules/nix-homebrew ;;
+        *) return 0 ;;
+      esac
+      file="source \"\${HOME}/.config/zim/$file/init.zsh\""
+      if [[ -n $cond ]]; then print -rl -- "if $cond; then" "  $file" fi; else print -r -- $file; fi
+    }
+    source "$1"' _ "$REPO/zsh/.config/zim/.zimrc"
+}
+nixpath_zim="$ZH/.nix-profile/bin:/etc/profiles/per-user/u/bin:/run/current-system/sw/bin:/nix/var/nix/profiles/default/bin:$FP/bin:$FP/sbin:/usr/local/bin:/usr/bin:/bin"
+zim_init "$nixpath_zim" >"$ZM/init.zsh"
+init_line() { grep -n -F -- "$1" "$ZM/init.zsh" | head -n 1 | cut -d: -f1; }
+zim_order() { # homebrew's block, then nix-homebrew's right after it, both before asdf and zim-starship
+  local hb nh as st
+  hb="$(init_line modules/homebrew/init.zsh)" nh="$(init_line zim-modules/nix-homebrew/init.zsh)"
+  as="$(init_line modules/shims/init.zsh)" st="$(init_line modules/zim-starship/init.zsh)"
+  [ -n "$hb" ] && [ -n "$nh" ] && [ -n "$as" ] && [ -n "$st" ] &&
+    [ "$nh" -eq $((hb + 3)) ] && [ "$nh" -lt "$as" ] && [ "$nh" -lt "$st" ]
+}
+t_true "fixture: init.zsh sources the nix-homebrew module right after homebrew, before asdf and zim-starship" zim_order
+t_true "… only on nix-homebrew Macs (--if _nix_homebrew)" grep -qx 'if _nix_homebrew; then' "$ZM/init.zsh"
 : >"$ZM/.zimrc"
 touch -t 202001010000 "$ZM/.zimrc"
 zim_block() { # <_nix_homebrew body> [VAR=value…]
   local body="$1"
   shift
+  rm -f "$ZH/.starship-at-startup"
   set +e
-  OUT="$(env -i HOME="$ZH" PATH="$nixpath" TERM=dumb "$@" zsh -f -c "_nix_homebrew() { $body }
+  OUT="$(env -i HOME="$ZH" PATH="$nixpath_zim" TERM=dumb "$@" zsh -f -c "_nix_homebrew() { $body }
 $zimblock
-print -r -- \"PATH=\$PATH\"" 2>&1 </dev/null)"
+print -r -- \"PATH=\$PATH\"
+print -r -- \"STARSHIP=\$(cat \$HOME/.starship-at-startup)\"" 2>&1 </dev/null)"
   RC=$?
   set -e
 }
+starship_cache="$ZM/modules/zim-starship/starship-init.zsh"
+printf 'STARSHIP_CAPTURED_TIME=$(%s/bin/starship time)\n' "$FP" >"$starship_cache" && : >"$starship_cache.zwc"
 zim_block true HOMEBREW_PREFIX="$FP"
 t_rc0 "the Zimfw block runs (nix-homebrew)"
-t_out "Nix profiles stay ahead of Homebrew; the shims a module prepended stay first" "PATH=$ZH/.asdf/shims:$nixpath"
+t_out "a module after homebrew resolves Nix's starship at startup" "STARSHIP=$ZH/.nix-profile/bin/starship"
+t_out "the finished shell: Nix profiles ahead of Homebrew, the shims a module prepended first" "PATH=$ZH/.asdf/shims:$nixpath_zim"
+t_true "zim-starship's cache that called Homebrew's starship is dropped (it is made anew)" test ! -e "$starship_cache" -a ! -e "$starship_cache.zwc"
+printf 'STARSHIP_CAPTURED_TIME=$(%s/.nix-profile/bin/starship time)\n' "$ZH" >"$starship_cache"
+zim_block true HOMEBREW_PREFIX="$FP"
+t_true "… one that calls Nix's stays" test -s "$starship_cache"
+printf 'STARSHIP_CAPTURED_TIME=$(%s/bin/starship time)\n' "$FP" >"$starship_cache"
 zim_block false HOMEBREW_PREFIX="$FP"
-t_out "a Homebrew-only Mac keeps the module's order (unchanged)" "PATH=$ZH/.asdf/shims:$FP/bin:$FP/sbin:/etc/profiles/per-user/u/bin:"
+t_out "a Homebrew-only Mac keeps the modules' order (unchanged)" "PATH=$ZH/.asdf/shims:$FP/bin:$FP/sbin:$ZH/.nix-profile/bin:"
+t_out "… and its modules find Homebrew's starship, as before" "STARSHIP=$FP/bin/starship"
+t_true "… and its zim-starship cache stays" test -s "$starship_cache"
 zim_block true
-t_out "without HOMEBREW_PREFIX (Linux, Docker) nothing is reordered" "PATH=$ZH/.asdf/shims:$nixpath"
+t_out "without HOMEBREW_PREFIX nothing is reordered" "PATH=$ZH/.asdf/shims:$nixpath_zim"
+t_true "Linux and snic/devenv (no brew when init.zsh is made): no homebrew or nix-homebrew module at all" \
+  test -z "$(zim_init "$ZH/.nix-profile/bin:/usr/bin:/bin" | grep homebrew || true)"
+rm -f "$starship_cache" "$FP/bin/starship"
 
 section "nix-homebrew Macs: no ~/.Brewfile in charge"
 init="$(sed "s#/opt/homebrew#$FP#g" "$REPO/zsh/conf.d/00-init.zsh")"
