@@ -171,6 +171,8 @@ PATH="$FAKE_GNU:$PATH" bash "$GUARD" "$home" "$FAKE_DOTFILES" "$manage" "$FAKE_S
 # Something of the activation writes a file where a recorded Stow link goes (an undo cannot finish).
 if [ -n "${FAKE_SWITCH_CLOBBER:-}" ]; then echo clobbered >"$home/$FAKE_SWITCH_CLOBBER"; fi
 step pre
+# The activation closes its output (tee sees EOF) but keeps running.
+if [ -n "${FAKE_SWITCH_CLOSE_OUTPUT:-}" ]; then exec >/dev/null 2>&1; fi
 if [ -n "${FAKE_SWITCH_HOLD:-}" ] && [ -e "$FAKE_SWITCH_HOLD/hold" ]; then
   mkdir -p "$FAKE_SWITCH_HOLD/held"
   while [ -e "$FAKE_SWITCH_HOLD/hold" ]; do sleep 0.05; done
@@ -1174,6 +1176,59 @@ t_rc0 "the next cutover run takes the journal over, switches and completes"
 t_true "Home Manager owns every dotfile link" all_hm
 t_true "the journal is closed" no_journal
 
+section "lock: the switch's supervisor keeps the lock when the activation closes its output"
+new_home lockquiet
+hold="$TMP/hold.lockquiet"
+mkdir -p "$hold" && : >"$hold/hold"
+(cd "$H" && HOME="$H" FAKE_SWITCH_HOLD="$hold" FAKE_SWITCH_CLOSE_OUTPUT=1 exec "$SH" "$DOT/_install/stow-to-hm.sh" \
+  --host testhost --yes >"$TMP/bg.out" 2>&1 </dev/null) &
+BG=$!
+for _ in $(seq 1 400); do [ ! -d "$hold/held" ] || break; sleep 0.05; done
+t_true "fixture: the activation runs with its output closed" test -d "$hold/held"
+kill -KILL "$BG"
+set +e
+wait "$BG"
+set -e
+t_true "the lock stays while that activation runs (tee has exited)" lock_held
+run_s --rollback --yes
+t_rc1 "a rollback is refused meanwhile"
+t_out "… by the lock" "another stow-to-hm run (pid"
+rm "$hold/hold"
+t_true "the lock goes once the activation has exited" wait_lock_free
+run_s --yes
+t_rc0 "the next run completes the cutover"
+t_true "Home Manager owns every dotfile link" all_hm
+
+section "state: XDG_STATE_HOME does not move the lock or the journal"
+new_home xdgstate
+STOW_TO_HM_TEST_SIGNAL=KILL STOW_TO_HM_TEST_SIGNAL_AT=unstow run_s --yes
+t_eq "fixture: a cutover was killed after stow -D" 137 "$RC"
+t_true "its journal is in ~/.local/state/stow-to-hm" test -f "$STATE/testhost.journal"
+set +e
+OUT="$(cd "$H" && HOME="$H" XDG_STATE_HOME="$TMP/xdg.other" "$SH" "$DOT/_install/stow-to-hm.sh" --host testhost --verify 2>&1 </dev/null)"
+RC=$?
+set -e
+t_rc1 "--verify with another XDG_STATE_HOME still sees the unfinished run"
+t_true "nothing was written below that XDG_STATE_HOME" test ! -e "$TMP/xdg.other/stow-to-hm"
+run_s --rollback --yes
+t_rc0 "the undo finishes it"
+
+section "cutover: a link target ending in a newline is refused before anything changes"
+new_home nltarget
+nl_name=$'nlt.conf\n'
+echo x >"$DOT/zsh/.config/nlt.conf"
+ln -s nlt.conf "$DOT/zsh/.config/$nl_name"
+ln -s $'../.dotfiles/zsh/.config/nlt.conf\n' "$H/.config/nlt.conf"
+t_true "fixture: the link resolves to the checkout's file" test "$(cat "$H/.config/nlt.conf")" = x
+base="$(inventory)" orig="$(cat "$HOSTFILE")"
+run_s --yes
+t_rc1 "the cutover is refused"
+t_out "… before anything changed" "cannot be recorded for the way back — nothing changed"
+t_eq "no link changed" "$base" "$(inventory)"
+t_true "the host file is untouched" host_file_is "$orig"
+t_true "no journal was started" no_journal
+rm -f "$DOT/zsh/.config/$nl_name"
+
 section "lock: a pid in the state decides nothing (a reused pid that looks like stow-to-hm)"
 new_home lockpid
 base="$(inventory)"
@@ -1490,7 +1545,7 @@ zim_init() { # <PATH> — init.zsh as zimfw would generate it from the real .zim
         homebrew) file=modules/homebrew ;;
         asdf) file=modules/shims ;;
         joke/zim-starship) file=modules/zim-starship ;;
-        $HOME/.config/zim-modules/nix-homebrew) file=../zim-modules/nix-homebrew ;;
+        $HOME/.dotfiles/zsh/.config/zim-modules/nix-homebrew) file=../zim-modules/nix-homebrew ;;
         *) return 0 ;;
       esac
       file="source \"\${HOME}/.config/zim/$file/init.zsh\""

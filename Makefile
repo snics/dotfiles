@@ -63,7 +63,11 @@ install: ## Install Homebrew and all packages from Brewfile
 
 # ── Link / Unlink ──────────────────────────────────────
 
-link: link-cli link-gui ## Symlink all stow packages (CLI on all platforms, GUI on macOS only)
+# Sequential like `just link`: with prerequisites, `make -k -j` would stow the GUI packages while
+# the CLI step fails.
+link: ## Symlink all stow packages (CLI on all platforms, GUI on macOS only)
+	@$(MAKE) --no-print-directory -S -f $(SELF) link-cli && \
+		$(MAKE) --no-print-directory -S -f $(SELF) link-gui
 
 link-cli: ## Symlink CLI packages (universal)
 	@bash $(GUARD) stow "make link-cli" $(CLI_PACKAGES)

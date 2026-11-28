@@ -56,7 +56,9 @@ DARWIN_REBUILD="${DARWIN_REBUILD:-/run/current-system/sw/bin/darwin-rebuild}"
 STORE="${NIX_STORE_DIR:-/nix/store}"
 # nix-darwin points it at the system its activation finished (the last step of `activate`).
 CURRENT_SYSTEM="${STOW_TO_HM_CURRENT_SYSTEM:-/run/current-system}"
-STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/stow-to-hm"
+# Fixed per home, never from XDG_STATE_HOME: a second run with another value would take a
+# different lock and journal and could run over a pending switch.
+STATE_DIR="$HOME/.local/state/stow-to-hm"
 # Unstowed as well, although Home Manager links nothing of it: claude's only Stow link is the
 # accidental ~/mcp-servers.json (_install/claude.sh merges that file from the checkout).
 EXTRA_PACKAGES=(claude)
@@ -74,7 +76,7 @@ MANIFEST="" JOURNAL="" LOGFILE="" HOST_ORIG="" HM_RECORD="" CREATED="" SWITCH_LO
 OP="" PHASE="" UNDO="" HOST_ORIG_KIND="" STARTED="" BEFORE="" PUBLISH_TMP="" SIGNALLED="" RECOVERED=""
 LOCK="" LOCKED=0 SYSTEM_OUT="" SWITCH_RC=""
 J_OP="" J_PHASE="" J_UNDO="" J_HOST_ORIG="" J_STARTED="" J_BEFORE=""
-LINK_T=() LINK_S=() PACKAGES=() SCAN_P=() SCAN_R=() SCAN_D=() SCAN_K=() PROBLEMS=() M_P=() M_R=() M_D=() M_K=()
+LINK_TARGET="" LINK_T=() LINK_S=() PACKAGES=() SCAN_P=() SCAN_R=() SCAN_D=() SCAN_K=() PROBLEMS=() M_P=() M_R=() M_D=() M_K=()
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 warn() { echo "WARNING: $*" >&2; }
@@ -161,7 +163,7 @@ ensure_state_dir() {
   [ ! -L "$STATE_DIR" ] && [ -O "$STATE_DIR" ]
 }
 
-nix_eval() { "$NIX" "${NIXF[@]}" eval --raw "$@"; }
+nix_eval() { "$NIX" "${NIXF[@]}" eval --raw "$@" 9>&-; }
 
 evaluate_host() {
   local out role known
@@ -292,6 +294,16 @@ is_stow_link() { # <pkg> <rel>
 # and collects its links in SCAN_P/SCAN_R/SCAN_D/SCAN_K (package, path below $HOME, link target,
 # kind: "fold" when Stow linked a directory of the package whole, else "link"). Unlike `stow -D`
 # it ignores the ignore lists, so it also finds links an older Stow run made.
+# A link target byte for byte: `readlink -n` (BSD and GNU) adds no newline, and the x keeps the
+# command substitution from stripping newlines that belong to the target. macOS's plain readlink is
+# ambiguous here: it adds a newline only when the target does not already end in one.
+# Sets LINK_TARGET (a variable: a caller's $(...) would strip trailing newlines again).
+exact_readlink() {
+  local t
+  t="$(readlink -n -- "$1" && printf x)" || return 1
+  LINK_TARGET="${t%x}"
+}
+
 scan_dir() { # <pkg> <dir below the package, "" for its root>
   local pkg="$1" dir="$2" base item name rel
   base="$DOTFILES/$pkg${dir:+/$dir}"
@@ -301,7 +313,8 @@ scan_dir() { # <pkg> <dir below the package, "" for its root>
     case "$name" in .git | .stow-local-ignore) continue ;; esac
     rel="${dir:+$dir/}$name"
     if is_stow_link "$pkg" "$rel"; then
-      SCAN_P+=("$pkg") SCAN_R+=("$rel") SCAN_D+=("$(readlink "$HOME/$rel")")
+      exact_readlink "$HOME/$rel" || LINK_TARGET=""
+      SCAN_P+=("$pkg") SCAN_R+=("$rel") SCAN_D+=("$LINK_TARGET")
       if [ -d "$item" ] && [ ! -L "$item" ]; then SCAN_K+=("fold"); else SCAN_K+=("link"); fi
     elif [ -d "$item" ] && [ ! -L "$item" ] && [ -d "$HOME/$rel" ] && [ ! -L "$HOME/$rel" ]; then
       scan_dir "$pkg" "$rel"
@@ -696,7 +709,7 @@ build_system() {
   local out
   if [ "$BUILD" -eq 1 ]; then
     info "Building $HOST (nothing is activated yet)…"
-    out="$("$NIX" "${NIXF[@]}" build --no-link --print-out-paths "$FLAKE#darwinConfigurations.$HOST.system")" ||
+    out="$("$NIX" "${NIXF[@]}" build --no-link --print-out-paths "$FLAKE#darwinConfigurations.$HOST.system" 9>&-)" ||
       die "the build failed"
   else
     out="$(nix_eval "$FLAKE#darwinConfigurations.$HOST.system.outPath")" ||
@@ -760,7 +773,13 @@ run_switch() {
   ensure_state_dir || die "cannot use $STATE_DIR"
   log="$(mktemp "$STATE_DIR/.switch.XXXXXX")" || die "cannot create a log file in $STATE_DIR"
   set +e
-  sudo -H "$DARWIN_REBUILD" switch --flake "$FLAKE#$HOST" 2>&1 | tee "$log"
+  # The subshell is the lock's supervisor: it keeps fd 9 and waits for sudo, so the lock lasts as
+  # long as the activation even if this script is killed or the activation closes its output
+  # (`exit` after sudo stops bash from exec-ing sudo in its place). tee does not hold the lock.
+  (
+    sudo -H "$DARWIN_REBUILD" switch --flake "$FLAKE#$HOST" 2>&1
+    exit $?
+  ) | tee "$log" 9>&-
   rc=${PIPESTATUS[0]}
   set -e
   SWITCH_RC="$rc"
