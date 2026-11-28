@@ -42,23 +42,9 @@ jobs:
           done < <(git ls-files '*.zsh' zsh/.zshrc zsh/.zprofile zsh/.zshenv zsh/.config/zim/.zimrc)
           exit "$fail"
 
+      # Zed and Cursor read JSONC (comments, trailing commas); the rest must be strict JSON.
       - name: Validate JSON configs
-        run: |
-          echo "==> Checking JSON syntax..."
-          errors=0
-          while IFS= read -r f; do
-            if ! python3 -m json.tool "$f" > /dev/null 2>&1; then
-              echo "  FAIL: $f"
-              errors=$((errors + 1))
-            else
-              echo "  OK: $f"
-            fi
-          done < <(find . -name '*.json' -not -path './.git/*' -not -path './node_modules/*')
-          if [ "$errors" -gt 0 ]; then
-            echo "$errors JSON file(s) invalid"
-            exit 1
-          fi
-          echo "All JSON files valid."
+        run: python3 _test/validate-json.py
 
       - name: Validate TOML configs
         run: |
