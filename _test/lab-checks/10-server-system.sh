@@ -19,8 +19,10 @@ check "macOS updates require a manual install" "test \"\$(defaults read /Library
 check "critical updates install automatically" "test \"\$(defaults read /Library/Preferences/com.apple.SoftwareUpdate CriticalUpdateInstall)\" = 1"
 check "security configuration data installs automatically" "test \"\$(defaults read /Library/Preferences/com.apple.SoftwareUpdate ConfigDataInstall)\" = 1"
 
-check "SSH rejects root login" "sudo -n /usr/sbin/sshd -T | grep -Fxq 'permitrootlogin no'"
-check "SSH allows only $HOST_USER" "test \"\$(sudo -n /usr/sbin/sshd -T | awk '\$1 == \"allowusers\"')\" = 'allowusers $HOST_USER'"
+# sshd -T prints keywords in lower case on macOS 26 and in CamelCase from
+# OpenSSH 10.5 (macOS 27): compare them case-insensitively.
+check "SSH rejects root login" "sudo -n /usr/sbin/sshd -T | grep -Fixq 'permitrootlogin no'"
+check "SSH allows only $HOST_USER" "test \"\$(sudo -n /usr/sbin/sshd -T | awk 'tolower(\$1) == \"allowusers\" { \$1 = \"allowusers\"; print }')\" = 'allowusers $HOST_USER'"
 # Password SSH stays on only until the host's user has a fleet key (nix/keys/ssh/<user>/*.pub).
 srv_fleet_keys=no
 for srv_pub in "$REPO/nix/keys/ssh/$HOST_USER"/*.pub; do
@@ -28,9 +30,9 @@ for srv_pub in "$REPO/nix/keys/ssh/$HOST_USER"/*.pub; do
 done
 if [[ "$srv_fleet_keys" == yes ]]; then
   check "SSH refuses passwords once $HOST_USER has fleet keys" \
-    "sudo -n /usr/sbin/sshd -T | grep -Fxq 'passwordauthentication no' && sudo -n /usr/sbin/sshd -T | grep -Fxq 'kbdinteractiveauthentication no'"
+    "sudo -n /usr/sbin/sshd -T | grep -Fixq 'passwordauthentication no' && sudo -n /usr/sbin/sshd -T | grep -Fixq 'kbdinteractiveauthentication no'"
 else
-  check "SSH password authentication is available before adding fleet keys" "sudo -n /usr/sbin/sshd -T | grep -Fxq 'passwordauthentication yes'"
+  check "SSH password authentication is available before adding fleet keys" "sudo -n /usr/sbin/sshd -T | grep -Fixq 'passwordauthentication yes'"
 fi
 check "fleet sudoers grants passwordless fleet-apply only" \
   "test \"\$(sudo -n awk '/^[[:space:]]*#/ { next } /NOPASSWD[[:space:]]*:/' /etc/sudoers.d/10-nix-darwin-extra-config)\" = '$HOST_USER ALL=(root) NOPASSWD: /run/current-system/sw/bin/fleet-apply'"
