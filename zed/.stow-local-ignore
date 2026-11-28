@@ -1,2 +1,4 @@
-# Documentation (keep in repo, don't symlink)
+# Documentation (keep in repo, don't symlink). A local ignore list replaces the global one, so
+# the README is listed here too (an older Stow run linked it as ~/README.md).
+^/README.*
 AGENTS\.md

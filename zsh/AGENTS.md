@@ -33,7 +33,9 @@ zsh/
     ├── bat/                  # bat (cat replacement) config
     ├── btop/                 # btop system monitor config
     ├── starship.toml         # Starship prompt config
-    └── yazi/                 # yazi file manager config
+    ├── yazi/                 # yazi file manager config
+    ├── zim/.zimrc            # Zim module list (order matters)
+    └── zim-modules/          # Local Zim modules: bat, eza, just, nix-homebrew
 ```
 
 ## Loading Order
@@ -43,6 +45,11 @@ zsh/
   1. conf.d/00-init.zsh       ← Explicit source (before Zimfw)
   2. Homebrew shellenv
   3. Zimfw init               ← Plugin manager
+     nix-homebrew Macs: the local module .config/zim-modules/nix-homebrew, right
+     after Zim's homebrew module (`--if _nix_homebrew`), puts Homebrew's bin/sbin
+     back behind the Nix profiles before later modules resolve their tools
+     (starship, zoxide, …); it also drops a zim-starship cache that calls
+     Homebrew's starship. Elsewhere it is not loaded.
   4. conf.d/[1-9]*.zsh        ← Glob loop (after Zimfw, sorted by number)
 ```
 

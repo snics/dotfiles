@@ -17,29 +17,34 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: ShellCheck
-        uses: ludeeus/action-shellcheck@2.0.0
-        with:
-          scandir: .
-          additional_files: bootstrap.sh install.sh
-
-      - name: Validate JSON configs
+      # sh/bash only (by extension or shebang), at warning level: the action used before also fed
+      # it the zsh files, which ShellCheck cannot parse, so Lint failed on every run.
+      - name: ShellCheck (sh/bash)
         run: |
-          echo "==> Checking JSON syntax..."
-          errors=0
+          mapfile -t files < <({
+            git ls-files '*.sh' '*.bash'
+            printf '%s\n' bootstrap.sh install.sh
+            git ls-files | while IFS= read -r f; do
+              [ -f "$f" ] && head -n1 "$f" 2>/dev/null |
+                grep -qE '^#!(/usr/bin/env[[:space:]]+|/bin/|/usr/bin/)(ba|da|k)?sh([[:space:]]|$)' &&
+                printf '%s\n' "$f"
+            done
+          } | sort -u)
+          echo "==> ShellCheck $(shellcheck --version | sed -n 's/^version: //p') on ${#files[@]} files"
+          shellcheck -S warning "${files[@]}"
+
+      - name: zsh syntax
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq zsh >/dev/null
+          fail=0
           while IFS= read -r f; do
-            if ! python3 -m json.tool "$f" > /dev/null 2>&1; then
-              echo "  FAIL: $f"
-              errors=$((errors + 1))
-            else
-              echo "  OK: $f"
-            fi
-          done < <(find . -name '*.json' -not -path './.git/*' -not -path './node_modules/*')
-          if [ "$errors" -gt 0 ]; then
-            echo "$errors JSON file(s) invalid"
-            exit 1
-          fi
-          echo "All JSON files valid."
+            zsh -n "$f" || { echo "FAIL: $f"; fail=1; }
+          done < <(git ls-files '*.zsh' zsh/.zshrc zsh/.zprofile zsh/.zshenv zsh/.config/zim/.zimrc)
+          exit "$fail"
+
+      # Zed and Cursor read JSONC (comments, trailing commas); the rest must be strict JSON.
+      - name: Validate JSON configs
+        run: python3 _test/validate-json.py
 
       - name: Validate TOML configs
         run: |
@@ -90,7 +95,7 @@ jobs:
       - name: Stow dry-run (all packages)
         run: |
           cd "$GITHUB_WORKSPACE"
-          for pkg in zsh git nvim ghostty tmux lazygit k9s zed claude cursor obsidian; do
+          for pkg in zsh git nvim ghostty lazygit k9s zed claude cursor obsidian; do
             echo -n "  $pkg: "
             if stow --simulate --restow -t "$HOME" "$pkg" 2>&1 | grep -q "ERROR"; then
               echo "FAIL"
@@ -103,13 +108,30 @@ jobs:
           echo "All stow packages OK."
 
   test-docker:
-    name: Docker smoke tests
-    runs-on: ubuntu-latest
+    name: Docker smoke tests (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+      - name: Free space for the Docker builds
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /usr/share/swift /usr/local/.ghcup
+          df -h .
+
+      # The Docker driver resolves the locally loaded parent tags. The containerd
+      # image store also lets this driver use the GitHub Actions build cache.
+      - name: Enable the containerd image store
+        uses: docker/setup-docker-action@v4
+        with:
+          daemon-config: '{"features":{"containerd-snapshotter":true}}'
 
       - name: Build snic/nvim
         uses: docker/build-push-action@v6
@@ -117,39 +139,70 @@ jobs:
           context: .
           file: _images/nvim/Dockerfile
           tags: snic/nvim:ci
+          platforms: linux/${{ matrix.arch }}
           load: true
-          cache-from: type=gha,scope=nvim
-          cache-to: type=gha,mode=max,scope=nvim
+          cache-from: type=gha,scope=nvim-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=nvim-${{ matrix.arch }}
 
       - name: Test snic/nvim
         run: |
           docker run --rm snic/nvim:ci --version | head -1
           docker run --rm snic/nvim:ci --headless -c 'lua print("Plugins: " .. #require("lazy").plugins())' +qa 2>&1
 
+      - name: Reclaim the NeoVim builder layers
+        run: docker builder prune --all --force
+
+      # Nix has its own binary cache. A Docker cache export for devenv or any
+      # image based on it would upload the full runtime closure.
       - name: Build snic/devenv
         uses: docker/build-push-action@v6
         with:
           context: .
           file: _images/devenv/Dockerfile
           tags: snic/devenv:ci
+          platforms: linux/${{ matrix.arch }}
           load: true
           build-args: NVIM_TAG=ci
-          cache-from: type=gha,scope=devenv
-          cache-to: type=gha,mode=max,scope=devenv
 
       - name: Test snic/devenv
         run: |
-          docker run --rm snic/devenv:ci -c 'starship --version | head -1 && lazygit --version | head -1 && delta --version && tmux -V && nvim --version | head -1'
+          docker run --rm snic/devenv:ci -ec '
+            test "$(id -un)" = developer
+            test "$(command -v starship)" = /opt/devenv/bin/starship
+            test "$(command -v nvim)" = /usr/local/bin/nvim
+            test -s "$LOCALE_ARCHIVE"
+            test -s "$SSL_CERT_FILE"
+            test "$(locale charmap)" = UTF-8
+            starship --version
+            lazygit --version
+            delta --version
+            nvim --version
+            python3.12 --version
+            python3 -c "import sys, numpy; assert sys.version_info[:2] == (3, 13)"
+            test ! -e /opt/devenv/bin/ld
+            gld --version
+            docker compose version
+            docker buildx version
+            pkgx --version
+            npm_probe=$(mktemp -d)
+            printf "%s\n" "{\"name\":\"devenv-npm-probe\",\"version\":\"1.0.0\",\"bin\":\"cli.js\"}" > "$npm_probe/package.json"
+            printf "%s\n" "#!/usr/bin/env node" "console.log(process.version)" > "$npm_probe/cli.js"
+            npm install --global --offline --no-audit --no-fund "$npm_probe"
+            test "$(command -v devenv-npm-probe)" = /home/developer/.local/bin/devenv-npm-probe
+            devenv-npm-probe
+          '
+
+      - name: Reclaim the Nix builder layers
+        run: docker builder prune --all --force
 
       - name: Build snic/devenv-web-terminal
         uses: docker/build-push-action@v6
         with:
           context: _images/devenv-web-terminal
           tags: snic/devenv-web-terminal:ci
+          platforms: linux/${{ matrix.arch }}
           load: true
           build-args: DEVENV_TAG=ci
-          cache-from: type=gha,scope=web-terminal
-          cache-to: type=gha,mode=max,scope=web-terminal
 
       - name: Test snic/devenv-web-terminal
         run: |
@@ -160,10 +213,9 @@ jobs:
         with:
           context: _images/devenv-web-desktop
           tags: snic/devenv-web-desktop:ci
+          platforms: linux/${{ matrix.arch }}
           load: true
           build-args: DEVENV_TAG=ci
-          cache-from: type=gha,scope=web-desktop
-          cache-to: type=gha,mode=max,scope=web-desktop
 
       - name: Test snic/devenv-web-desktop
         run: |

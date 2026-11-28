@@ -5,9 +5,14 @@ zmodule run-help
 zmodule archive
 zmodule direnv --if-command direnv
 zmodule magic-enter
-zmodule homebrew --if-command brew
+if (( $+commands[brew] )); then
+  zmodule homebrew --if-command brew
+  # nix-homebrew Macs: the Nix profiles back in front of Homebrew before the modules below run
+  # From the checkout: a Stow home from before this module has no ~/.config/zim-modules link yet.
+  zmodule ~/.dotfiles/zsh/.config/zim-modules/nix-homebrew --if _nix_homebrew
+fi
 zmodule asdf --if-command asdf  # after homebrew so shims take precedence
-zmodule k
+zmodule k --if-command kubectl
 
 # Completions and syntax highlighting
 zmodule zsh-users/zsh-syntax-highlighting

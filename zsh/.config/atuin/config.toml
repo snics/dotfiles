@@ -175,6 +175,7 @@ common_subcommands = [
   "dlv",
   "dprint",
   "op",
+  "sops",
   "oxfmt",
   "sesh",
   "taplo",
@@ -190,6 +191,14 @@ common_subcommands = [
   "pdfcraft-cli",
   "photocraft-cli",
   "figcraft-cli",
+  # Nix & macOS fleet
+  "nix",
+  "nh",
+  "darwin-rebuild",
+  "colima",
+  "tart",
+  "tailscale",
+  "aerospace",
   # Hardware
   "ykman",
   "zapp",
@@ -236,8 +245,7 @@ ignored_commands = [
   # AI agents (interactive sessions)
   "claude",
   "codex",
-  "gemini",
-  "kimi",
+  "agy",
   "herdr",
   "herdrctx",
   # System monitors

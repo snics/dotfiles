@@ -1,12 +1,12 @@
 # The following lines were added by Docker Desktop to add commands to your PATH.
-export PATH="$PATH:/Users/nico/.docker/bin"
+[[ -d "$HOME/.docker/bin" ]] && export PATH="$PATH:$HOME/.docker/bin"
 # End of Docker Desktop section.
 
 # Added by Toolbox App
 export PATH="$PATH:$HOME/Library/Application Support/JetBrains/Toolbox/scripts"
 
 # >>> Codex installer >>>
-export PATH="/Users/nico/.local/bin:$PATH"
+[[ -d "$HOME/.local/bin" ]] && export PATH="$HOME/.local/bin:$PATH"
 # <<< Codex installer <<<
 
 # herdr-lazy: declarative plugin list lives in the dotfiles repo (stowed copy at

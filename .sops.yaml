@@ -1,0 +1,21 @@
+# .sops.yaml — generated — do not edit.
+# Rendered by `just sops-config` (host-add, host-register and secrets-init run it too) from
+# nix/hosts/hosts.toml (host age keys) and nix/keys/admins.age (admin recipients): every
+# nix/secrets/<host>/<group>.yaml is encrypted to all admins plus that host's own key.
+creation_rules:
+  - path_regex: nix/secrets/pikachu/[^/]+\.yaml$
+    key_groups:
+      - age:
+          - age1e5arhd65q5gn4fkfce97gslw0fmq0rxwagv0mkhfaxk7grzwt97sfp8tgu  # admin
+  - path_regex: nix/secrets/lab-mini/[^/]+\.yaml$
+    key_groups:
+      - age:
+          - age1e5arhd65q5gn4fkfce97gslw0fmq0rxwagv0mkhfaxk7grzwt97sfp8tgu  # admin
+  - path_regex: nix/secrets/lab-workstation/[^/]+\.yaml$
+    key_groups:
+      - age:
+          - age1e5arhd65q5gn4fkfce97gslw0fmq0rxwagv0mkhfaxk7grzwt97sfp8tgu  # admin
+  - path_regex: nix/secrets/mini-m5pro-24g-01/[^/]+\.yaml$
+    key_groups:
+      - age:
+          - age1e5arhd65q5gn4fkfce97gslw0fmq0rxwagv0mkhfaxk7grzwt97sfp8tgu  # admin
