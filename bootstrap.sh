@@ -37,18 +37,22 @@ parse_args() {
     done
 }
 
-# Whether <host> has a table in nix/hosts/hosts.toml — read as TOML ([pikachu], ["pikachu"] and
-# ['pikachu'] alike) by _install/fleet_registry.py, which also runs on the Command Line Tools'
-# Python 3.9 of a fresh Mac. Only without Python (or the helper): the table headers by pattern.
+# Whether <host> has a table in nix/hosts/hosts.toml: 0 yes, 1 no, 3 cannot tell. Read as TOML
+# ([pikachu], ["pikachu"], ['pikachu'], escapes) by _install/fleet_registry.py — with tomllib, or
+# on the Command Line Tools' Python 3.9 of a fresh Mac by its strict subset reader, which says
+# "cannot tell" (3) rather than guess. No Python or no helper: cannot tell either; Nix reads the
+# registry once bootstrap-nix.sh has installed it.
 registered() {
-    local py helper="$DOTFILES/_install/fleet_registry.py"
+    local py rc helper="$DOTFILES/_install/fleet_registry.py"
     [[ "$1" =~ $NAME_RE ]] || return 1
+    [[ -f "$helper" ]] || return 3
     for py in python3 /usr/bin/python3; do
-        if [[ ! -f "$helper" ]] || ! command -v "$py" >/dev/null 2>&1; then continue; fi
-        "$py" "$helper" --root "$DOTFILES" exists "$1" >/dev/null 2>&1
-        return
+        command -v "$py" >/dev/null 2>&1 || continue
+        rc=0
+        "$py" "$helper" --root "$DOTFILES" exists "$1" >/dev/null 2>&1 || rc=$?
+        case "$rc" in 0 | 1) return "$rc" ;; esac # 3: the next Python may have tomllib
     done
-    grep -Eq "^[[:space:]]*\[[[:space:]]*(\"$1\"|'$1'|$1)[[:space:]]*\][[:space:]]*(#.*)?$" "$DOTFILES/nix/hosts/hosts.toml" 2>/dev/null
+    return 3
 }
 
 # The Nix path needs macOS and a host from nix/hosts/hosts.toml; Homebrew + Stow stays the default
@@ -61,7 +65,17 @@ want_nix() {
         return 1
     fi
     [[ -n "$HOST" ]] || HOST="$(scutil --get LocalHostName 2>/dev/null || true)"
-    if ! registered "$HOST"; then
+    local reg=0
+    registered "$HOST" || reg=$?
+    if [[ "$reg" -eq 3 ]]; then
+        if [[ "$HOST_GIVEN" -ne 1 && "$CHOICE" != nix ]]; then
+            echo "==> Cannot read nix/hosts/hosts.toml before Nix (no Python >= 3.11 here) — Homebrew + Stow (for the Nix path: --host <name>)"
+            return 1
+        fi
+        echo "==> Cannot read nix/hosts/hosts.toml before Nix (no Python >= 3.11 here) — bootstrap-nix.sh checks $HOST once Nix is installed"
+        reg=0
+    fi
+    if [[ "$reg" -ne 0 ]]; then
         if [[ "$HOST_GIVEN" -eq 1 || "$CHOICE" == nix ]]; then
             die "'$HOST' is not in nix/hosts/hosts.toml — register it first (just host-add …, commit, push), or drop --host/--nix"
         fi

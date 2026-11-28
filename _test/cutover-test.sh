@@ -1115,33 +1115,61 @@ t_out "… as not installed" "(not installed)"
 zrun "$UPD; update no-such-target"
 t_rc1 "an unknown target fails update"
 
-section "bootstrap.sh: the registry is read as TOML"
+section "bootstrap.sh: the registry is read as TOML (0 registered, 1 not, 3 cannot tell)"
 BH="$TMP/boot/.dotfiles"
-mkdir -p "$BH/nix/hosts" "$BH/_install"
+mkdir -p "$BH/nix/hosts" "$BH/_install" "$TMP/notoml"
 cp "$REPO/_install/fleet_registry.py" "$BH/_install/"
+echo 'raise ImportError("tomllib blocked by cutover-test")' >"$TMP/notoml/tomllib.py"
 printf '%s\n' "['pikachu']" 'role = "workstation"' 'user = "nico"' '[ "lab-mini" ]  # vm' 'role = "server"' 'user = "admin"' \
   '[bare-host]' 'role = "server"' 'user = "admin"' '[[not-a-host]]' 'x = 1' >"$BH/nix/hosts/hosts.toml"
-sed -n '/^NAME_RE=/p;/^registered() {/,/^}/p' "$REPO/bootstrap.sh" >"$TMP/boot/lib.sh"
-for h in pikachu lab-mini bare-host; do
+sed -n '/^NAME_RE=/p;/^die() {/p;/^registered() {/,/^}/p;/^want_nix() {/,/^}/p' "$REPO/bootstrap.sh" >"$TMP/boot/lib.sh"
+reg() { # <host> [VAR=value…] — the exit status of bootstrap.sh's registered in RC
+  local h="$1"
+  shift
   set +e
-  DOTFILES="$BH" "$SH" -c 'source "$1"; registered "$2"' _ "$TMP/boot/lib.sh" "$h"
+  env DOTFILES="$BH" "$@" "$SH" -c 'source "$1"; registered "$2"' _ "$TMP/boot/lib.sh" "$h" >/dev/null 2>&1
   RC=$?
   set -e
-  t_rc0 "registered: $h"
+}
+for h in pikachu lab-mini bare-host; do
+  reg "$h"
+  t_eq "registered: $h" 0 "$RC"
 done
 for h in not-a-host nope Bad_Name; do
+  reg "$h"
+  t_eq "not registered: $h" 1 "$RC"
+done
+# No tomllib (blocked, the way a fresh Mac's Python 3.9 lacks it): the strict subset reader.
+reg lab-mini PYTHONPATH="$TMP/notoml"
+t_eq "without tomllib, a registry with [[…]] (beyond the subset): cannot tell" 3 "$RC"
+printf '%s\n' "['pikachu']" 'role = "workstation"' '["lab-mini"]  # escaped' 'role = "server"' \
+  '[ghost-mini]' 'loginwindowText = "x"' >"$BH/nix/hosts/hosts.toml"
+reg pikachu PYTHONPATH="$TMP/notoml"
+t_eq "without tomllib: registered: pikachu" 0 "$RC"
+reg lab-mini PYTHONPATH="$TMP/notoml"
+t_eq "without tomllib: an escaped table name is decoded (lab-mini)" 0 "$RC"
+reg nope PYTHONPATH="$TMP/notoml"
+t_eq "without tomllib: not registered: nope" 1 "$RC"
+printf '%s\n' '[ghost-2]' 'loginwindowText = """' '[evil-mini]' '"""' >>"$BH/nix/hosts/hosts.toml"
+reg evil-mini PYTHONPATH="$TMP/notoml"
+t_eq "without tomllib: a header inside a multi-line string — cannot tell, no guess" 3 "$RC"
+reg evil-mini
+t_eq "with tomllib: that header is no host" 1 "$RC"
+rm "$BH/_install/fleet_registry.py"
+reg pikachu
+t_eq "without the helper: cannot tell (no header pattern any more)" 3 "$RC"
+wn() { # <setup code> — bootstrap.sh's want_nix after it: exit status in RC, output in OUT
   set +e
-  DOTFILES="$BH" "$SH" -c 'source "$1"; registered "$2"' _ "$TMP/boot/lib.sh" "$h"
+  OUT="$(DOTFILES="$BH" "$SH" -c 'source "$1"; eval "$2"; want_nix' _ "$TMP/boot/lib.sh" "$1" 2>&1 </dev/null)"
   RC=$?
   set -e
-  t_rc1 "not registered: $h"
-done
-rm "$BH/_install/fleet_registry.py"
-set +e
-DOTFILES="$BH" "$SH" -c 'source "$1"; registered "$2"' _ "$TMP/boot/lib.sh" pikachu
-RC=$?
-set -e
-t_rc0 "registered without the helper (header pattern): ['pikachu']"
+}
+wn 'HOST="" HOST_GIVEN=0 CHOICE=""'
+t_rc1 "cannot tell, without --host/--nix: Homebrew + Stow"
+t_out "… saying how to take the Nix path" "for the Nix path: --host <name>"
+wn 'HOST=pikachu HOST_GIVEN=1 CHOICE=nix'
+t_rc0 "cannot tell, with --host pikachu --nix: on to bootstrap-nix.sh"
+t_out "… which checks the host once Nix is installed" "bootstrap-nix.sh checks pikachu once Nix is installed"
 
 # ── nix-homebrew Macs ────────────────────────────────────────────────────
 # A fake Homebrew prefix stands in for /opt/homebrew: the zsh files are tested as copies with
