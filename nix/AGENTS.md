@@ -52,8 +52,9 @@ Decisions and research: `_planning/nix-research/findings-2026-11-27.md`.
 - **Dotfile links on workstations** (`modules/home/base/dotfiles.nix`, runbook
   `_docs/workstation-cutover.md`). GNU Stow owns them until `just stow-to-hm` sets
   `manageLinks = true` in `hosts/<host>.nix`, switches and verifies (`just hm-to-stow` goes back;
-  both keep a recovery journal in `~/.local/state/stow-to-hm/`). Change the opt-in only with those
-  two. The read-only guard `modules/home/base/dotfiles-guard.sh` must stay the first step of every
+  both keep a recovery journal in `~/.local/state/stow-to-hm/`, closed only once the links verify
+  and `/run/current-system` is the system the run built, and run one at a time under its lock).
+  Change the opt-in only with those two. The read-only guard `modules/home/base/dotfiles-guard.sh` must stay the first step of every
   workstation activation — nix-darwin `preActivation` (`lib.mkBefore`,
   `modules/darwin/workstation/dotfiles-guard.nix`) and Home Manager's `dotfilesGuard` entry — so
   never add a writing step before it (before `writeBoundary` everything must be read-only). Servers
@@ -76,8 +77,8 @@ Decisions and research: `_planning/nix-research/findings-2026-11-27.md`.
 | `just lab-up` / `lab-snapshot` / `lab-reset` | Tart macOS VM "fresh Mac + official Nix installer" (Homebrew from the image is removed) |
 | `just lab-switch [host]` | Real `darwin-rebuild switch` over SSH (default `lab-mini`) |
 | `just lab-verify [host]` | Sources `_test/lab-checks/*.sh` (helpers `check`, `check_not`, `check_user`, `skip`) |
-| `_test/nix-lab.sh stow-rehearsal [host] [--rollback]` | pikachu's cutover on `lab-workstation` (`NIX_LAB_VM=nix-lab-ws`, after `reset`): Stow links, a switch that leaves them alone, a refused `manageLinks = true` switch that must change nothing, `stow-to-hm.sh` (switches itself); `--rollback` back again, compared link by link |
-| `just cutover-test` (`_test/cutover-test.sh`) | Offline: cutover/rollback/recovery journal, the guard, nix-homebrew zsh/`update`/just guards, bootstrap's TOML host check — throwaway homes, fake nix/sudo/darwin-rebuild, real GNU Stow. Run with `bash` and `/bin/bash` (3.2) |
+| `_test/nix-lab.sh stow-rehearsal [host] [--rollback] [--fold] [--fail-switch]` | pikachu's cutover on `lab-workstation` (`NIX_LAB_VM=nix-lab-ws`, after `reset`): Stow links, a switch that leaves them alone, a refused `manageLinks = true` switch that must change nothing, `stow-to-hm.sh` (switches itself), a plain switch after it; `--rollback` back again, compared link by link; `--fold` with `~/.config/btop` folded by Stow; `--fail-switch` breaks each direction's first switch (undo / switch pending, then the retry) |
+| `just cutover-test` (`_test/cutover-test.sh`) | Offline: cutover/rollback/recovery journal, pending switches, the lock, Stow folds, the guard, nix-homebrew zsh/`update`/just guards, bootstrap's TOML host check — throwaway homes, fake nix/sudo/darwin-rebuild, real GNU Stow. Run with `bash` and `/bin/bash` (3.2) |
 | `just nix-test` | All offline tests: `fleet-test`, `cutover-test`, server agents, Dock list sync |
 | `just nix-update` | Updates `flake.lock` (local Nix, else in the lab VM). On a nix-darwin Mac `update nix` does lock + switch of `~/.dotfiles/nix` (host resolved first, `sudo /run/current-system/sw/bin/darwin-rebuild`, fails loudly) |
 

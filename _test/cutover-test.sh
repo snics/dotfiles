@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016,SC2088 # code for child shells in single quotes; "~/…" is expected output
 # cutover-test — offline tests for the Stow ↔ Home Manager cutover and the guards around it:
-#   _install/stow-to-hm.sh                   cutover, rollback, --verify, recovery journal
+#   _install/stow-to-hm.sh                   cutover, rollback, --verify, recovery journal,
+#                                            pending switches, the lock, Stow folds
 #   nix/modules/home/base/dotfiles-guard.sh  the read-only check that opens every activation
-#   plus the nix-homebrew guards (zsh startup, `update`, just/make, install.sh, claude.sh),
-#   bootstrap's host detection, the packages' Stow ignore lists and the font-cask retirement.
+#   plus the nix-homebrew guards (zsh startup and Zim's PATH, `update`, just/make, install.sh,
+#   claude.sh), bootstrap's host detection, the packages' Stow ignore lists and the font-cask
+#   retirement.
 #
 # Every case runs in a throwaway $HOME with a small checkout in ~/.dotfiles: Stow packages with
 # the link shapes pikachu has (top-level files, a folded directory, files inside directories the
@@ -535,6 +537,15 @@ t_rc1 "the cutover fails"
 t_eq "no link changed" "$base" "$(inventory)"
 t_true "the host file is back byte for byte" host_file_is "$orig"
 t_true "nothing was switched" test ! -s "$LOGS/darwin-rebuild.log"
+
+section "cutover --no-build: the system it switches to is evaluated, not built"
+new_home nobuild
+run_s --yes --no-build
+t_rc0 "the cutover completes"
+t_grep "… with the evaluated out path of the system" "$LOGS/nix.log" "system.outPath"
+t_true "… and no build" test -z "$(grep '^build\| build ' "$LOGS/nix.log" || true)"
+t_eq "the evaluated system is the active one" "$(fake-system "$DOT/nix")" "$(active)"
+t_true "the journal is closed" no_journal
 
 section "cutover: sudo is refused"
 new_home nosudo
