@@ -20,19 +20,27 @@
 # nix/hosts/<host>.nix, swap the links, switch — sudo /run/current-system/sw/bin/darwin-rebuild
 # switch --flake <this checkout>/nix#<host> — and verify. A failure or Ctrl-C before the switch
 # puts everything back; after the switch the result stays when it verifies and is put back when not.
+# An operation is complete only when its links verify AND /run/current-system is the system it
+# built; until then its journal stays ("switch pending") and the next run switches again.
 #
 # State in ~/.local/state/stow-to-hm/ (never through symlinks; written via temp file + mv):
-#   <host>.links    the Stow links before the cutover. Written once per cutover → rollback cycle,
-#                   never overwritten (a new cycle archives it first); the rollback replays it
-#                   exactly, and --verify checks it while Stow owns the links.
+#   lock            one run at a time per home directory: a symlink whose target is the owner's
+#                   pid. Taken before any state is read, held through the final verification;
+#                   a killed run's lock (owner gone) is broken by the next run.
+#   <host>.links    the Stow links before the cutover — each a link or a fold (a directory Stow
+#                   linked whole). Written once per cutover → rollback cycle, never overwritten (a
+#                   new cycle archives it first); the rollback replays it exactly, and --verify
+#                   checks it while Stow owns the links.
 #   <host>.log      what every run did (append-only), including stray links a rerun removed.
-#   <host>.journal  exists only while an operation runs. A killed run leaves it behind: the next
-#                   run finishes that operation, `--rollback` undoes it; --verify fails meanwhile.
+#   <host>.journal  exists only while an operation runs or its switch is pending. A killed run
+#                   leaves it behind: the next run finishes that operation, the other direction
+#                   undoes it; --verify fails meanwhile.
 #
 # The copy-based configs (claude settings.json, clauth profiles.toml, t3 overlays) are never
 # linked or unlinked. Env: STOW (the stow command, default `stow`). Test hooks
-# (_test/cutover-test.sh): DARWIN_REBUILD, NIX_STORE_DIR, STOW_TO_HM_TEST_SIGNAL_AT=<checkpoint>
-# with STOW_TO_HM_TEST_SIGNAL=INT|KILL (the script signals itself there). Written for /bin/bash 3.2.
+# (_test/cutover-test.sh): DARWIN_REBUILD, NIX_STORE_DIR, STOW_TO_HM_CURRENT_SYSTEM (default
+# /run/current-system), STOW_TO_HM_TEST_SIGNAL_AT=<checkpoint> with
+# STOW_TO_HM_TEST_SIGNAL=INT|KILL|STOP (the script signals itself there). Written for /bin/bash 3.2.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
@@ -43,6 +51,8 @@ TAB="$(printf '\t')"
 STOW="${STOW:-stow}"
 DARWIN_REBUILD="${DARWIN_REBUILD:-/run/current-system/sw/bin/darwin-rebuild}"
 STORE="${NIX_STORE_DIR:-/nix/store}"
+# nix-darwin points it at the system its activation finished (the last step of `activate`).
+CURRENT_SYSTEM="${STOW_TO_HM_CURRENT_SYSTEM:-/run/current-system}"
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/stow-to-hm"
 # Unstowed as well, although Home Manager links nothing of it: claude's only Stow link is the
 # accidental ~/mcp-servers.json (_install/claude.sh merges that file from the checkout).
@@ -53,13 +63,15 @@ FORBIDDEN_SOURCE="claude/.claude/settings.json"
 # The opt-in line in nix/hosts/<host>.nix (pikachu.nix ships it as false).
 OPT_RE='^[^#]*my\.dotfiles\.manageLinks[[:space:]]*=[[:space:]]*(true|false)[[:space:]]*;'
 MANIFEST_V2='# stow-to-hm manifest v2'
+MANIFEST_V3='# stow-to-hm manifest v3'
 
 MODE=cutover HOST="" DRY_RUN=0 YES=0 BUILD=1 RESTOW=0
 NIX="" FLAKE="" IN_GIT=0 HOST_USER="" DOTFILES="" DOTFILES_REL="" MANAGE="" HOST_REL="" HOST_FILE=""
 MANIFEST="" JOURNAL="" LOGFILE="" HOST_ORIG="" HM_RECORD="" CREATED="" SWITCH_LOG="" MANIFEST_ERROR=""
-OP="" PHASE="" UNDO="" HOST_ORIG_KIND="" STARTED="" PUBLISH_TMP="" SIGNALLED="" RECOVERED=""
-J_OP="" J_PHASE="" J_UNDO="" J_HOST_ORIG="" J_PID="" J_STARTED=""
-LINK_T=() LINK_S=() PACKAGES=() SCAN_P=() SCAN_R=() SCAN_D=() PROBLEMS=() M_P=() M_R=() M_D=()
+OP="" PHASE="" UNDO="" HOST_ORIG_KIND="" STARTED="" BEFORE="" PUBLISH_TMP="" SIGNALLED="" RECOVERED=""
+LOCK="" LOCKED=0 SYSTEM_OUT=""
+J_OP="" J_PHASE="" J_UNDO="" J_HOST_ORIG="" J_PID="" J_STARTED="" J_BEFORE=""
+LINK_T=() LINK_S=() PACKAGES=() SCAN_P=() SCAN_R=() SCAN_D=() SCAN_K=() PROBLEMS=() M_P=() M_R=() M_D=() M_K=()
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 warn() { echo "WARNING: $*" >&2; }
@@ -270,8 +282,9 @@ is_stow_link() { # <pkg> <rel>
 }
 
 # Walks a package the way Stow mirrors it into $HOME — down through real directories only —
-# and collects its links in SCAN_P/SCAN_R/SCAN_D (package, path below $HOME, link target). Unlike
-# `stow -D` it ignores the ignore lists, so it also finds links an older Stow run made.
+# and collects its links in SCAN_P/SCAN_R/SCAN_D/SCAN_K (package, path below $HOME, link target,
+# kind: "fold" when Stow linked a directory of the package whole, else "link"). Unlike `stow -D`
+# it ignores the ignore lists, so it also finds links an older Stow run made.
 scan_dir() { # <pkg> <dir below the package, "" for its root>
   local pkg="$1" dir="$2" base item name rel
   base="$DOTFILES/$pkg${dir:+/$dir}"
@@ -282,6 +295,7 @@ scan_dir() { # <pkg> <dir below the package, "" for its root>
     rel="${dir:+$dir/}$name"
     if is_stow_link "$pkg" "$rel"; then
       SCAN_P+=("$pkg") SCAN_R+=("$rel") SCAN_D+=("$(readlink "$HOME/$rel")")
+      if [ -d "$item" ] && [ ! -L "$item" ]; then SCAN_K+=("fold"); else SCAN_K+=("link"); fi
     elif [ -d "$item" ] && [ ! -L "$item" ] && [ -d "$HOME/$rel" ] && [ ! -L "$HOME/$rel" ]; then
       scan_dir "$pkg" "$rel"
     fi
@@ -290,8 +304,50 @@ scan_dir() { # <pkg> <dir below the package, "" for its root>
 
 scan() {
   local pkg
-  SCAN_P=() SCAN_R=() SCAN_D=()
+  SCAN_P=() SCAN_R=() SCAN_D=() SCAN_K=()
   for pkg in "${PACKAGES[@]}"; do scan_dir "$pkg" ""; done
+}
+
+# Whether a dotfile target lies below ~/<rel>.
+targets_below() { # <rel>
+  local t
+  for t in "${LINK_T[@]}"; do case "$t" in "$1"/*) return 0 ;; esac; done
+  return 1
+}
+
+# A recorded Stow fold whose path Home Manager turned into a real directory (it links dotfile
+# targets below it). That directory may give way to the fold again once Home Manager's links are
+# gone: collects in PROBLEMS whatever else is in it — a file an app wrote, a symlink Home Manager
+# did not make, a directory off the targets' paths.
+check_fold_dir() { # <pkg> <fold> <dir: the fold or a directory below it>
+  local item name sub
+  for item in "$HOME/$3"/* "$HOME/$3"/.[!.]* "$HOME/$3"/..?*; do
+    [ -e "$item" ] || [ -L "$item" ] || continue
+    name="${item##*/}" sub="$3/$name"
+    if [ -L "$item" ] && is_hm_link "$item" && contains "$sub" "${LINK_T[@]}"; then
+      continue
+    elif [ -d "$item" ] && [ ! -L "$item" ] && targets_below "$sub"; then
+      check_fold_dir "$1" "$2" "$sub"
+    else
+      PROBLEMS+=("~/$sub is not one of Home Manager's links, but the Stow fold ~/$2 replaces its directory — move it into $DOTFILES/$1/$sub (where it lives with the fold) or away")
+    fi
+  done
+}
+
+# Removes the directories Home Manager made in place of the Stow fold ~/<fold> once its links are
+# gone: from each dotfile target below the fold up to the fold itself, rmdir only — a directory
+# that still holds anything stays (and the check after the replay names it).
+clear_fold_dir() { # <fold>
+  local t d
+  for t in "${LINK_T[@]}"; do
+    case "$t" in "$1"/*) ;; *) continue ;; esac
+    d="${t%/*}"
+    while :; do
+      if [ -d "$HOME/$d" ] && [ ! -L "$HOME/$d" ]; then rmdir -- "$HOME/$d" 2>/dev/null || break; fi
+      [ "$d" != "$1" ] || break
+      d="${d%/*}"
+    done
+  done
 }
 
 hm_link_count() {
@@ -336,8 +392,65 @@ log_event() { # <op> <text>
   if ! ensure_state_dir || ! record_line "$LOGFILE" "$(now)$TAB$1$TAB$2"; then warn "cannot write $LOGFILE"; fi
 }
 
+# ── Lock: one run at a time per home directory ───────────────────────────
+# The lock is a symlink whose target is the owner's pid: ln -s makes it atomically, owner
+# included. A lock whose owner is gone (a killed run) is stale; it is renamed away before it is
+# removed, so of two runs that find it stale only one breaks it.
+lock_owner_alive() { # <pid>
+  case "$1" in '' | *[!0-9]*) return 1 ;; esac
+  [ "$1" != "$$" ] || return 1
+  case "$(ps -p "$1" -o command= 2>/dev/null || true)" in *stow-to-hm*) return 0 ;; esac
+  return 1
+}
+
+lock_take() {
+  local owner stale tries=0
+  LOCK="$STATE_DIR/lock"
+  while :; do
+    # -n: never through a symlink to a directory. A real directory in the lock's place would
+    # take the link inside it instead — the check below catches that.
+    if ln -sn -- "$$" "$LOCK" 2>/dev/null; then
+      if [ "$(readlink "$LOCK" 2>/dev/null || true)" != "$$" ]; then
+        rm -f -- "$LOCK/$$"
+        die "$LOCK is not a lock of stow-to-hm — move it away"
+      fi
+      LOCKED=1
+      checkpoint locked
+      return 0
+    fi
+    tries=$((tries + 1))
+    [ "$tries" -le 10 ] || die "cannot take the lock $LOCK — move it away if no stow-to-hm run is working"
+    if [ ! -L "$LOCK" ]; then
+      [ ! -e "$LOCK" ] || die "$LOCK is not a lock of stow-to-hm — move it away"
+      continue # its owner just let go of it
+    fi
+    owner="$(readlink "$LOCK" 2>/dev/null || true)"
+    if lock_owner_alive "$owner"; then
+      die "another stow-to-hm run (pid $owner) is working on this home directory — wait for it to finish (nothing changed)"
+    fi
+    stale="$STATE_DIR/.lock.stale.$$"
+    rm -f -- "$stale"
+    mv -f -- "$LOCK" "$stale" 2>/dev/null || continue # another run broke it first
+    if [ "$(readlink "$stale" 2>/dev/null || true)" != "$owner" ]; then
+      # What moved is the fresh lock of a run that broke the stale one first: give it back.
+      ln -sn -- "$(readlink "$stale")" "$LOCK" 2>/dev/null || true
+      rm -f -- "$stale"
+      die "another stow-to-hm run started at the same moment — wait for it to finish (nothing changed)"
+    fi
+    rm -f -- "$stale"
+    log_event lock "broke the stale lock of pid ${owner:-?} (that run is gone)"
+  done
+}
+
+lock_release() {
+  [ "$LOCKED" -eq 1 ] || return 0
+  LOCKED=0
+  if [ "$(readlink "$LOCK" 2>/dev/null || true)" = "$$" ]; then rm -f -- "$LOCK"; fi
+}
+
 journal_text() {
-  printf 'op=%s\nphase=%s\nundo=%s\nhost_orig=%s\npid=%s\nstarted=%s\n' "$OP" "$PHASE" "$UNDO" "$HOST_ORIG_KIND" "$$" "$STARTED"
+  printf 'op=%s\nphase=%s\nundo=%s\nhost_orig=%s\npid=%s\nstarted=%s\nbefore=%s\n' \
+    "$OP" "$PHASE" "$UNDO" "$HOST_ORIG_KIND" "$$" "$STARTED" "$BEFORE"
 }
 
 journal_write() { # <op> <phase>
@@ -345,14 +458,16 @@ journal_write() { # <op> <phase>
   publish "$JOURNAL" journal 644 journal_text || die "cannot write the journal $JOURNAL"
 }
 
-journal_read() { # J_OP J_PHASE J_UNDO J_HOST_ORIG J_PID J_STARTED; 1 when no operation is in flight
+# J_OP J_PHASE J_UNDO J_HOST_ORIG J_PID J_STARTED J_BEFORE (the system that was active when the
+# first operation started; empty in a journal of an older version); 1 when there is none.
+journal_read() {
   local key value
-  J_OP="" J_PHASE="" J_UNDO="" J_HOST_ORIG="" J_PID="" J_STARTED=""
+  J_OP="" J_PHASE="" J_UNDO="" J_HOST_ORIG="" J_PID="" J_STARTED="" J_BEFORE=""
   [ -f "$JOURNAL" ] || return 1
   while IFS='=' read -r key value; do
     case "$key" in
       op) J_OP="$value" ;; phase) J_PHASE="$value" ;; undo) J_UNDO="$value" ;; host_orig) J_HOST_ORIG="$value" ;;
-      pid) J_PID="$value" ;; started) J_STARTED="$value" ;;
+      pid) J_PID="$value" ;; started) J_STARTED="$value" ;; before) J_BEFORE="$value" ;;
     esac
   done <"$JOURNAL"
   case "$J_OP:$J_UNDO:$J_HOST_ORIG" in
@@ -360,6 +475,7 @@ journal_read() { # J_OP J_PHASE J_UNDO J_HOST_ORIG J_PID J_STARTED; 1 when no op
     rollback:stow:absent | rollback:stow:saved | rollback:hm:absent | rollback:hm:saved) ;;
     *) die "the journal $JOURNAL is damaged — check the links by hand (stow-to-hm.sh --verify), then move it away" ;;
   esac
+  case "$J_BEFORE" in '' | /*) ;; *) die "the journal $JOURNAL is damaged (before=$J_BEFORE) — move it away" ;; esac
 }
 
 # Another run that is still alive owns the journal.
@@ -375,47 +491,72 @@ journal_close() {
   OP="" PHASE="" UNDO=""
 }
 
-describe_journal() { echo "an unfinished $J_OP of $HOST (phase $J_PHASE, started $J_STARTED)"; }
+describe_journal() {
+  if [ "$J_PHASE" = switch ]; then
+    echo "an unfinished $J_OP of $HOST (phase switch: the switch is pending; started $J_STARTED)"
+  else
+    echo "an unfinished $J_OP of $HOST (phase $J_PHASE, started $J_STARTED)"
+  fi
+}
 
-# The record of the Stow links: M_P/M_R/M_D. Returns 1 when there is none and 2 (MANIFEST_ERROR)
-# when it is damaged.
+# How to settle the journal's operation: finish it, or undo it with the other direction.
+settle_hint() {
+  if [ "$J_OP" = rollback ]; then
+    echo "finish it (just hm-to-stow) or undo it (just stow-to-hm)"
+  else
+    echo "finish it (just stow-to-hm) or undo it (just hm-to-stow)"
+  fi
+}
+
+# The record of the Stow links: M_P/M_R/M_D/M_K (package, path, link target, link|fold). Returns
+# 1 when there is none and 2 (MANIFEST_ERROR) when it is damaged. Records of older versions (v1,
+# v2: no kind column) get the kind from the checkout: a link to a directory of the package is a
+# fold.
 manifest_load() {
-  local line pkg rel dest extra n=0 header="" last=""
-  M_P=() M_R=() M_D=() MANIFEST_ERROR=""
+  local line pkg rel dest kind extra n=0 version="" last=""
+  M_P=() M_R=() M_D=() M_K=() MANIFEST_ERROR=""
   [ -f "$MANIFEST" ] || return 1
   while IFS= read -r line || [ -n "$line" ]; do
     n=$((n + 1))
-    [ "$n" -ne 1 ] || header="$line"
+    if [ "$n" -eq 1 ]; then
+      case "$line" in
+        "$MANIFEST_V3"*) version=3 ;;
+        "$MANIFEST_V2"*) version=2 ;;
+        '# Stow links of '*) version=1 ;; # the first version's format (written atomically, no end line)
+        *) MANIFEST_ERROR="$MANIFEST is not a stow-to-hm record — nothing changed"; return 2 ;;
+      esac
+    fi
     case "$line" in
       '#'*) last="$line"; continue ;;
       '') continue ;;
     esac
-    last=""
-    IFS="$TAB" read -r pkg rel dest extra <<<"$line"
+    last="" kind="" extra=""
+    if [ "$version" = 3 ]; then
+      IFS="$TAB" read -r pkg rel dest kind extra <<<"$line"
+    else
+      IFS="$TAB" read -r pkg rel dest extra <<<"$line"
+      if [ -d "$DOTFILES/$pkg/$rel" ] && [ ! -L "$DOTFILES/$pkg/$rel" ]; then kind="fold"; else kind="link"; fi
+    fi
+    case "$kind" in link | fold) ;; *) extra="${kind:-?}" ;; esac
     if [ -z "$dest" ] || [ -n "$extra" ] || ! [[ "$pkg" =~ $PKG_RE ]] || ! safe_rel "$rel"; then
       MANIFEST_ERROR="$MANIFEST is damaged (line $n: '$line') — nothing changed"
       return 2
     fi
-    M_P+=("$pkg") M_R+=("$rel") M_D+=("$dest")
+    M_P+=("$pkg") M_R+=("$rel") M_D+=("$dest") M_K+=("$kind")
   done <"$MANIFEST"
-  case "$header" in
-    "$MANIFEST_V2"*)
-      [ "$last" = "# end: ${#M_R[@]} entries" ] || {
-        MANIFEST_ERROR="$MANIFEST is cut short or edited (no '# end: ${#M_R[@]} entries' line) — nothing changed"
-        return 2
-      }
-      ;;
-    '# Stow links of '*) ;; # the first version's format (written atomically, no end line)
-    *) MANIFEST_ERROR="$MANIFEST is not a stow-to-hm record — nothing changed"; return 2 ;;
-  esac
+  if [ "$version" != 1 ] && [ "$last" != "# end: ${#M_R[@]} entries" ]; then
+    MANIFEST_ERROR="$MANIFEST is cut short or edited (no '# end: ${#M_R[@]} entries' line) — nothing changed"
+    return 2
+  fi
 }
 
 manifest_text() {
   local i=0
-  echo "$MANIFEST_V2 — the Stow links of $HOST before the Stow → Home Manager cutover ($(now))."
-  echo "# package<TAB>path below \$HOME<TAB>link target. Written once; _install/stow-to-hm.sh --rollback replays it exactly."
+  echo "$MANIFEST_V3 — the Stow links of $HOST before the Stow → Home Manager cutover ($(now))."
+  echo "# package<TAB>path below \$HOME<TAB>link target<TAB>link, or fold (a directory linked whole)."
+  echo "# Written once; _install/stow-to-hm.sh --rollback replays it exactly."
   while [ "$i" -lt "${#SCAN_R[@]}" ]; do
-    printf '%s\t%s\t%s\n' "${SCAN_P[$i]}" "${SCAN_R[$i]}" "${SCAN_D[$i]}"
+    printf '%s\t%s\t%s\t%s\n' "${SCAN_P[$i]}" "${SCAN_R[$i]}" "${SCAN_D[$i]}" "${SCAN_K[$i]}"
     i=$((i + 1))
   done
   echo "# end: ${#SCAN_R[@]} entries"
@@ -533,11 +674,32 @@ apply_opt_in() { # <true|false>
   read_links && [ "$MANAGE" = "$1" ] || die "nix/hosts/$HOST.nix does not evaluate to manageLinks = $1"
 }
 
+# The system this operation switches to (SYSTEM_OUT): built — nothing is activated yet — or, with
+# --no-build, only evaluated. The switch counts once /run/current-system is that system.
 build_system() {
-  [ "$BUILD" -eq 1 ] || return 0
-  info "Building $HOST (nothing is activated yet)…"
-  "$NIX" "${NIXF[@]}" build --no-link "$FLAKE#darwinConfigurations.$HOST.system" || die "the build failed"
+  local out
+  if [ "$BUILD" -eq 1 ]; then
+    info "Building $HOST (nothing is activated yet)…"
+    out="$("$NIX" "${NIXF[@]}" build --no-link --print-out-paths "$FLAKE#darwinConfigurations.$HOST.system")" ||
+      die "the build failed"
+  else
+    out="$(nix_eval "$FLAKE#darwinConfigurations.$HOST.system.outPath")" ||
+      die "cannot evaluate the system of $HOST — see the error above"
+  fi
+  case "$out" in
+    "$STORE"/*) SYSTEM_OUT="$out" ;;
+    *) die "the system of $HOST is '$out', not a path in $STORE" ;;
+  esac
 }
+
+active_system() { readlink "$CURRENT_SYSTEM" 2>/dev/null || true; }
+
+# The switch activated this operation's system: nix-darwin's activation got to its last step.
+switch_active() { [ -n "$SYSTEM_OUT" ] && [ "$(active_system)" = "$SYSTEM_OUT" ]; }
+
+# After an undo: the system active now is the one from before the first operation (a journal of
+# an older version did not record it — then the links decide alone, as they did there).
+start_active() { [ -z "$BEFORE" ] || [ "$(active_system)" = "$BEFORE" ]; }
 
 confirm() {
   local answer
@@ -634,19 +796,26 @@ remove_created_links() {
 }
 
 # Recreates the recorded Stow links on free paths below real directories; <record>=1 notes each
-# one in $CREATED first. Taken paths are left alone (check_stow_state reports them).
+# one in $CREATED first. A recorded fold takes back the directory Home Manager made in its place
+# once that is empty (Home Manager's links go first). Taken paths are left alone
+# (check_stow_state reports them).
 replay_manifest() { # <record: 0|1>
-  local i=0 rel dest link n=0
+  local i=0 rel dest link n=0 folded
   while [ "$i" -lt "${#M_R[@]}" ]; do
-    rel="${M_R[$i]}" dest="${M_D[$i]}" link="$HOME/${M_R[$i]}"
+    rel="${M_R[$i]}" dest="${M_D[$i]}" link="$HOME/${M_R[$i]}" folded=0
     i=$((i + 1))
     ancestors_real "$rel" || continue
+    if [ "${M_K[$((i - 1))]}" = fold ] && [ -d "$link" ] && [ ! -L "$link" ]; then
+      clear_fold_dir "$rel"
+      folded=1
+    fi
     if [ -L "$link" ] || [ -e "$link" ]; then continue; fi
     mkdir -p -- "$(dirname -- "$link")" || continue
     if [ "$1" -eq 1 ]; then record_line "$CREATED" "$rel$TAB$dest" || return 1; fi
     ln -s -- "$dest" "$link" || continue
     n=$((n + 1))
     if [ "$n" -eq 1 ]; then checkpoint replay; fi
+    if [ "$folded" -eq 1 ]; then checkpoint replay-fold; fi
   done
   info "Replayed $n recorded Stow link(s)"
 }
@@ -736,13 +905,14 @@ check_targets() { # <phase: before|after>
 
 # Before the rollback touches anything: every recorded path and the directories above it must
 # stay inside $HOME — real directories or missing (or Home Manager's dotfile links, which go
-# first) — and the path itself free, recorded already, or a dotfile link of Home Manager.
+# first) — and the path itself free, recorded already, or a dotfile link of Home Manager. A
+# recorded fold may also be a directory that holds nothing but Home Manager's links (it goes).
 check_replay_paths() {
-  local i=0 rel dest anc rest below_hm
+  local i=0 rel dest kind anc rest below_hm
   PROBLEMS=()
   if [ -L "$HOME" ] || [ ! -d "$HOME" ]; then PROBLEMS+=("\$HOME ($HOME) is not a real directory"); fi
   while [ "$i" -lt "${#M_R[@]}" ]; do
-    rel="${M_R[$i]}" dest="${M_D[$i]}"
+    rel="${M_R[$i]}" dest="${M_D[$i]}" kind="${M_K[$i]}"
     i=$((i + 1))
     anc="" rest="$rel" below_hm=0
     while :; do
@@ -764,6 +934,8 @@ check_replay_paths() {
       [ "$(readlink "$HOME/$rel")" != "$dest" ] || continue
       if is_hm_link "$HOME/$rel" && contains "$rel" "${LINK_T[@]}"; then continue; fi
       PROBLEMS+=("~/$rel links to $(readlink "$HOME/$rel"), the record to $dest — move it away")
+    elif [ "$kind" = fold ] && [ -d "$HOME/$rel" ] && targets_below "$rel"; then
+      check_fold_dir "${M_P[$((i - 1))]}" "$rel" "$rel"
     elif [ -e "$HOME/$rel" ]; then
       PROBLEMS+=("~/$rel exists — its recorded Stow link cannot go back; move it away")
     fi
@@ -810,6 +982,8 @@ check_stow_state() {
     i=$((i + 1))
     if ! ancestors_real "$rel"; then
       PROBLEMS+=("~/$rel: a directory above it is not a real one (recorded: $dest)")
+    elif [ ! -L "$HOME/$rel" ] && [ -d "$HOME/$rel" ] && [ "${M_K[$((i - 1))]}" = fold ]; then
+      PROBLEMS+=("~/$rel is a directory with something in it where the Stow fold goes (recorded: $dest) — move its content into $DOTFILES/${M_P[$((i - 1))]}/$rel or away")
     elif [ ! -L "$HOME/$rel" ]; then
       PROBLEMS+=("~/$rel is missing (recorded: $dest)")
     elif [ "$(readlink "$HOME/$rel")" != "$dest" ]; then
@@ -820,24 +994,41 @@ check_stow_state() {
 }
 
 # ── Recovery ─────────────────────────────────────────────────────────────
-# Back to Stow without a switch: Home Manager's links go, the recorded Stow links come back,
-# manageLinks = false.
+# The undo has put the links back on the side the host started on. The journal closes when the
+# system that was active then is active now. Otherwise a switch (of this run or of an earlier one
+# that this run took over) activated the other side's system: the journal stays — "switch
+# pending" — until a run's switch makes the active system match the links again.
+undone() { # <op> <what is back> <the run that switches this side>
+  local phase="$PHASE" again="just stow-to-hm"
+  [ "$1" != rollback ] || again="just hm-to-stow"
+  if start_active; then
+    log_event "$1" "undone"
+    journal_close
+    info "Back as before: $2."
+    if [ "$phase" = switch ]; then
+      echo "    The switch did not get through (transcript: $SWITCH_LOG). Fix its cause, then run $again again."
+    fi
+    return 0
+  fi
+  log_event "$1" "undone; switch pending ($(active_system) is active, not $BEFORE)"
+  [ "$phase" = switch ] || journal_write "$OP" switch
+  info "Back as before: $2."
+  warn "but the active system ($(active_system)) is not the one from before — a switch activated the other side's. The journal stays ($JOURNAL) until a switch activates this side again: run $3 (it switches and verifies)."
+  return 1
+}
+
+# Back to Stow without a switch: Home Manager's links go, the recorded Stow links come back
+# (folds included), manageLinks = false.
 undo_cutover() {
-  local mstat=0 phase="$PHASE"
+  local mstat=0
   warn "the ${OP:-cutover} did not finish — putting the Stow links and nix/hosts/$HOST.nix back"
   remove_hm_links
   manifest_load || mstat=$?
   if [ "$mstat" -eq 0 ]; then replay_manifest 0; elif [ "$mstat" -eq 2 ]; then warn "$MANIFEST_ERROR"; fi
   host_opt_in false || warn "could not set manageLinks = false in nix/hosts/$HOST.nix"
   if check_stow_state && read_links && [ "$MANAGE" = false ]; then
-    log_event "${OP:-cutover}" "undone"
-    journal_close
-    info "Back as before: Stow links the dotfiles of $HOST (manageLinks = false)."
-    if [ "$phase" = switch ]; then
-      echo "    The failed switch left a newer system generation; switch again once its cause is fixed:"
-      echo "    $(switch_command)"
-    fi
-    return 0
+    undone "${OP:-cutover}" "Stow links the dotfiles of $HOST (manageLinks = false)" "just hm-to-stow"
+    return
   fi
   echo "ERROR: could not put everything back:" >&2
   print_problems
@@ -854,10 +1045,8 @@ undo_rollback() {
   host_opt_in true || warn "could not set manageLinks = true in nix/hosts/$HOST.nix"
   # Stow links that were there before (strays of a rerun) may stay; the dotfile links must be HM's.
   if check_hm_state stray-ok && read_links && [ "$MANAGE" = true ]; then
-    log_event "${OP:-rollback}" "undone"
-    journal_close
-    info "Back as before: Home Manager links the dotfiles of $HOST (manageLinks = true)."
-    return 0
+    undone "${OP:-rollback}" "Home Manager links the dotfiles of $HOST (manageLinks = true)" "just stow-to-hm"
+    return
   fi
   echo "ERROR: could not put everything back:" >&2
   print_problems
@@ -865,18 +1054,37 @@ undo_rollback() {
   return 1
 }
 
+# The links verify and the system this operation built is active: the operation is complete.
+complete() { # <op> <switch exit status>
+  log_event "$1" "complete$([ "$2" -eq 0 ] || echo " (darwin-rebuild switch exit $2 after the activation)")"
+  journal_close
+  [ "$2" -ne 0 ] || return 0
+  warn "darwin-rebuild switch exited $2 (transcript: $SWITCH_LOG) after it had activated the new system"
+  echo "The $1 itself is complete (verified)." >&2
+  return 1
+}
+
+# The links verify, but the system this operation built is not active (the switch failed or was
+# interrupted before nix-darwin's activation finished): the journal stays at phase switch and
+# the next run switches again. The exit trap leaves it so.
+switch_pending() { # <op> <switch exit status> <what verified> <the run that switches again>
+  log_event "$1" "links verified; switch pending (darwin-rebuild switch exit $2; $SYSTEM_OUT is not active)"
+  RECOVERED=1
+  warn "the switch did not activate the new system of $HOST (darwin-rebuild switch exit $2; transcript: $SWITCH_LOG)"
+  echo "$3 (verified), but the system that goes with them is not active: the journal stays ($JOURNAL)" >&2
+  echo "and --verify fails until a switch activates it. Fix the cause, then run $4 again — it switches and verifies." >&2
+}
+
 # After the cutover's switch (any outcome): keep the result when it verifies, else go back.
 settle_cutover() { # <switch exit status>
   local rc="$1"
   if check_hm_state; then
-    log_event cutover "complete$([ "$rc" -eq 0 ] || echo " (darwin-rebuild switch exit $rc)")"
-    journal_close
-    if [ "$rc" -ne 0 ]; then
-      warn "darwin-rebuild switch failed (exit $rc; transcript: $SWITCH_LOG) after Home Manager had linked every dotfile path"
-      echo "The cutover itself is complete (verified). Fix the switch, then switch again: $(switch_command)" >&2
-      return 1
+    if switch_active; then
+      complete cutover "$rc"
+      return
     fi
-    return 0
+    switch_pending cutover "$rc" "Home Manager links every dotfile path of $HOST" "just stow-to-hm"
+    return 1
   fi
   echo "ERROR: after the switch (exit $rc; transcript: $SWITCH_LOG) Home Manager does not own every dotfile link:" >&2
   print_problems
@@ -889,17 +1097,14 @@ settle_cutover() { # <switch exit status>
 settle_rollback() { # <switch exit status>
   local rc="$1"
   if check_stow_state; then
-    log_event rollback "complete$([ "$rc" -eq 0 ] || echo " (darwin-rebuild switch exit $rc)")"
-    journal_close
-    if [ "$rc" -ne 0 ]; then
-      warn "darwin-rebuild switch failed (exit $rc; transcript: $SWITCH_LOG)"
-      echo "Stow links the dotfiles again all the same (verified): the switch only drops Home Manager's" >&2
-      echo "record of them. Fix the switch, then switch again: $(switch_command)" >&2
-      return 1
+    if switch_active; then
+      complete rollback "$rc"
+      return
     fi
-    return 0
+    switch_pending rollback "$rc" "Stow links the dotfiles of $HOST again" "just hm-to-stow"
+    return 1
   fi
-  echo "ERROR: after the switch (exit $rc) the recorded Stow links are not all in place:" >&2
+  echo "ERROR: after the switch (exit $rc; transcript: $SWITCH_LOG) the recorded Stow links are not all in place:" >&2
   print_problems
   undo_to_start || true
   return 1
@@ -920,7 +1125,7 @@ on_signal() {
 }
 
 # A failure or a signal while an operation is in flight: put things back (or keep a switched
-# result that verifies). The journal stays when that fails too.
+# result that verifies). The journal stays when that fails too. The lock goes last.
 on_exit() {
   local rc=$?
   trap '' INT TERM HUP
@@ -936,6 +1141,7 @@ on_exit() {
     esac
     [ "$rc" -ne 0 ] || rc=1
   fi
+  lock_release
   exit "$rc"
 }
 
@@ -953,17 +1159,18 @@ current_side() {
 }
 
 # Starts the journal. A failure goes back to the side the host was on before (UNDO); an
-# earlier, unfinished operation keeps its side and its copy of the host file — the state from
-# before it.
+# earlier, unfinished operation keeps its side, its copy of the host file and the system that
+# was active before it — the state from before it.
 begin_operation() { # <op>
   ensure_state_dir || die "cannot use $STATE_DIR"
   if journal_read; then
-    UNDO="$J_UNDO" HOST_ORIG_KIND="$J_HOST_ORIG" STARTED="$J_STARTED"
+    UNDO="$J_UNDO" HOST_ORIG_KIND="$J_HOST_ORIG" STARTED="$J_STARTED" BEFORE="$J_BEFORE"
     if [ "$HOST_ORIG_KIND" = saved ] && [ ! -f "$HOST_ORIG" ]; then HOST_ORIG_KIND=""; fi
     log_event "$1" "start (pid $$), taking over $(describe_journal)"
   else
     UNDO="$(current_side)"
     STARTED="$(now)"
+    BEFORE="$(active_system)"
     save_host_orig
     log_event "$1" "start (pid $$)"
   fi
@@ -1070,7 +1277,7 @@ EOF
 
 # ── Rollback ─────────────────────────────────────────────────────────────
 cmd_rollback() {
-  local opt taken="" mstat=0 rc=0
+  local opt taken="" mstat=0 rc=0 i folds=()
   setup_links
   if journal_read; then taken="$J_OP"; check_running; fi
   manifest_load || mstat=$?
@@ -1082,7 +1289,7 @@ cmd_rollback() {
       info "Taking over $(describe_journal): it changed only nix/hosts/$HOST.nix — putting it back"
       if [ "$DRY_RUN" -eq 1 ]; then info "Dry run — nothing changed."; return 0; fi
       confirm "Put nix/hosts/$HOST.nix back?"
-      OP=cutover PHASE=prepare UNDO="$J_UNDO" HOST_ORIG_KIND="$J_HOST_ORIG"
+      OP=cutover PHASE=prepare UNDO="$J_UNDO" HOST_ORIG_KIND="$J_HOST_ORIG" BEFORE="$J_BEFORE"
       [ "$HOST_ORIG_KIND" != saved ] || [ -f "$HOST_ORIG" ] || HOST_ORIG_KIND=""
       undo_to_start || exit 1
       return 0
@@ -1100,6 +1307,11 @@ cmd_rollback() {
     exit 1
   fi
   [ "$RESTOW" -eq 0 ] || require_stow
+  i=0
+  while [ "$i" -lt "${#M_R[@]}" ]; do
+    if [ "${M_K[$i]}" = fold ] && [ -d "$HOME/${M_R[$i]}" ] && [ ! -L "$HOME/${M_R[$i]}" ]; then folds+=("${M_R[$i]}"); fi
+    i=$((i + 1))
+  done
 
   info "Home Manager → Stow on $HOST (user $HOST_USER, checkout $DOTFILES)"
   [ -z "$taken" ] || echo "    Takes over:          $(describe_journal)"
@@ -1111,6 +1323,7 @@ cmd_rollback() {
   fi
   echo "    nix/hosts/$HOST.nix: manageLinks ${opt:-unset} → false"
   echo "    Switch:              $(switch_command)"
+  list "Stow folds back in place of the directories Home Manager made (emptied of its links, then removed):" ${folds[@]+"${folds[@]}"}
   if [ "$DRY_RUN" -eq 1 ]; then info "Dry run — nothing changed."; return 0; fi
   confirm "Hand the dotfile links of $HOST back to Stow and switch?"
   sudo_check
@@ -1146,7 +1359,7 @@ cmd_verify() {
   setup_links
   PROBLEMS=()
   if journal_read; then
-    PROBLEMS+=("$(describe_journal) — finish it (just stow-to-hm) or undo it (just hm-to-stow)")
+    PROBLEMS+=("$(describe_journal) — $(settle_hint)")
   else
     manifest_load || mstat=$?
     if [ "$mstat" -eq 2 ]; then
@@ -1180,6 +1393,15 @@ main() {
   trap 'on_signal TERM' TERM
   trap 'on_signal HUP' HUP
   preflight
+  # One run at a time per home directory, from before any state is read until the exit trap has
+  # verified and settled. --verify and --dry-run write no state: without a state directory no
+  # run can be working, so they only wait for one where it exists.
+  if [ "$MODE" = verify ] || [ "$DRY_RUN" -eq 1 ]; then
+    if [ -d "$STATE_DIR" ]; then lock_take; fi
+  else
+    ensure_state_dir || die "cannot use $STATE_DIR"
+    lock_take
+  fi
   evaluate_host
   case "$MODE" in
     cutover) cmd_cutover ;;
