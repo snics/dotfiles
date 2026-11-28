@@ -54,13 +54,13 @@ link: link-cli link-gui
 
 # Symlink CLI packages (universal — works on macOS, Linux, containers)
 link-cli:
-    @bash {{ GUARD }} stow "just link-cli"
+    @bash {{ GUARD }} stow "just link-cli" {{ CLI_PACKAGES }}
     @echo "==> Linking CLI dotfiles..."
     @cd {{ DOTFILES }} && stow --restow -t "$HOME" {{ CLI_PACKAGES }}
 
 # Symlink GUI packages (macOS only — no-op on Linux)
 link-gui:
-    @bash {{ GUARD }} stow "just link-gui"
+    @bash {{ GUARD }} stow "just link-gui" {{ GUI_PACKAGES }}
     @if [[ "$(uname -s)" == "Darwin" ]]; then \
         echo "==> Linking GUI dotfiles..."; \
         cd {{ DOTFILES }} && stow --restow -t "$HOME" {{ GUI_PACKAGES }}; \
@@ -70,7 +70,7 @@ link-gui:
 
 # Remove all symlinks
 unlink:
-    @bash {{ GUARD }} stow "just unlink"
+    @bash {{ GUARD }} stow "just unlink" {{ ALL_PACKAGES }}
     @echo "==> Unlinking dotfiles..."
     @cd {{ DOTFILES }} && stow --delete -t "$HOME" {{ ALL_PACKAGES }}
 
@@ -81,47 +81,47 @@ relink: link
 
 # Link zsh config
 zsh:
-    @bash {{ GUARD }} stow "just zsh"
+    @bash {{ GUARD }} stow "just zsh" zsh
     @cd {{ DOTFILES }} && stow --restow -t "$HOME" zsh
 
 # Link git config
 git:
-    @bash {{ GUARD }} stow "just git"
+    @bash {{ GUARD }} stow "just git" git
     @cd {{ DOTFILES }} && stow --restow -t "$HOME" git
 
 # Link nvim config
 nvim:
-    @bash {{ GUARD }} stow "just nvim"
+    @bash {{ GUARD }} stow "just nvim" nvim
     @cd {{ DOTFILES }} && stow --restow -t "$HOME" nvim
 
 # Link ghostty config
 ghostty:
-    @bash {{ GUARD }} stow "just ghostty"
+    @bash {{ GUARD }} stow "just ghostty" ghostty
     @cd {{ DOTFILES }} && stow --restow -t "$HOME" ghostty
 
 # Link tmux config
 tmux:
-    @bash {{ GUARD }} stow "just tmux"
+    @bash {{ GUARD }} stow "just tmux" tmux
     @cd {{ DOTFILES }} && stow --restow -t "$HOME" tmux
 
 # Link lazygit config
 lazygit:
-    @bash {{ GUARD }} stow "just lazygit"
+    @bash {{ GUARD }} stow "just lazygit" lazygit
     @cd {{ DOTFILES }} && stow --restow -t "$HOME" lazygit
 
 # Link k9s config
 k9s:
-    @bash {{ GUARD }} stow "just k9s"
+    @bash {{ GUARD }} stow "just k9s" k9s
     @cd {{ DOTFILES }} && stow --restow -t "$HOME" k9s
 
 # Link tuicr config
 tuicr:
-    @bash {{ GUARD }} stow "just tuicr"
+    @bash {{ GUARD }} stow "just tuicr" tuicr
     @cd {{ DOTFILES }} && stow --restow -t "$HOME" tuicr
 
 # Link hunk config
 hunk:
-    @bash {{ GUARD }} stow "just hunk"
+    @bash {{ GUARD }} stow "just hunk" hunk
     @cd {{ DOTFILES }} && stow --restow -t "$HOME" hunk
 
 # Register Hunk's hunk-review skill for Claude Code and Codex
@@ -130,7 +130,7 @@ hunk-skill:
 
 # Link worktrunk (wt) config
 worktrunk:
-    @bash {{ GUARD }} stow "just worktrunk"
+    @bash {{ GUARD }} stow "just worktrunk" worktrunk
     @cd {{ DOTFILES }} && stow --restow -t "$HOME" worktrunk
 
 # Install Worktrunk's Claude Code plugin + Codex marketplace
@@ -156,14 +156,17 @@ legal-skills:
 
 # Link herdr config
 herdr:
-    @bash {{ GUARD }} stow "just herdr"
+    @bash {{ GUARD }} stow "just herdr" herdr
     @cd {{ DOTFILES }} && stow --restow -t "$HOME" herdr
 
 # Link zed config
 zed:
-    @bash {{ GUARD }} stow "just zed"
+    @bash {{ GUARD }} stow "just zed" zed
     @cd {{ DOTFILES }} && stow --restow -t "$HOME" zed
 
+# Retired with the cutover like the rest (its one link is the accidental ~/mcp-servers.json):
+# the guard checks the whole home, not the package's paths.
+#
 # Link claude config
 claude:
     @bash {{ GUARD }} stow "just claude"
@@ -182,12 +185,12 @@ clauth-sync:
 
 # Link cursor config
 cursor:
-    @bash {{ GUARD }} stow "just cursor"
+    @bash {{ GUARD }} stow "just cursor" cursor
     @cd {{ DOTFILES }} && stow --restow -t "$HOME" cursor
 
 # Link obsidian config
 obsidian:
-    @bash {{ GUARD }} stow "just obsidian"
+    @bash {{ GUARD }} stow "just obsidian" obsidian
     @cd {{ DOTFILES }} && stow --restow -t "$HOME" obsidian
 
 # ── Updates ─────────────────────────────────────────────
@@ -231,9 +234,17 @@ brew-trust:
 brew-list:
     cat {{ DOTFILES }}/brew/Brewfile.* | brew bundle list --file=-
 
+# Read-only: on nix-homebrew Macs nix-darwin's Brewfile, elsewhere ~/.Brewfile (regenerated
+# from brew/Brewfile.* first).
+#
 # Check which packages are not installed
-brew-check: brew-gen
-    brew bundle check --file=~/.Brewfile
+brew-check:
+    @rc=0; brewfile="$(bash {{ GUARD }} brewfile)" || rc=$?; \
+    case "$rc" in \
+        0) brew bundle check --file="$brewfile" ;; \
+        1) cat {{ DOTFILES }}/brew/Brewfile.* > ~/.Brewfile && brew bundle check --file=~/.Brewfile ;; \
+        *) exit 1 ;; \
+    esac
 
 # Remove packages not in Brewfile (dry-run first)
 brew-cleanup: brew-gen

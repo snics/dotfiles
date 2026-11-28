@@ -105,9 +105,10 @@ and run the dry run again. The plan also names the record it will write and the 
 - **New files are not picked up automatically.** Stow linked every file of a package; Home Manager
   links the table. A new config file or directory needs an entry in `my.dotfiles.links`
   (`nix/modules/home/base/dotfiles.nix`, workstation part), then `just nix-switch`.
-- Stow is retired here: `just link`, `just unlink`, `just <package>` (and `make …`) and `install.sh`
-  stop with a pointer to the table (`_lib/nix-guard.sh`), and `_install/claude.sh` skips `stow
-  claude`, so `~/mcp-servers.json` stays gone. Plain `stow` would refuse Home Manager's links but
+- Stow is retired here: `just link`, `just unlink`, `just <package>` for every package Home Manager
+  links a path of, `just claude` (and `make …`) and `install.sh` stop with a pointer to the table
+  (`_lib/nix-guard.sh`), and `_install/claude.sh` skips `stow claude`, so `~/mcp-servers.json`
+  stays gone. A package Home Manager links nothing of (`just obsidian`) still stows. Plain `stow` would refuse Home Manager's links but
   bring back stray ones — the next `just stow-to-hm` run removes and logs those.
 - **Switch from a checkout that has the cutover.** `just nix-switch` applies the checkout it runs
   in. A worktree whose `nix/hosts/pikachu.nix` still says `false` would make Home Manager delete
@@ -130,7 +131,7 @@ apps from `nix/hosts/pikachu.nix`, the taps are pinned in `nix/flake.lock`. Ther
 - `update brew` runs no `brew update` and no split-Brewfile bundle; it upgrades the outdated
   formulae and casks nix-darwin declares. Newer versions arrive with `update nix` (newer taps).
 - `just brew-install`, `brew-gen`, `brew-tap`, `brew-trust`, `install` and `update` (and `make …`)
-  stop with a pointer to `homebrew.nix`.
+  stop with a pointer to `homebrew.nix`; `just brew-check` (read-only) checks nix-darwin's Brewfile.
 - `cleanup = "none"` keeps everything the old Brewfiles installed. The fonts are Nix's now
   (`nix/modules/darwin/workstation/fonts.nix`); retire their casks once, after the switch:
 

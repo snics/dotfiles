@@ -1276,19 +1276,23 @@ t_true "… runs brew update and brew bundle as before" grep -qx 'update' "$LOGS
 t_grep "… with the split Brewfiles" "$LOGS/ubrew.log" "bundle"
 
 section "nix-guard: Homebrew and Stow steps stop where nix-darwin owns them"
-GH="$TMP/guardhome" GB="$TMP/guardbin"
-mkdir -p "$GH" "$GB" "$TMP/store/11111111111111111111111111111111-home-manager-files"
+GH="$TMP/guardhome" GB="$TMP/guardbin" HMF="$TMP/store/11111111111111111111111111111111-home-manager-files"
+mkdir -p "$GH/.dotfiles/brew" "$GH/.config" "$GB" "$HMF/.config" "$TMP/linuxbin"
 for tool in stow brew just make; do
   printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >>"%s/guard-%s.log"\n' "$LOGS" "$tool" >"$GB/$tool"
   chmod +x "$GB/$tool"
 done
+printf '#!/usr/bin/env bash\necho Linux\n' >"$TMP/linuxbin/uname"
+chmod +x "$TMP/linuxbin/uname"
+echo 'brew "jq"' >"$GH/.dotfiles/brew/Brewfile.10-test"
 REAL_JUST="$(command -v just)" REAL_MAKE="$(command -v make)"
-nix_guard() { # <kind> [VAR=value…]
+GENV=() # extra VAR=value for nix_guard and guarded
+nix_guard() { # <kind> [package…] — DARWIN_REBUILD (exported: the fake) marks a nix-darwin Mac
   local kind="$1"
   shift
   set +e
-  OUT="$(env HOME="$GH" NIX_STORE_DIR="$TMP/store" NIX_HOMEBREW_MARKER="$FP/.managed_by_nix_darwin" "$@" \
-    "$SH" "$REPO/_lib/nix-guard.sh" "$kind" "just test" 2>&1)"
+  OUT="$(env HOME="$GH" NIX_STORE_DIR="$TMP/store" NIX_HOMEBREW_MARKER="$FP/.managed_by_nix_darwin" ${GENV[@]+"${GENV[@]}"} \
+    "$SH" "$REPO/_lib/nix-guard.sh" "$kind" "just test" "$@" 2>&1)"
   RC=$?
   set -e
 }
@@ -1300,16 +1304,32 @@ touch "$FP/.managed_by_nix_darwin"
 nix_guard brew
 t_rc1 "brew steps stop on nix-homebrew Macs"
 t_out "… pointing at homebrew.nix" "nix/modules/darwin/workstation/homebrew.nix"
-ln -s "$TMP/store/11111111111111111111111111111111-home-manager-files/.zshrc" "$GH/.zshrc"
+ln -s "$HMF/.zshrc" "$GH/.zshrc"
+ln -s "$HMF/.config/nvim" "$GH/.config/nvim"
 nix_guard stow
 t_rc1 "stow steps stop where Home Manager owns the dotfile links"
 t_out "… pointing at the link table" "my.dotfiles.links"
-rm "$GH/.zshrc"
+nix_guard stow zsh
+t_rc1 "a package with a path Home Manager links is refused"
+t_out "… naming the path" "Home Manager links ~/.zshrc (zsh)"
+nix_guard stow nvim
+t_rc1 "… a directory Home Manager links whole too"
+t_out "… named" "Home Manager links ~/.config/nvim (nvim)"
+nix_guard stow obsidian
+t_rc0 "a package Home Manager links nothing of (obsidian) may still be stowed"
+nix_guard stow obsidian zsh
+t_rc1 "… but not together with one it does"
+GENV=(DARWIN_REBUILD=/nonexistent)
+nix_guard stow zsh
+t_rc0 "no nix-darwin: a Home Manager profile of its own does not block Stow"
+GENV=(PATH="$TMP/linuxbin:$PATH")
+nix_guard stow zsh
+t_rc0 "Linux: a Home Manager profile does not block Stow"
+GENV=()
 mkdir -p "$GH/.local/state/stow-to-hm" && : >"$GH/.local/state/stow-to-hm/pikachu.journal"
-nix_guard stow
-t_rc1 "stow steps stop while a handover is unfinished"
+nix_guard stow obsidian
+t_rc1 "stow steps stop while a handover is unfinished, whatever the package"
 rm "$GH/.local/state/stow-to-hm/pikachu.journal"
-ln -s "$TMP/store/11111111111111111111111111111111-home-manager-files/.zshrc" "$GH/.zshrc"
 guarded() { # <tool> <target> [make flags…] — the real just/make on <target>, fakes for all they could call
   local tool="$1" target="$2" bin
   shift 2
@@ -1320,10 +1340,10 @@ guarded() { # <tool> <target> [make flags…] — the real just/make on <target>
   set +e
   if [ "$tool" = just ]; then
     OUT="$(env -u CI HOME="$GH" PATH="$GB:$PATH" NIX_STORE_DIR="$TMP/store" NIX_HOMEBREW_MARKER="$FP/.managed_by_nix_darwin" \
-      "$bin" -f "$REPO/justfile" "$target" 2>&1 </dev/null)"
+      ${GENV[@]+"${GENV[@]}"} "$bin" -f "$REPO/justfile" "$target" 2>&1 </dev/null)"
   else
     OUT="$(env -u CI HOME="$GH" PATH="$GB:$PATH" NIX_STORE_DIR="$TMP/store" NIX_HOMEBREW_MARKER="$FP/.managed_by_nix_darwin" \
-      "$bin" -s "$@" -f "$REPO/Makefile" "$target" 2>&1 </dev/null)"
+      ${GENV[@]+"${GENV[@]}"} "$bin" -s "$@" -f "$REPO/Makefile" "$target" 2>&1 </dev/null)"
   fi
   RC=$?
   set -e
@@ -1332,21 +1352,43 @@ for tool in just make; do
   for target in link zsh nvim claude unlink; do
     guarded "$tool" "$target"
     t_rc1 "$tool $target stops after the cutover"
+    t_out "… saying why" "Home Manager"
     t_true "… before stow ran" test ! -s "$LOGS/guard-stow.log"
   done
+  guarded "$tool" obsidian
+  t_rc0 "$tool obsidian still stows (Home Manager links nothing of it)"
+  t_grep "… stow ran for it" "$LOGS/guard-stow.log" "obsidian"
   for target in brew-install brew-tap brew-trust install update; do
     guarded "$tool" "$target"
     t_rc1 "$tool $target stops on nix-homebrew Macs"
     t_true "… before brew ran" test ! -s "$LOGS/guard-brew.log"
   done
+  rm -f "$GH/.Brewfile"
+  GENV=(HOMEBREW_BUNDLE_FILE="$nix_brewfile")
+  guarded "$tool" brew-check
+  t_rc0 "$tool brew-check reads nix-darwin's Brewfile on nix-homebrew Macs"
+  t_grep "… with brew bundle check" "$LOGS/guard-brew.log" "bundle check --file=$nix_brewfile"
+  t_true "… and regenerates no ~/.Brewfile" test ! -e "$GH/.Brewfile"
+  GENV=()
+  guarded "$tool" brew-check
+  t_rc1 "$tool brew-check fails when nix-darwin's Brewfile is not found (no ~/.Brewfile instead)"
+  t_true "… before brew ran" test ! -s "$LOGS/guard-brew.log"
 done
+rm "$FP/.managed_by_nix_darwin"
+for tool in just make; do
+  rm -f "$GH/.Brewfile"
+  guarded "$tool" brew-check
+  t_rc0 "$tool brew-check on a Homebrew-only Mac"
+  t_grep "… regenerates ~/.Brewfile from the split Brewfiles" "$GH/.Brewfile" 'brew "jq"'
+  t_grep "… and checks it (brew expands the ~)" "$LOGS/guard-brew.log" "bundle check --file=~/.Brewfile"
+done
+touch "$FP/.managed_by_nix_darwin"
 # all: the macOS step (settings, Dock, Touch ID) only once install and link went through — under
 # make -k too, which goes on past a refused prerequisite.
-mkdir -p "$GH/.dotfiles/_macOS" "$GH/.dotfiles/brew"
+mkdir -p "$GH/.dotfiles/_macOS"
 for f in settings.sh dock.sh touchid-sudo.sh; do
   printf 'echo %s >>"%s/macos-steps.log"\n' "$f" "$LOGS" >"$GH/.dotfiles/_macOS/$f"
 done
-echo 'brew "jq"' >"$GH/.dotfiles/brew/Brewfile.10-test"
 : >"$LOGS/macos-steps.log"
 guarded just all
 t_rc1 "just all stops where nix-darwin owns the setup"
@@ -1354,7 +1396,7 @@ t_true "… before the macOS settings, Dock and Touch ID" test ! -s "$LOGS/macos
 guarded make all -k
 t_rc1 "make -k all stops too"
 t_true "… before the macOS settings, Dock and Touch ID" test ! -s "$LOGS/macos-steps.log"
-rm "$GH/.zshrc" "$FP/.managed_by_nix_darwin"
+rm "$GH/.zshrc" "$GH/.config/nvim" "$FP/.managed_by_nix_darwin"
 for tool in just make; do
   : >"$LOGS/macos-steps.log"
   guarded "$tool" all -k
@@ -1364,7 +1406,8 @@ for tool in just make; do
   t_grep "… after brew bundle ran" "$LOGS/guard-brew.log" "bundle --file=-"
 done
 touch "$FP/.managed_by_nix_darwin"
-ln -s "$TMP/store/11111111111111111111111111111111-home-manager-files/.zshrc" "$GH/.zshrc"
+ln -s "$HMF/.zshrc" "$GH/.zshrc"
+ln -s "$HMF/.config/nvim" "$GH/.config/nvim"
 : >"$LOGS/guard-just.log"
 set +e
 OUT="$(env HOME="$GH" PATH="$GB:$PATH" NIX_STORE_DIR="$TMP/store" NIX_HOMEBREW_MARKER="$FP/.managed_by_nix_darwin" \

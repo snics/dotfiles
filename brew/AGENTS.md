@@ -39,7 +39,8 @@ The `~/.Brewfile` is auto-regenerated when any source file changes.
 the split Brewfiles are not in charge there. nix-darwin installs what
 `nix/modules/darwin/workstation/homebrew.nix` declares (App Store apps: `nix/hosts/<host>.nix`)
 and pins the taps in `nix/flake.lock`; its Brewfile is `HOMEBREW_BUNDLE_FILE`, `~/.Brewfile`
-is not regenerated, `update brew` only upgrades the outdated declared formulae and casks, and
+is not regenerated, `update brew` only upgrades the outdated declared formulae and casks,
+`just brew-check` checks nix-darwin's Brewfile (read-only; `nix-guard.sh brewfile` finds it), and
 `just brew-install` / `brew-gen` / `brew-tap` / `brew-trust` / `install` / `update` stop
 with a pointer to the module (`_lib/nix-guard.sh`). Keep the Brewfiles for the Homebrew-only
 Macs and the Docker image.
