@@ -27,14 +27,21 @@
 #   check              sync + `nix flake check` (evaluates every host)
 #   verify [host]      run _test/lab-checks/*.sh against the VM (default: lab-mini); files
 #                      read $ROLE (server|workstation) and return early when they don't apply
-#   stow-rehearsal [host] [--rollback] [--fold] [--fail-switch]
+#   stow-rehearsal [host] [--rollback] [--fold] [--fail-switch] [--fail-takeover] [--kill-switch]
+#                  [--fail-rerun]
 #                      rehearse pikachu's Stow → Home Manager cutover (default: lab-workstation):
 #                      sync, stow the packages like pikachu, switch, prove that a manageLinks = true
 #                      switch over the Stow links stops before it changes anything, then
 #                      _install/stow-to-hm.sh (it switches itself) and a plain switch after it;
 #                      --rollback also hands the links back and compares them; --fold lets Stow fold
 #                      ~/.config/btop; --fail-switch breaks each direction's first switch (an unknown
-#                      /etc/zshrc) and checks the undo or the pending journal, then the retry.
+#                      /etc/zshrc) and checks the undo or the pending journal, then the retry;
+#                      --fail-takeover kills a cutover after stow -D, then rolls it back through a
+#                      broken switch (pending, though the system from before is active) and again;
+#                      --kill-switch SIGKILLs the cutover during its switch: the switch must keep the
+#                      lock (a rollback is refused) until its activation exits, the next run finishes;
+#                      --fail-rerun reruns the cutover for a stray Stow link through a broken switch
+#                      (pending, though its system is active already), then again.
 #                      Needs a VM before its cutover (reset); then: verify <host>
 #   status | stop | destroy
 #
@@ -410,6 +417,39 @@ mend_switch() {
   run 'sudo mv -f /etc/zshrc.rehearsal /etc/zshrc' && ETC_BROKEN=0
 }
 
+# --kill-switch, in the guest (args: host, stow): starts the cutover, SIGKILLs the script once its
+# darwin-rebuild switch runs, and checks that the switch holds the run's lock (a flock on run.lock)
+# until its activation has exited — a rollback --dry-run is refused meanwhile — and that the
+# journal waits at phase switch for the next run.
+REHEARSAL_KILL_SWITCH='
+set -uo pipefail
+host="$1" stow="$2" state="$HOME/.local/state/stow-to-hm" script="$HOME/.dotfiles/_install/stow-to-hm.sh"
+lock_free() { perl -MFcntl=:flock -e "exit 0 unless open(my \$h, q(<), shift); exit(flock(\$h, LOCK_EX | LOCK_NB) ? 0 : 1)" "$state/run.lock"; }
+STOW="$stow" nohup bash "$script" --host "$host" --yes >"$HOME/stow-to-hm-killed.log" 2>&1 </dev/null &
+pid=$!
+for _ in $(seq 1 1200); do
+  pgrep -f "darwin-rebuild switch" >/dev/null && break
+  kill -0 "$pid" 2>/dev/null || break
+  sleep 0.5
+done
+pgrep -f "darwin-rebuild switch" >/dev/null || { echo "the cutover never reached its switch:"; cat "$HOME/stow-to-hm-killed.log"; exit 1; }
+kill -KILL "$pid"
+wait "$pid" 2>/dev/null
+kill -0 "$pid" 2>/dev/null && { echo "the cutover (pid $pid) survived SIGKILL"; exit 1; }
+echo "killed the cutover script (pid $pid) during its switch; the lock is held by: $(lsof -t "$state/run.lock" 2>/dev/null | tr "\n" " ")"
+if STOW="$stow" bash "$script" --host "$host" --rollback --dry-run >"$HOME/stow-to-hm-probe.log" 2>&1; then
+  echo "a rollback --dry-run got in while the killed run'"'"'s switch was running:"; cat "$HOME/stow-to-hm-probe.log"; exit 1
+fi
+grep -q "another stow-to-hm run" "$HOME/stow-to-hm-probe.log" || { echo "the probe failed, but not at the lock:"; cat "$HOME/stow-to-hm-probe.log"; exit 1; }
+pgrep -f "darwin-rebuild switch" >/dev/null && echo "a rollback was refused while that switch still ran"
+for _ in $(seq 1 1200); do lock_free && break; sleep 0.5; done
+lock_free || { echo "the lock is still held ten minutes later"; exit 1; }
+pgrep -f "darwin-rebuild switch" >/dev/null && { echo "the lock went while darwin-rebuild still runs"; exit 1; }
+grep -qx "phase=switch" "$state/$host.journal" || { echo "the killed cutover left no journal at phase switch"; exit 1; }
+if bash "$script" --verify --host "$host" >/dev/null 2>&1; then echo "--verify passed over the killed run'"'"'s journal"; exit 1; fi
+echo "the lock went with the activation; the journal waits at phase switch"
+'
+
 # Links into the checkout below $HOME, "path -> target", sorted (Home Manager's point into the store).
 REHEARSAL_INVENTORY='cd "$HOME" && { find . \( -path ./Library -o -path ./.dotfiles -o -path ./.Trash -o -path ./.cache -o -path ./.local/state \) -prune -o -type l -print; find "./Library/Application Support/Cursor" -type l -print; } 2>/dev/null |
   while IFS= read -r l; do t=$(readlink "$l"); case "$t" in /nix/store/*) ;; *.dotfiles/*) printf "%s -> %s\n" "${l#./}" "$t" ;; esac; done | LC_ALL=C sort'
@@ -423,12 +463,16 @@ host_role() {
 # that must leave them alone (manageLinks = false), then _install/stow-to-hm.sh, which switches.
 # No sync after the cutover — it would revert the host file the script changed in the VM.
 cmd_stow_rehearsal() {
-  local host=lab-workstation rollback=0 fold=0 failswitch=0 arg stow before after hm_links cutover verify rc=0
+  local host=lab-workstation rollback=0 fold=0 failswitch=0 failtakeover=0 killswitch=0 failrerun=0
+  local arg stow before after hm_links cutover verify rc=0
   for arg in "$@"; do
     case "$arg" in
       --rollback) rollback=1 ;;
       --fold) fold=1 ;;
       --fail-switch) failswitch=1 ;;
+      --fail-takeover) failtakeover=1 ;;
+      --kill-switch) killswitch=1 ;;
+      --fail-rerun) failrerun=1 ;;
       -*) die "unknown option $arg" ;;
       *) host="$arg" ;;
     esac
@@ -476,6 +520,31 @@ cmd_stow_rehearsal() {
 
   # The script switches itself (sudo darwin-rebuild switch of ~/.dotfiles/nix) and verifies.
   cutover="STOW=$(printf '%q' "$stow") bash ~/$GUEST_REPO/_install/stow-to-hm.sh --host $host --yes"
+  if [[ "$failtakeover" -eq 1 ]]; then
+    # The rollback builds the system that is active anyway: only its own switch's exit 0 counts.
+    info "A cutover killed after stow -D, then its rollback through a broken switch: it must stay pending"
+    rc=0
+    run "STOW_TO_HM_TEST_SIGNAL=KILL STOW_TO_HM_TEST_SIGNAL_AT=unstow $cutover" 2>&1 | tee "$SWITCH_LOG" || rc=$?
+    [[ "$rc" -ne 0 ]] || die "--fail-takeover: the cutover was not killed (log: $SWITCH_LOG)"
+    run "test -f ~/.local/state/stow-to-hm/$host.journal" || die "--fail-takeover: the killed cutover left no journal"
+    break_switch
+    rc=0
+    run "$cutover --rollback" 2>&1 | tee "$SWITCH_LOG" || rc=$?
+    mend_switch
+    [[ "$rc" -ne 0 ]] || die "--fail-takeover: the rollback succeeded although its switch was broken (log: $SWITCH_LOG)"
+    grep -q 'but its switch is pending' "$SWITCH_LOG" ||
+      die "--fail-takeover: the rollback did not keep its switch pending (log: $SWITCH_LOG)"
+    if run "$verify" >/dev/null 2>&1; then die "--fail-takeover: --verify passed while the switch is pending"; fi
+    run "$cutover --rollback" 2>&1 | tee "$SWITCH_LOG" || die "--fail-takeover: the retry failed (log: $SWITCH_LOG)"
+    grep -q 'switched and verified' "$SWITCH_LOG" || die "--fail-takeover: the retry did not switch (log: $SWITCH_LOG)"
+    run "$verify"
+    after="$(run "$REHEARSAL_INVENTORY")"
+    [[ "$before" == "$after" ]] || {
+      diff <(printf '%s\n' "$before") <(printf '%s\n' "$after") || true
+      die "--fail-takeover: the Stow links are not exactly as before (diff above)"
+    }
+    info "The rollback of the killed cutover stayed pending until its own switch got through"
+  fi
   if [[ "$failswitch" -eq 1 ]]; then
     info "Cutover with a switch that fails before Home Manager (unknown /etc/zshrc): it must undo"
     break_switch
@@ -492,6 +561,12 @@ cmd_stow_rehearsal() {
       die "--fail-switch: the undo did not restore the Stow links exactly (diff above)"
     }
     info "The failed cutover put every Stow link back and closed its journal; now the retry"
+  fi
+  if [[ "$killswitch" -eq 1 ]]; then
+    info "Cutover killed (SIGKILL) during its switch: the switch keeps the lock until its activation exits"
+    run "bash -s -- $(printf '%q ' "$host" "$stow")" <<<"$REHEARSAL_KILL_SWITCH" ||
+      die "--kill-switch failed (above; the killed run's output: $0 ssh cat stow-to-hm-killed.log)"
+    info "The next cutover run takes the killed run's journal over"
   fi
   info "Cutover: _install/stow-to-hm.sh --host $host --yes (switches; log: $SWITCH_LOG)"
   run "$cutover" 2>&1 | tee "$SWITCH_LOG" || die "the cutover failed (log: $SWITCH_LOG) — see its last lines for what it put back"
@@ -510,6 +585,25 @@ cmd_stow_rehearsal() {
   run "$verify"
   [[ "$hm_links" == "$(run "$REHEARSAL_HM_INVENTORY")" ]] || die "the switch after the cutover changed Home Manager's links"
 
+  if [[ "$failrerun" -eq 1 ]]; then
+    # The rerun builds the system that is active already: only its own switch's exit 0 counts.
+    info "Rerun for a stray Stow link (~/mcp-servers.json) through a broken switch: it must stay pending"
+    run "$(printf '%q' "$stow") -d ~/$GUEST_REPO -t ~ claude && test -L ~/mcp-servers.json" ||
+      die "--fail-rerun: stow did not link ~/mcp-servers.json again"
+    break_switch
+    rc=0
+    run "$cutover" 2>&1 | tee "$SWITCH_LOG" || rc=$?
+    mend_switch
+    [[ "$rc" -ne 0 ]] || die "--fail-rerun: the rerun succeeded although its switch was broken (log: $SWITCH_LOG)"
+    grep -q 'but its switch is pending' "$SWITCH_LOG" || die "--fail-rerun: the rerun did not keep its switch pending (log: $SWITCH_LOG)"
+    if run "$verify" >/dev/null 2>&1; then die "--fail-rerun: --verify passed while the rerun's switch is pending"; fi
+    run "$cutover" 2>&1 | tee "$SWITCH_LOG" || die "--fail-rerun: the retry failed (log: $SWITCH_LOG)"
+    grep -q 'switched and verified' "$SWITCH_LOG" || die "--fail-rerun: the retry did not switch (log: $SWITCH_LOG)"
+    run "$verify"
+    run 'test ! -L ~/mcp-servers.json' || die "--fail-rerun: the stray link is still there"
+    info "The rerun stayed pending until its own switch got through; the stray link is gone"
+  fi
+
   if [[ "$rollback" -eq 1 ]]; then
     if [[ "$failswitch" -eq 1 ]]; then
       info "Rollback with a switch that fails before Home Manager: the Stow links stay, the switch pending"
@@ -518,7 +612,7 @@ cmd_stow_rehearsal() {
       run "$cutover --rollback" 2>&1 | tee "$SWITCH_LOG" || rc=$?
       mend_switch
       [[ "$rc" -ne 0 ]] || die "--fail-switch: the rollback succeeded although its switch was broken (log: $SWITCH_LOG)"
-      grep -q 'but the system that goes with them is not active' "$SWITCH_LOG" ||
+      grep -q 'but its switch is pending' "$SWITCH_LOG" ||
         die "--fail-switch: the rollback did not keep its switch pending (log: $SWITCH_LOG)"
       if run "$verify" 2>&1 | tee -a "$SWITCH_LOG"; then
         die "--fail-switch: --verify passed while the rollback's switch is pending"
