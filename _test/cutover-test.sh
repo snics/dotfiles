@@ -312,10 +312,9 @@ run_bg() { # <checkpoint> [args…]
     sleep 0.05
   done
   fail "the background run stops at $point (state '${st:-gone}')" "$(cat "$TMP/bg.out")"
-  return 1
 }
 resume_bg() { # lets the stopped run go on and waits for it
-  kill -CONT "$BG"
+  kill -CONT "$BG" 2>/dev/null || true
   set +e
   wait "$BG"
   BG_RC=$?
@@ -1311,19 +1310,20 @@ nix_guard stow
 t_rc1 "stow steps stop while a handover is unfinished"
 rm "$GH/.local/state/stow-to-hm/pikachu.journal"
 ln -s "$TMP/store/11111111111111111111111111111111-home-manager-files/.zshrc" "$GH/.zshrc"
-guarded() { # <tool> <target> — runs the real just/make on <target> with fakes for everything they could call
+guarded() { # <tool> <target> [make flags…] — the real just/make on <target>, fakes for all they could call
   local tool="$1" target="$2" bin
+  shift 2
   bin="$REAL_JUST"
   [ "$tool" = just ] || bin="$REAL_MAKE"
   : >"$LOGS/guard-stow.log"
   : >"$LOGS/guard-brew.log"
   set +e
   if [ "$tool" = just ]; then
-    OUT="$(env HOME="$GH" PATH="$GB:$PATH" NIX_STORE_DIR="$TMP/store" NIX_HOMEBREW_MARKER="$FP/.managed_by_nix_darwin" \
+    OUT="$(env -u CI HOME="$GH" PATH="$GB:$PATH" NIX_STORE_DIR="$TMP/store" NIX_HOMEBREW_MARKER="$FP/.managed_by_nix_darwin" \
       "$bin" -f "$REPO/justfile" "$target" 2>&1 </dev/null)"
   else
-    OUT="$(env HOME="$GH" PATH="$GB:$PATH" NIX_STORE_DIR="$TMP/store" NIX_HOMEBREW_MARKER="$FP/.managed_by_nix_darwin" \
-      "$bin" -s -f "$REPO/Makefile" "$target" 2>&1 </dev/null)"
+    OUT="$(env -u CI HOME="$GH" PATH="$GB:$PATH" NIX_STORE_DIR="$TMP/store" NIX_HOMEBREW_MARKER="$FP/.managed_by_nix_darwin" \
+      "$bin" -s "$@" -f "$REPO/Makefile" "$target" 2>&1 </dev/null)"
   fi
   RC=$?
   set -e
@@ -1340,6 +1340,31 @@ for tool in just make; do
     t_true "… before brew ran" test ! -s "$LOGS/guard-brew.log"
   done
 done
+# all: the macOS step (settings, Dock, Touch ID) only once install and link went through — under
+# make -k too, which goes on past a refused prerequisite.
+mkdir -p "$GH/.dotfiles/_macOS" "$GH/.dotfiles/brew"
+for f in settings.sh dock.sh touchid-sudo.sh; do
+  printf 'echo %s >>"%s/macos-steps.log"\n' "$f" "$LOGS" >"$GH/.dotfiles/_macOS/$f"
+done
+echo 'brew "jq"' >"$GH/.dotfiles/brew/Brewfile.10-test"
+: >"$LOGS/macos-steps.log"
+guarded just all
+t_rc1 "just all stops where nix-darwin owns the setup"
+t_true "… before the macOS settings, Dock and Touch ID" test ! -s "$LOGS/macos-steps.log"
+guarded make all -k
+t_rc1 "make -k all stops too"
+t_true "… before the macOS settings, Dock and Touch ID" test ! -s "$LOGS/macos-steps.log"
+rm "$GH/.zshrc" "$FP/.managed_by_nix_darwin"
+for tool in just make; do
+  : >"$LOGS/macos-steps.log"
+  guarded "$tool" all -k
+  t_rc0 "$tool all on a Homebrew + Stow Mac"
+  t_eq "… applies the macOS settings, Dock and Touch ID after install and link" \
+    "settings.sh dock.sh touchid-sudo.sh" "$(tr '\n' ' ' <"$LOGS/macos-steps.log" | sed 's/ $//')"
+  t_grep "… after brew bundle ran" "$LOGS/guard-brew.log" "bundle --file=-"
+done
+touch "$FP/.managed_by_nix_darwin"
+ln -s "$TMP/store/11111111111111111111111111111111-home-manager-files/.zshrc" "$GH/.zshrc"
 : >"$LOGS/guard-just.log"
 set +e
 OUT="$(env HOME="$GH" PATH="$GB:$PATH" NIX_STORE_DIR="$TMP/store" NIX_HOMEBREW_MARKER="$FP/.managed_by_nix_darwin" \
@@ -1349,6 +1374,7 @@ set -e
 t_rc1 "install.sh stops on a nix-darwin Mac"
 t_out "… pointing at the flake" "This Mac follows the flake"
 t_true "… before just ran" test ! -s "$LOGS/guard-just.log"
+: >"$LOGS/guard-stow.log"
 set +e
 OUT="$(env HOME="$GH" PATH="$GB:$PATH" NIX_STORE_DIR="$TMP/store" "$SH" "$REPO/_install/claude.sh" 2>&1 </dev/null)"
 RC=$?

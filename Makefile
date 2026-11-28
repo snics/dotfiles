@@ -7,8 +7,10 @@
 
 SHELL := /bin/bash
 DOTFILES := $(HOME)/.dotfiles
+# This Makefile (for the sub-make of `all`), read before anything is included.
+SELF := $(abspath $(lastword $(MAKEFILE_LIST)))
 # Stops Homebrew + Stow steps where nix-darwin / Home Manager own the job (_lib/nix-guard.sh).
-GUARD := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))/_lib/nix-guard.sh
+GUARD := $(patsubst %/,%,$(dir $(SELF)))/_lib/nix-guard.sh
 
 # Stow package lists (CLI = universal, GUI = macOS only)
 CLI_PACKAGES := zsh git nvim tmux lazygit k9s tuicr hunk worktrunk herdr claude
@@ -34,7 +36,11 @@ ALL_PACKAGES := $(CLI_PACKAGES) $(GUI_PACKAGES)
 
 # ── Full Setup ──────────────────────────────────────────
 
-all: install link macos ## Full setup: brew + link + macos (macOS settings skipped on Linux)
+# The macOS step is part of all's recipe, as in the justfile: it runs only once install and link
+# succeeded — also under `make -k`, which keeps going past a refused step but never runs the
+# recipe of a target whose prerequisite failed.
+all: install link ## Full setup: brew + link + macos (macOS settings skipped on Linux)
+	@$(MAKE) --no-print-directory -f $(SELF) macos
 	@echo "Done! Open a new shell to apply changes."
 
 # ── Install ─────────────────────────────────────────────
