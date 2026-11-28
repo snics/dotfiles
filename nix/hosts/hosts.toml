@@ -35,3 +35,8 @@ role = "workstation"
 user = "admin"
 computerName = "Lab Workstation"
 vm = true
+
+[mini-m5pro-24g-01]
+role = "server"
+user = "admin"
+features = ["t3-server", "nod", "ai-browser"]

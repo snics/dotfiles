@@ -21,7 +21,15 @@ check "security configuration data installs automatically" "test \"\$(defaults r
 
 check "SSH rejects root login" "sudo -n /usr/sbin/sshd -T | grep -Fxq 'permitrootlogin no'"
 check "SSH allows only $HOST_USER" "test \"\$(sudo -n /usr/sbin/sshd -T | awk '\$1 == \"allowusers\"')\" = 'allowusers $HOST_USER'"
-if [[ "$HOST" == lab-mini ]]; then
+# Password SSH stays on only until the host's user has a fleet key (nix/keys/ssh/<user>/*.pub).
+srv_fleet_keys=no
+for srv_pub in "$REPO/nix/keys/ssh/$HOST_USER"/*.pub; do
+  if [[ -f "$srv_pub" ]]; then srv_fleet_keys=yes; fi
+done
+if [[ "$srv_fleet_keys" == yes ]]; then
+  check "SSH refuses passwords once $HOST_USER has fleet keys" \
+    "sudo -n /usr/sbin/sshd -T | grep -Fxq 'passwordauthentication no' && sudo -n /usr/sbin/sshd -T | grep -Fxq 'kbdinteractiveauthentication no'"
+else
   check "SSH password authentication is available before adding fleet keys" "sudo -n /usr/sbin/sshd -T | grep -Fxq 'passwordauthentication yes'"
 fi
 check "fleet sudoers grants passwordless fleet-apply only" \
@@ -64,8 +72,14 @@ fi
 
 # Without fleet keys the evaluation must say why password SSH is still on. Ask the
 # evaluator directly: a switch transcript misses the warning when the eval cache is warm.
-check "evaluation warns that password SSH stays on without fleet keys" \
-  "/nix/var/nix/profiles/default/bin/nix --extra-experimental-features 'nix-command flakes' eval --json 'path:/Users/$HOST_USER/.dotfiles/nix#darwinConfigurations.$HOST.config.warnings' | grep -q 'SSH password authentication remains enabled'"
+srv_warnings="/nix/var/nix/profiles/default/bin/nix --extra-experimental-features 'nix-command flakes' eval --json 'path:/Users/$HOST_USER/.dotfiles/nix#darwinConfigurations.$HOST.config.warnings'"
+if [[ "$srv_fleet_keys" == yes ]]; then
+  check_not "evaluation no longer warns about password SSH (fleet keys present)" \
+    "$srv_warnings | grep -q 'SSH password authentication remains enabled'"
+else
+  check "evaluation warns that password SSH stays on without fleet keys" \
+    "$srv_warnings | grep -q 'SSH password authentication remains enabled'"
+fi
 
 # Root git must ignore the admin user's git config. Plant a post-checkout hook through
 # core.hooksPath in the (linked) ~/.gitconfig, run fleet-apply on a pushed, signed commit

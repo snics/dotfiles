@@ -5,10 +5,17 @@
 creation_rules:
   - path_regex: nix/secrets/pikachu/[^/]+\.yaml$
     key_groups:
-      - age: []  # no recipients yet: just secrets-init, just host-register pikachu
+      - age:
+          - age1e5arhd65q5gn4fkfce97gslw0fmq0rxwagv0mkhfaxk7grzwt97sfp8tgu  # admin
   - path_regex: nix/secrets/lab-mini/[^/]+\.yaml$
     key_groups:
-      - age: []  # no recipients yet: just secrets-init, just host-register lab-mini
+      - age:
+          - age1e5arhd65q5gn4fkfce97gslw0fmq0rxwagv0mkhfaxk7grzwt97sfp8tgu  # admin
   - path_regex: nix/secrets/lab-workstation/[^/]+\.yaml$
     key_groups:
-      - age: []  # no recipients yet: just secrets-init, just host-register lab-workstation
+      - age:
+          - age1e5arhd65q5gn4fkfce97gslw0fmq0rxwagv0mkhfaxk7grzwt97sfp8tgu  # admin
+  - path_regex: nix/secrets/mini-m5pro-24g-01/[^/]+\.yaml$
+    key_groups:
+      - age:
+          - age1e5arhd65q5gn4fkfce97gslw0fmq0rxwagv0mkhfaxk7grzwt97sfp8tgu  # admin
