@@ -1655,20 +1655,31 @@ for tool in just make; do
   t_grep "… and checks it (brew expands the ~)" "$LOGS/guard-brew.log" "bundle check --file=~/.Brewfile"
 done
 touch "$FP/.managed_by_nix_darwin"
-# all: the macOS step (settings, Dock, Touch ID) only once install and link went through — under
-# make -k too, which goes on past a refused prerequisite.
+# all: install, link and the macOS step (settings, Dock, Touch ID) one after another, each only
+# once the one before went through — under make -k (and -j) too, which would go on past a refused
+# prerequisite. Before the cutover only install is refused (Stow still links): the case where
+# make -k used to run both Stow recipes anyway.
 mkdir -p "$GH/.dotfiles/_macOS"
 for f in settings.sh dock.sh touchid-sudo.sh; do
   printf 'echo %s >>"%s/macos-steps.log"\n' "$f" "$LOGS" >"$GH/.dotfiles/_macOS/$f"
 done
 : >"$LOGS/macos-steps.log"
-guarded just all
-t_rc1 "just all stops where nix-darwin owns the setup"
-t_true "… before the macOS settings, Dock and Touch ID" test ! -s "$LOGS/macos-steps.log"
-guarded make all -k
-t_rc1 "make -k all stops too"
-t_true "… before the macOS settings, Dock and Touch ID" test ! -s "$LOGS/macos-steps.log"
-rm "$GH/.zshrc" "$GH/.config/nvim" "$FP/.managed_by_nix_darwin"
+for when in "after the cutover" "before the cutover"; do
+  [ "$when" = "after the cutover" ] || rm "$GH/.zshrc" "$GH/.config/nvim"
+  guarded just all
+  t_rc1 "just all stops on a nix-homebrew Mac ($when)"
+  t_true "… before Stow ran" test ! -s "$LOGS/guard-stow.log"
+  t_true "… and before the macOS settings, Dock and Touch ID" test ! -s "$LOGS/macos-steps.log"
+  guarded make all -k
+  t_rc1 "make -k all stops too ($when)"
+  t_true "… before Stow ran (nothing goes on past the refused install)" test ! -s "$LOGS/guard-stow.log"
+  t_true "… and before the macOS settings, Dock and Touch ID" test ! -s "$LOGS/macos-steps.log"
+  guarded make all -k -j4
+  t_rc1 "make -k -j4 all stops too ($when)"
+  t_true "… before Stow ran" test ! -s "$LOGS/guard-stow.log"
+  t_true "… and before the macOS settings" test ! -s "$LOGS/macos-steps.log"
+done
+rm "$FP/.managed_by_nix_darwin"
 for tool in just make; do
   : >"$LOGS/macos-steps.log"
   guarded "$tool" all -k
