@@ -9,6 +9,8 @@ let
     "workstation"
   ];
   nameRegex = "[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?";
+  # Same rule as USER_RE in _install/fleet_registry.py.
+  userRegex = "[a-z_][a-z0-9_.-]{0,31}";
   knownKeys = [
     "role"
     "user"
@@ -51,10 +53,27 @@ let
       channel = h.channel or (if role == "server" then "stable" else "unstable");
       unknown = lib.subtractLists knownKeys (lib.attrNames h);
       featureExists = f: builtins.pathExists (../features + "/${f}.nix");
+      # NetBIOS names hold 15 characters. Longer host names lose their hyphens first and then
+      # keep both ends, so the number that tells two minis apart survives
+      # (mini-m5pro-24g-01 → MINIM5PRO24G01, not MINI-M5PRO-24G-).
+      compact = lib.replaceStrings [ "-" ] [ "" ] name;
+      compactLength = lib.stringLength compact;
+      netbiosName = lib.toUpper (
+        if lib.stringLength name <= 15 then
+          name
+        else if compactLength <= 15 then
+          compact
+        else
+          lib.substring 0 9 compact + lib.substring (compactLength - 6) 6 compact
+      );
     in
     assert require (
       builtins.match nameRegex name != null
     ) "host name '${name}' must match ^${nameRegex}$";
+    # The user name goes into sudoers and sshd_config verbatim.
+    assert require (
+      builtins.match userRegex user != null
+    ) "[${name}] user '${user}' must match ^${userRegex}$";
     assert require (builtins.elem role roles)
       "[${name}] role '${role}' must be one of: ${toString roles}";
     assert require (builtins.hasAttr channel channels)
@@ -70,6 +89,7 @@ let
         user
         features
         channel
+        netbiosName
         ;
       system = h.system or "aarch64-darwin";
       computerName = h.computerName or name;
@@ -81,7 +101,12 @@ let
       dotfilesPath = h.dotfilesPath or "/Users/${user}/.dotfiles";
     };
 
-  hosts = lib.mapAttrs normalize registry;
+  normalized = lib.mapAttrs normalize registry;
+  netbiosNames = lib.mapAttrsToList (_: h: h.netbiosName) normalized;
+  hosts =
+    assert require (lib.allUnique netbiosNames)
+      "two hosts share a NetBIOS name (${toString netbiosNames}); rename one";
+    normalized;
 
   mkDarwin = import ./mkDarwin.nix {
     inherit

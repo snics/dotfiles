@@ -47,7 +47,9 @@ let
 
       # One deploy at a time: a retried deploy must not race a switch that is still running.
       # The lock stays held by darwin-rebuild after the final exec.
+      # Root only: flock works on a read-only descriptor, so a readable lock could be held by anyone.
       exec 9>/var/run/fleet-apply.lock
+      chmod 600 /var/run/fleet-apply.lock
       if ! flock -n 9; then
         echo "fleet-apply: another deploy is still running on this host" >&2
         exit 75

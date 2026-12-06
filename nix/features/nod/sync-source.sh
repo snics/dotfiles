@@ -63,7 +63,9 @@ nod_prepare_source() {
   # A retry may resume this copy after the pre-update backup has been published.
   nod_write_marker "$sync_marker" "$version"
   nod_log "syncing Nod source $version"
-  rsync -rlpt --chmod=u+w --delete --exclude='/deployment/self-host/.env' "$source_tree/" "$nod_dir/src/"
+  # --checksum: every store file has mtime 1, so the size+mtime quick check would skip a file
+  # whose content changed but not its length (an image tag, a version string).
+  rsync -rlpt --checksum --chmod=u+w --delete --exclude='/deployment/self-host/.env' "$source_tree/" "$nod_dir/src/"
   # Upstream backup.sh expects a source commit even when the install has no .git directory.
   nod_write_marker "$compose_dir/source-revision" "$revision"
   nod_write_marker "$source_marker" "$version"

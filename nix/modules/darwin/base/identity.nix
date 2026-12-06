@@ -11,7 +11,7 @@
     localHostName = host.name;
     inherit (host) computerName;
   };
-  system.defaults.smb.NetBIOSName = lib.toUpper (lib.substring 0 15 host.name);
+  system.defaults.smb.NetBIOSName = host.netbiosName;
 
   # `darwin-version --configuration-revision` shows which commit a host runs.
   system.configurationRevision = self.rev or self.dirtyRev or null;
