@@ -10,10 +10,14 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   lint:
     name: Lint
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -40,6 +44,15 @@ jobs:
           while IFS= read -r f; do
             zsh -n "$f" || { echo "FAIL: $f"; fail=1; }
           done < <(git ls-files '*.zsh' zsh/.zshrc zsh/.zprofile zsh/.zshenv zsh/.config/zim/.zimrc)
+          exit "$fail"
+
+      # A hand-made file under nix/secrets/ would be pushed in plain text (deploys need a push).
+      - name: Secrets are sops-encrypted
+        run: |
+          fail=0
+          while IFS= read -r f; do
+            grep -q '^sops:' "$f" || { echo "FAIL: $f has no sops metadata"; fail=1; }
+          done < <(git ls-files 'nix/secrets/*.yaml' 'nix/secrets/*.yml' 'nix/secrets/*.json' 'nix/secrets/*.env')
           exit "$fail"
 
       # Zed and Cursor read JSONC (comments, trailing commas); the rest must be strict JSON.
@@ -84,31 +97,55 @@ jobs:
           failure-threshold: error
 
   test-macos:
-    name: macOS (stow dry-run)
+    name: macOS (stow dry-run, offline tests)
     runs-on: macos-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install stow
-        run: brew install stow
+      - name: Install test tools
+        run: brew install stow coreutils jq just
 
       - name: Stow dry-run (all packages)
+        run: DOTFILES="$GITHUB_WORKSPACE" bash _test/validate-symlinks.sh
+
+      # Throwaway homes and fakes for nix, sudo and darwin-rebuild: nothing touches the runner.
+      - name: Stow ↔ Home Manager cutover tests
+        run: bash _test/cutover-test.sh
+
+      - name: Fleet tooling tests
+        run: bash _test/fleet-test.sh
+
+      - name: Server agent tests
+        run: bash _test/server-agents-test.sh
+
+  # Evaluation is platform independent: a Linux runner instantiates every darwinConfiguration.
+  test-nix:
+    name: Nix (flake check, format)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Flake check (every host, all systems)
+        run: nix flake check --no-build --all-systems ./nix
+
+      - name: nixfmt
         run: |
-          cd "$GITHUB_WORKSPACE"
-          for pkg in zsh git nvim ghostty lazygit k9s zed claude cursor obsidian; do
-            echo -n "  $pkg: "
-            if stow --simulate --restow -t "$HOME" "$pkg" 2>&1 | grep -q "ERROR"; then
-              echo "FAIL"
-              stow --simulate --restow -t "$HOME" "$pkg" 2>&1
-              exit 1
-            else
-              echo "OK"
-            fi
-          done
-          echo "All stow packages OK."
+          mapfile -t files < <(git ls-files 'nix/*.nix')
+          nix run ./nix#formatter.x86_64-linux -- --check "${files[@]}"
+
+      - name: Nix Dock matches _macOS/dock-apps.sh
+        run: bash _test/dock-sync-test.sh
 
   test-docker:
     name: Docker smoke tests (${{ matrix.arch }})
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
