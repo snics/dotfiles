@@ -159,13 +159,17 @@ cmd_host_add() {
   reg add --features="$A_features" --computer-name="$A_computer_name" --ssh-host="$A_ssh_host" \
     -- "$A_name" "$A_role" "$A_user"
   reg render-sops
+  # The new Mac bootstraps from the branch this checkout is on (master once it is merged).
+  local branch branch_arg=""
+  branch="$(git -C "$ROOT" symbolic-ref --quiet --short HEAD 2>/dev/null)" || branch=master
+  if [ "$branch" != master ]; then branch_arg=" --branch $branch"; fi
   cat <<EOF
 
 Next:
   1. git add $REGISTRY .sops.yaml && git commit -m "✨ feat(nix): add host $A_name" && git push
-  2. On the new Mac, as $A_user, after the macOS setup assistant (--branch <b> to track a branch):
-       curl -fsSL https://raw.githubusercontent.com/snics/dotfiles/master/_install/bootstrap-nix.sh | bash -s -- $A_name
-  3. Back here: just host-register $A_name
+  2. On the new Mac, as $A_user, after the macOS setup assistant:
+       curl -fsSL https://raw.githubusercontent.com/snics/dotfiles/$branch/_install/bootstrap-nix.sh | bash -s -- $A_name$branch_arg
+  3. Back here: just host-register $A_name <lan-ip-or-name>
 EOF
 }
 

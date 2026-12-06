@@ -50,7 +50,7 @@ activation has exited.
 
    (or `bash ~/.dotfiles/bootstrap.sh --host pikachu` and answer *Y*). It installs Nix with the
    official installer and switches; afterwards the LocalHostName is `pikachu`, so `just nix-switch`
-   needs no `host=` any more. From this switch on nix-homebrew owns `/opt/homebrew` (see
+   needs no host argument any more (`just nix-switch pikachu`, `make nix-switch host=pikachu`). From this switch on nix-homebrew owns `/opt/homebrew` (see
    [Homebrew after the switch](#homebrew-after-the-switch)) and the Dock is declarative. Should the
    switch meet a Stow link on a path Home Manager links, the guard stops it **before anything
    changes** (*"Home Manager would link through these GNU Stow links …"*) — report it, do not work

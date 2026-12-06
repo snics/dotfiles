@@ -57,9 +57,9 @@ Changing colors in the file needs no re-set: clients follow a published theme.
 Fonts (`client-settings.json`): Lilex Nerd Font at 14 for code and the
 terminal, like Ghostty/Zed; UI and composer keep the system font.
 
-`keybindings.json` and `desktop-settings.json` are not tracked: the first holds
-only T3's defaults (T3 back-fills it on start), the second only window bounds
-and the update channel.
+`keybindings.json` is not tracked: it holds only T3's defaults (T3 back-fills
+it on start). Of `desktop-settings.json` only the update channel is tracked
+(the overlay above); its window bounds stay local.
 
 ## Accounts = provider instances
 

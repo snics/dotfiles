@@ -17,8 +17,10 @@ commands marked **mini** run on the Mac mini.
    interactively instead, **disable key expiry** for it in the admin console — otherwise it drops
    off the tailnet (SSH, T3, Nod) when the key expires.
 2. **Fleet SSH key:** `just fleet-key` — creates `~/.ssh/id_ed25519_fleet` (asks for a passphrase)
-   and adds the public key under `nix/keys/ssh/<user>/`. Servers only switch password SSH off once
-   such a key exists.
+   and adds the public key under `nix/keys/ssh/<your MacBook user>/`. A server only authorizes the
+   keys in `nix/keys/ssh/<its user>/`, and only switches password SSH off once one exists there:
+   when the server's user differs from yours (`admin`), copy the `.pub` into that directory too
+   (`nix/keys/ssh/admin/` already holds the MacBook's key).
 3. **sops admin key:** `just secrets-init` — creates `~/.config/sops/age/keys.txt` and adds its
    public key to `nix/keys/admins.age`. **Store the private key in 1Password** (it decrypts every
    server secret). `sops` and `age` come from Nix on a nix-darwin MacBook (`brew/Brewfile.60-security`
@@ -147,8 +149,9 @@ The first Nod start builds its images inside Colima (long, one-off); watch
 | SSH over the tailnet refused | Tailscale ACL `ssh` rule for tagged devices; LAN SSH still works |
 | tailscaled not running after a switch | the `com.dotfiles.tailscale-prefs` daemon reloads it within a minute; `sudo launchctl bootstrap system /Library/LaunchDaemons/com.tailscale.tailscaled.plist` |
 | Nod down | `~/Library/Logs/nod-up.log`, `colima status`, `~/Library/Logs/colima-default.log`; stuck VM after a macOS update: `colima stop -f && colima start` |
-| T3 not reachable | `~/.local/bin/t3 service status`, `~/.t3/userdata/logs/boot-service.log`, `tailscale serve status` |
+| T3 not reachable | `~/.local/bin/t3 service status`, `~/.t3/userdata/logs/boot-service.log`, `tailscale serve status`, `~/Library/Logs/t3-tailscale-serve.log` (the agent that publishes T3 on 443) |
 | First switch: "Unexpected files in /etc" | move the listed files to `*.before-nix-darwin` and re-run bootstrap |
 
-Logs live in `~/Library/Logs/` (`nod-up`, `nod-backup`, `colima-default`,
-`t3-install`, `agent-browser-install`, `fleet-deploy`).
+Logs live in `~/Library/Logs/` (`nod-up`, `nod-backup`, `colima-default`, `t3-install`,
+`t3-tailscale-serve`, `agent-browser-install`, `fleet-deploy`) and, for the Tailscale preferences
+daemon, in `/var/log/dotfiles-tailscale-prefs.log`.

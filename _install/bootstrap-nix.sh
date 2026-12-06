@@ -292,11 +292,11 @@ Host age key (from /etc/ssh/ssh_host_ed25519_key.pub):
 EOF
   if [ "$ROLE" = server ]; then
     echo "Next, on the workstation (dotfiles checkout):"
-    step "just host-register $HOST          (the key it prints must match the one above)"
+    step "just host-register $HOST <address>   (this Mac's LAN IP or Bonjour name; the key must match the one above)"
     case " $FEATURES " in *" nod "*) step "just nod-secrets $HOST            (Nod's .env: token, vault key, Postgres password)" ;; esac
     step "just tailscale-authkey $HOST      (optional: headless Tailscale login)"
     step "git add nix .sops.yaml && git commit && git push"
-    step "just deploy $HOST"
+    step "just deploy $HOST <address>           (the address again until the Mac is on the tailnet)"
     cat <<EOF
 
 Then on this Mac, once (runbook: ~/.dotfiles/_docs/mac-mini-server.md):

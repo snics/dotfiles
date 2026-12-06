@@ -19,7 +19,7 @@
 #                      next workstation switch rehearses nix-homebrew's migration (after reset)
 #   sync               rsync the working tree into the VM (~/.dotfiles)
 #   ssh [cmd...]       open a shell or run a command in the VM
-#   switch [host]      sync + darwin-rebuild switch (default host: vm-test)
+#   switch [host]      sync + darwin-rebuild switch (default host: lab-mini)
 #   bootstrap [host]   sync + _install/bootstrap-nix.sh --local in the VM (default: lab-mini)
 #   build [host]       sync + build the system closure without activating
 #   lock               sync + `nix flake lock`, copy flake.lock back to the repo
@@ -66,7 +66,7 @@ mkdir -p "$STATE_DIR"
 die() { echo "ERROR: $*" >&2; exit 1; }
 info() { echo "==> $*"; }
 
-command -v tart >/dev/null || die "tart not found (brew install cirruslabs/cli/tart)"
+command -v tart >/dev/null || die "tart not found (see brew/Brewfile.50-containers)"
 [[ "$(uname -m)" == "arm64" ]] || die "Tart requires Apple Silicon"
 
 # One JSON object per VM; key order is not stable, so match the object first.
@@ -277,7 +277,7 @@ cmd_bootstrap() {
 }
 
 cmd_build() {
-  local host="${1:-vm-test}"
+  local host="${1:-lab-mini}"
   cmd_sync
   run "$NIX --extra-experimental-features 'nix-command flakes' build --no-link --print-out-paths '$(flake_ref)#darwinConfigurations.$host.system'"
 }

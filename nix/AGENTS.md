@@ -21,14 +21,20 @@ Decisions and research: `_planning/nix-research/findings-2026-11-27.md`.
 | `packages/*.nix` | Shared package lists `{ pkgs, pkgsUnstable, lib }: [ … ]` |
 | `pkgs/<name>/default.nix` | Local packages, exposed as `pkgs.<name>` by the overlay in `pkgs/default.nix` |
 | `secrets/<host>/<group>.yaml` | sops-encrypted secret groups (never plaintext) |
-| `keys/` | Public keys only: `admins.age` (sops admins), `ssh/<user>/*.pub` (authorized on servers) |
+| `images/` | The Docker image's tool environment (`packages.<linux>.devenv-env`) and what it leaves out |
+| `keys/` | Public keys only: `admins.age` (sops admins), `ssh/<user>/*.pub` (authorized on servers), `gpg/deploy-signers.asc` (who may sign a deploy) |
 
 ## Rules
 
 - **Both channels.** Servers evaluate against nix-darwin `nix-darwin-26.05` + HM `release-26.05`,
   workstations against `master`. Anything under `roles/base.nix`, `roles/server.nix`,
   `modules/*/base/`, `modules/*/server/`, `features/`, `packages/` must work on 26.05 — no
-  master-only options there.
+  master-only options there. (`packages/workstation-*.nix` and the workstation features only
+  ever evaluate on unstable.)
+- **Servers only run pushed, signed commits.** `just deploy` runs `sudo fleet-apply <commit>`,
+  which refuses a commit that is not on a remote branch or not signed by a key in
+  `keys/gpg/deploy-signers.asc`. Merge locally: a merge made in the GitHub UI is signed by
+  GitHub and refused.
 - **Nix never reads outside `nix/`.** Path flakes copy only this directory. Point at the checkout at
   runtime with `config.my.dotfiles.path` (absolute string, default `~/.dotfiles`).
 - **Add, don't register.** New module → new file in the role directory. New feature → new
@@ -44,7 +50,8 @@ Decisions and research: `_planning/nix-research/findings-2026-11-27.md`.
   SSH host key (`/etc/ssh/ssh_host_ed25519_key`).
 - **Activation stays fast and offline-safe.** Downloads, builds and long-running work belong in
   launchd agents/daemons, not in activation scripts. Only `preActivation`, `extraActivation` and
-  `postActivation` script names run in nix-darwin; anything else is silently ignored. Activation runs
+  `postActivation` script names run in nix-darwin; anything else is silently ignored (the one
+  exception here: `setup-homebrew`, which nix-homebrew splices into the Homebrew step). Activation runs
   under `set -e`: a refused `defaults write` aborts everything after it — never write domains that
   need Full Disk Access (Safari, Mail, `universalaccess`) on servers. nix-darwin runs **shellcheck
   over the generated activate script at build time**, so activation snippets must be shellcheck-clean
@@ -67,7 +74,8 @@ Decisions and research: `_planning/nix-research/findings-2026-11-27.md`.
   the split `brew/Brewfile.*` are for Homebrew-only Macs. zsh, `update brew` and the just/make
   targets follow that (`_lib/nix-guard.sh`, `brew/AGENTS.md`). Before `onActivation.cleanup =
   "uninstall"`, see the cutover runbook (tart, hard-coded `/opt/homebrew` paths).
-- **Do not apply to `pikachu`** (the daily-driver MacBook) until the workstation migration starts.
+- **Agents never switch `pikachu`** (the daily-driver MacBook). Its owner runs the switches by
+  hand, following `_docs/workstation-cutover.md`; everything else is tested in the lab.
 - Format with nixfmt (`just nix-fmt`). Commit scope `nix` (gitmoji + Conventional Commits).
 
 ## Testing (no Nix needed on the host)
