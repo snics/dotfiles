@@ -106,8 +106,10 @@ jobs:
       - name: Install test tools
         run: brew install stow coreutils jq just
 
+      # Into an empty home: the runner's own ~/.gitconfig is a real conflict, which the old
+      # check (it searched the output for "ERROR") never noticed.
       - name: Stow dry-run (all packages)
-        run: DOTFILES="$GITHUB_WORKSPACE" bash _test/validate-symlinks.sh
+        run: HOME="$(mktemp -d)" DOTFILES="$GITHUB_WORKSPACE" bash _test/validate-symlinks.sh
 
       # Throwaway homes and fakes for nix, sudo and darwin-rebuild: nothing touches the runner.
       - name: Stow ↔ Home Manager cutover tests
