@@ -39,13 +39,13 @@ install:
     @bash {{ GUARD }} brew "just install"
     @echo "==> Installing Homebrew packages..."
     @if ! command -v brew &>/dev/null; then \
-        /bin/bash -c "$$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"; \
+        /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"; \
         if [[ -f "/opt/homebrew/bin/brew" ]]; then \
-            eval "$$(/opt/homebrew/bin/brew shellenv)"; \
+            eval "$(/opt/homebrew/bin/brew shellenv)"; \
         elif [[ -f "/home/linuxbrew/.linuxbrew/bin/brew" ]]; then \
-            eval "$$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"; \
+            eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"; \
         fi; \
-    fi
+    fi; \
     cat {{ DOTFILES }}/brew/Brewfile.* | brew bundle --file=-
 
 # ── Link / Unlink ──────────────────────────────────────
@@ -257,15 +257,15 @@ brew-cleanup-force: brew-gen
 
 # Dump currently installed packages to a temp file for comparison
 brew-dump:
-    brew bundle dump --describe --file={{ DOTFILES }}/brew/Brewfile.dump --force
-    @echo "Dumped to brew/Brewfile.dump — compare with Brewfile.* sources"
+    brew bundle dump --describe --file={{ DOTFILES }}/brew/dump.Brewfile --force
+    @echo "Dumped to brew/dump.Brewfile — compare with Brewfile.* sources"
 
 # Edit split Brewfiles (opens directory)
 brew-edit:
     @echo "Split Brewfiles in {{ DOTFILES }}/brew/"
     @ls -1 {{ DOTFILES }}/brew/Brewfile.*
     @echo ""
-    @echo "Edit with: \$$EDITOR {{ DOTFILES }}/brew/Brewfile.<category>"
+    @echo "Edit with: \$EDITOR {{ DOTFILES }}/brew/Brewfile.<category>"
 
 # ── macOS ───────────────────────────────────────────────
 
@@ -273,7 +273,7 @@ brew-edit:
 [macos]
 macos:
     @bash {{ GUARD }} macos "just macos"
-    @if [[ "$${CI:-}" != "true" ]]; then \
+    @if [[ "${CI:-}" != "true" ]]; then \
         echo "==> Applying macOS settings..."; \
         source {{ DOTFILES }}/_macOS/settings.sh; \
         source {{ DOTFILES }}/_macOS/dock.sh; \
@@ -361,11 +361,15 @@ check:
     echo "==> Checking stow symlinks..."
     errors=0
     for pkg in {{ ALL_PACKAGES }}; do
-        if cd {{ DOTFILES }} && stow --simulate --restow -t "$HOME" "$pkg" 2>&1 | grep -q "ERROR"; then
-            echo "  FAIL: $pkg"
-            errors=$((errors + 1))
+        if bash {{ GUARD }} stow "just check" "$pkg" 2>/dev/null; then
+            if (cd {{ DOTFILES }} && stow --simulate --restow -t "$HOME" "$pkg") >/dev/null 2>&1; then
+                echo "  OK: $pkg"
+            else
+                echo "  FAIL: $pkg"
+                errors=$((errors + 1))
+            fi
         else
-            echo "  OK: $pkg"
+            echo "  SKIP: $pkg (Home Manager links it)"
         fi
     done
     echo ""
@@ -649,7 +653,7 @@ tailscale-authkey host:
 fleet-key:
     @bash {{ REPO }}/_install/fleet.sh fleet-key
 
-# Deploy a host over SSH: git pull --ff-only + darwin-rebuild switch (pushed commits only)
+# Deploy a host over SSH via fleet-apply (pushed + signed commits only)
 deploy host address="":
     @bash {{ REPO }}/_install/fleet.sh deploy {{ quote(host) }} {{ if address == "" { "" } else { quote(address) } }}
 

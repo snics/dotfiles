@@ -58,7 +58,7 @@ install: ## Install Homebrew and all packages from Brewfile
 		elif [ -f "/home/linuxbrew/.linuxbrew/bin/brew" ]; then \
 			eval "$$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"; \
 		fi; \
-	fi
+	fi; \
 	cat $(DOTFILES)/brew/Brewfile.* | brew bundle --file=-
 
 # ── Link / Unlink ──────────────────────────────────────
@@ -231,8 +231,8 @@ brew-cleanup-force: brew-gen ## Force-remove packages not in Brewfile
 	brew bundle cleanup --force --file=~/.Brewfile
 
 brew-dump: ## Dump installed packages for comparison
-	brew bundle dump --describe --file=$(DOTFILES)/brew/Brewfile.dump --force
-	@echo "Dumped to brew/Brewfile.dump — compare with Brewfile.* sources"
+	brew bundle dump --describe --file=$(DOTFILES)/brew/dump.Brewfile --force
+	@echo "Dumped to brew/dump.Brewfile — compare with Brewfile.* sources"
 
 brew-edit: ## Edit split Brewfiles (shows directory)
 	@echo "Split Brewfiles in $(DOTFILES)/brew/"
@@ -313,11 +313,15 @@ check: ## Check installed tools and symlinks
 	@echo "==> Checking stow symlinks..."
 	@errors=0; \
 	for pkg in $(ALL_PACKAGES); do \
-		if cd $(DOTFILES) && stow --simulate --restow -t "$(HOME)" "$$pkg" 2>&1 | grep -q "ERROR"; then \
-			echo "  FAIL: $$pkg"; \
-			errors=$$((errors + 1)); \
+		if bash $(GUARD) stow "make check" "$$pkg" 2>/dev/null; then \
+			if (cd $(DOTFILES) && stow --simulate --restow -t "$(HOME)" "$$pkg") >/dev/null 2>&1; then \
+				echo "  OK: $$pkg"; \
+			else \
+				echo "  FAIL: $$pkg"; \
+				errors=$$((errors + 1)); \
+			fi; \
 		else \
-			echo "  OK: $$pkg"; \
+			echo "  SKIP: $$pkg (Home Manager links it)"; \
 		fi; \
 	done; \
 	echo ""; \
