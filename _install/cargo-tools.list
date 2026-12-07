@@ -55,10 +55,11 @@ clauth git=https://github.com/uwuclxdy/clauth rev=df5410c6c51f878cef8a65e63936c7
 # `figcraft` is an unrelated project) — so they build from the workspace at the
 # commit of their release tag. Bump rev= together with the cask version.
 #
-# Only figcraft is enabled. The rest mirror the casks disabled in
-# brew/Brewfile.85-casks on 2026-10-20 (not usable yet): re-enable app and CLI
-# together, after refreshing rev= to the then-current release tag.
+# Only figcraft and soundcraft are enabled. The rest mirror the casks disabled
+# in brew/Brewfile.85-casks on 2026-10-20 (not usable yet): re-enable app and
+# CLI together, after refreshing rev= to the then-current release tag.
 figcraft-cli git=https://github.com/storytold/figcraft rev=47438dd4a2e8b49a7e6bb3dfd480262dadc37f12 # v0.7.0
+soundcraft-cli git=https://github.com/storytold/soundcraft rev=8e700934fd37f74377b21d8625329ac517012e54 # v0.21.0
 # deckcraft-cli git=https://github.com/storytold/deckcraft rev=22db9261f9d1a214c296fd390173130c45d76d66 # v0.8.0
 # filmcraft-cli git=https://github.com/storytold/filmcraft rev=4a69a038d32761f604b3c7e4845b21fb40b3cbe4 # v0.9.0
 # gridcraft-cli git=https://github.com/storytold/gridcraft rev=a2cc4b42cac6e2c41bae71fba4607300755a0b47 # v0.9.0

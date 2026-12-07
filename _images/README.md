@@ -78,7 +78,7 @@ docker run -it --rm -v "$(pwd):/home/developer/workspace" snic/devenv -c 'cd wor
 ### snic/devenv-web-terminal
 
 Browser-accessible terminal via [ttyd](https://github.com/tsl0922/ttyd) with
-Catppuccin Macchiato theme. Supports three modes via `TTYD_MODE` env var.
+Catppuccin Macchiato theme. Supports two modes via `TTYD_MODE` env var.
 
 ```bash
 # Default: zsh shell

@@ -130,7 +130,6 @@ Das **Catppuccin Theme** für Claude Code ist ein Browser-Userstyle für die Web
 **Erforderlich:**
 - **Bash 4.0+** - Für Script-Ausführung
 - **Claude Code CLI** - `npm install -g @anthropic-ai/claude-code`
-- **tmux** - Terminal-Multiplexer für integriertes Monitoring (empfohlen)
 - **jq** - JSON-Verarbeitung für Status-Tracking
 - **Git** - Versionskontrolle
 - **GNU coreutils** - Für den `timeout` Befehl (auf macOS: `brew install coreutils`)

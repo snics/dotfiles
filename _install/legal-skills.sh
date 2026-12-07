@@ -82,7 +82,7 @@ SKILLS=(
 VENDORED_DIRS=(references scripts templates)
 
 if ! command -v npx &>/dev/null; then
-    echo "  ERROR: npx not found on PATH — install Node.js first."
+    echo "  ERROR: npx not found on PATH — install Node.js first." >&2
     exit 1
 fi
 
@@ -110,11 +110,17 @@ for entry in "${SKILLS[@]}"; do
     plugin="${entry%%/*}"
     skill="${entry#*/}"
     from="$SRC/$plugin/skills/$skill"
-    if [[ ! -f "$from/SKILL.md" ]]; then
-        echo "  ERROR: $entry not found upstream — update SKILLS in $0"
+    if [[ ! -f "$from/SKILL.md" && ! -f "$from/FACHINHALT.md" ]]; then
+        echo "  ERROR: $entry has neither SKILL.md nor FACHINHALT.md upstream — update SKILLS in $0" >&2
         exit 1
     fi
     cp -R "$from" "$BUNDLE/$skill"
+    # Upstream renamed some standalone skills to FACHINHALT.md while keeping
+    # their skill frontmatter. Expose our curated selection to the skills CLI
+    # and retain the original filename for links between these modules.
+    if [[ ! -f "$BUNDLE/$skill/SKILL.md" ]]; then
+        cp "$BUNDLE/$skill/FACHINHALT.md" "$BUNDLE/$skill/SKILL.md"
+    fi
     for dir in "${VENDORED_DIRS[@]}"; do
         if [[ -d "$SRC/$plugin/$dir" ]]; then
             cp -R "$SRC/$plugin/$dir" "$BUNDLE/$skill/$dir"
@@ -125,8 +131,9 @@ for entry in "${SKILLS[@]}"; do
         sed -i '' -E 's#\.\./\.\./(references|scripts|templates)/#\1/#g' {} +
 done
 
-# Report links to skills that are not part of this selection.
-dangling=$(grep -rhoE '\]\(\.\./[^/)]+/SKILL\.md' "$BUNDLE"/*/SKILL.md \
+# Report links to skills that are not part of this selection. No matches are
+# valid; tolerate grep's status 1 without hiding read errors under pipefail.
+dangling=$({ grep -rhoE '\]\(\.\./[^/)]+/SKILL\.md' "$BUNDLE"/*/SKILL.md || [[ $? -eq 1 ]]; } \
     | sed -E 's#.*\.\./([^/]+)/SKILL\.md#\1#' | sort -u \
     | while read -r target; do [[ -d "$BUNDLE/$target" ]] || echo "$target"; done)
 if [[ -n "$dangling" ]]; then

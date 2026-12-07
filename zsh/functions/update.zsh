@@ -448,7 +448,11 @@ _update_skills() {
   # skills CLI reports as "cannot be checked" — they are rebuilt below.
   npx -y skills update -g -y || _skills_failed+=("skills update")
   echo "Rebuilding German-law skills from upstream..."
-  bash "$HOME/.dotfiles/_install/legal-skills.sh" >/dev/null || _skills_failed+=("legal-skills")
+  local _legal_output
+  if ! _legal_output=$(bash "$HOME/.dotfiles/_install/legal-skills.sh" 2>&1); then
+    print -r -- "$_legal_output"
+    _skills_failed+=("legal-skills")
+  fi
   # Codex mirrors the claude-ads/claude-seo marketplace clones, so run this
   # after the `plugins` target has refreshed them.
   if command -v codex &>/dev/null; then

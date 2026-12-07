@@ -31,7 +31,7 @@
       "accentColor": "#D97757",
       "enabled": true,
       "config": {
-        "binaryPath": "claude",
+        "binaryPath": "/opt/homebrew/bin/claude",
         "homePath": "~/.t3/userdata/providers/claudeAgent/claudeAgent/home"
       }
     },
@@ -41,7 +41,7 @@
       "accentColor": "#5B8DEF",
       "enabled": true,
       "config": {
-        "binaryPath": "claude",
+        "binaryPath": "/opt/homebrew/bin/claude",
         "homePath": "~/.t3/userdata/providers/claudeAgent/claudeWork/home"
       }
     },
@@ -51,7 +51,7 @@
       "enabled": true,
       "config": {
         "setupMode": "existing",
-        "binaryPath": "codex"
+        "binaryPath": "/opt/homebrew/bin/codex"
       }
     }
   },

@@ -161,7 +161,6 @@ common_subcommands = [
   "oc",
   "rosa",
   "rancher",
-  "rke",
   "limactl",
   "vault",
   # Dev tools
@@ -177,7 +176,6 @@ common_subcommands = [
   "op",
   "sops",
   "oxfmt",
-  "sesh",
   "taplo",
   "mc",
   "golangci-lint",
@@ -191,6 +189,7 @@ common_subcommands = [
   "pdfcraft-cli",
   "photocraft-cli",
   "figcraft-cli",
+  "soundcraft-cli",
   # Nix & macOS fleet
   "nix",
   "nh",
@@ -238,7 +237,6 @@ ignored_commands = [
   "flux9s",
   "lazygit",
   "lazydocker",
-  "jjui",
   "dive",
   "tuicr",
   "hunk",

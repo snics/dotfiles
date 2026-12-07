@@ -87,8 +87,8 @@ Place new entries in the correct category comment block:
 # Container tools:   docker, docker-compose, podman, podman-compose, skopeo, trivy, reg
 # Kubernetes:        kubectl, k, helm, minikube, kind, istioctl, cmctl, kompose,
 #                    kubescape, kubeshark, polaris
-# Cloud & Infra:     aws, gcloud, hcloud, coder, oc, rancher, rke, limactl
-# Dev tools:         git, gh, glab, dlv, op, sesh, mc
+# Cloud & Infra:     aws, gcloud, hcloud, coder, oc, rancher, limactl
+# Dev tools:         git, gh, glab, dlv, op, mc
 # IaC:               terraform, tofu
 ```
 

@@ -33,7 +33,6 @@ nvim/        → ~/.config/nvim/ (NeoVim)
 obsidian/    → Obsidian vault structure
 t3/          → ~/.t3/userdata/ settings overlays for T3 Code (NOT stowed —
                merged by _install/t3.sh, see t3/AGENTS.md)
-tmux/        → ~/.config/tmux/
 tuicr/       → ~/.config/tuicr/ (code-review TUI)
 worktrunk/   → ~/.config/worktrunk/ (wt — git worktree manager)
 zed/         → ~/.config/zed/ (Zed editor)
@@ -184,7 +183,6 @@ removing, or changing keybindings in **any** tool config, **always update the
 cheatsheet** to reflect the change. This applies to:
 
 - `ghostty/.config/ghostty/config` — Ghostty keybindings
-- `tmux/.config/tmux/tmux.conf` — Tmux bindings and popup launchers
 - `nvim/.config/nvim/lua/config/keymaps.lua` — NeoVim keymaps
 - `nvim/.config/nvim/lua/plugins/*.lua` — Plugin-specific keybindings
 - `zed/.config/zed/keymap.json` — Zed keybindings
