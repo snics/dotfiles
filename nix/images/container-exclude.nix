@@ -21,6 +21,7 @@
   # Host infrastructure, wireless hardware, and heavyweight desktop tools.
   "aircrack-ng"
   "clair"
+  "ffmpeg"
   "imagemagick"
   "kind"
   "krr"

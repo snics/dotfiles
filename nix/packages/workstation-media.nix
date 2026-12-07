@@ -8,6 +8,7 @@ with pkgs;
 [
   chafa
   exiv2
+  ffmpeg
   ghostscript
   imagemagick
   netpbm

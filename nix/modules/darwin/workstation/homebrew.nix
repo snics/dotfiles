@@ -124,6 +124,7 @@ in
       "scansnap-home"
       "screen-studio"
       "slack"
+      "soundcraft"
       "spotify"
       "stats"
       "superhuman"
