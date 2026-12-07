@@ -161,7 +161,6 @@ common_subcommands = [
   "oc",
   "rosa",
   "rancher",
-  "rke",
   "limactl",
   "vault",
   # Dev tools
@@ -228,7 +227,6 @@ ignored_commands = [
   "flux9s",
   "lazygit",
   "lazydocker",
-  "jjui",
   "dive",
   "tuicr",
   "hunk",
@@ -236,7 +234,6 @@ ignored_commands = [
   "claude",
   "codex",
   "gemini",
-  "kimi",
   "herdr",
   "herdrctx",
   # System monitors

@@ -69,7 +69,6 @@ cask "tyme" # Time, project, and task tracking with invoicing. [Tyme](https://ww
 cask "vagrant" # Development environments made easy. [Vagrant](https://www.vagrantup.com/)
 # cask "vectorcraft" # Open-source vector illustration tool from the ArtCraft suite. Disabled 2026-10-20: not usable yet, re-enable once mature. [VectorCraft](https://getartcraft.com/apps/vectorcraft)
 cask "vlc" # Open-source cross-platform multimedia player. [VLC](https://www.videolan.org/vlc/)
-cask "vscodium" # Telemetry-free binary builds of VS Code. [VSCodium](https://vscodium.com/)
 # cask "wordcraft" # Open-source word processor from the ArtCraft suite. Disabled 2026-10-20: not usable yet, re-enable once mature. [WordCraft](https://getartcraft.com/apps/wordcraft)
 cask "yubico-authenticator" # Manage YubiKey and view TOTP codes. [Yubico Authenticator](https://www.yubico.com/products/yubico-authenticator/)
 cask "zed" # Collaborative code editor. [Zed](https://zed.dev/)
