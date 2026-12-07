@@ -37,7 +37,15 @@ unset CLAUDECODE CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_SESSION_ID \
   CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_EXECPATH CLAUDE_PID CLAUDE_EFFORT \
   CLAUDE_PLUGIN_DATA AI_AGENT
 
-HERDR_BIN=${HERDR_BIN:-/opt/homebrew/bin/herdr}
+# Homebrew on a Homebrew-only MacBook; the Nix profile (PATH) on Nix Macs — the minis, and
+# nix-homebrew workstations, where a Homebrew herdr is a leftover nothing upgrades any more.
+if [[ -z ${HERDR_BIN:-} ]]; then
+  if [[ -x /opt/homebrew/bin/herdr && ! -e /opt/homebrew/.managed_by_nix_darwin ]]; then
+    HERDR_BIN=/opt/homebrew/bin/herdr
+  else
+    HERDR_BIN=${commands[herdr]:-herdr}
+  fi
+fi
 lock_dir=${XDG_CACHE_HOME:-$HOME/.cache}/herdr-launch
 mkdir -p "$lock_dir"
 

@@ -8,12 +8,66 @@ Unified keyboard shortcut reference across all tools in this dotfiles setup.
 
 | Layer | Modifier | Why |
 |-------|----------|-----|
-| Ghostty (terminal) | `Ctrl+Shift+` | Avoids conflicts with tmux and CLI tools |
+| AeroSpace (window manager) | `Hyper+` (`Ctrl+Option+Shift+Cmd`, Caps Lock via Raycast) | No app binds all four modifiers; AeroSpace's `Alt` defaults would collide with NeoVim, herdr resize and the zsh launchers |
+| Ghostty (terminal) | `Ctrl+Shift+` | Avoids conflicts with herdr and CLI tools |
 | herdr (agent multiplexer) | `Ctrl+b` prefix | tmux default; `Ctrl+Space` is unusable on macOS+Ghostty (text-input claims it) |
 | herdr navigation | `Ctrl+` (no prefix) | Seamless with NeoVim via herdr-splits.nvim |
-| Tmux (being phased out) | `Ctrl+Space` prefix | Different from herdr's `Ctrl+b` now — herdr wins inside herdr panes |
 | NeoVim (editor) | `Space` leader | Standard in LazyVim/AstroNvim |
 | macOS / Raycast | `Super+` (Cmd) | Kept free, no conflicts |
+
+---
+
+## AeroSpace
+
+Tiling window manager on Nix workstations (`services.aerospace`,
+`nix/modules/darwin/workstation/aerospace.nix`). Every main-mode binding uses **Hyper** = `Ctrl+Option+Shift+Cmd`:
+Caps Lock through Raycast's Hyper Key, and a tap on its own is `Escape`. Setup and Secure Input
+caveats: `_docs/raycast-hyper-key.md`. `Hyper+.` stays unbound (macOS sysdiagnose).
+
+### Windows & Workspaces
+
+| Shortcut | Action |
+|----------|--------|
+| `Hyper+h/j/k/l` | Focus window left/down/up/right |
+| `Hyper+Arrow` | Move window left/down/up/right |
+| `Hyper+1..9` | Switch to workspace 1–9 |
+| `Hyper+Tab` | Back to the previous workspace |
+| `Hyper+m` | Move mode (below) |
+| `Hyper+;` | Service mode (below) |
+
+### Layout
+
+| Shortcut | Action |
+|----------|--------|
+| `Hyper+\` | Tile side by side (`h_tiles`) — like the `\` split elsewhere |
+| `Hyper+-` | Tile stacked (`v_tiles`) — like the `-` split elsewhere |
+| `Hyper+a` | Toggle accordion ↔ tiles (keeps the orientation) |
+| `Hyper+[` / `]` | Shrink / grow the window (`resize smart ∓50`) |
+| `Hyper+=` | Balance window sizes |
+| `Hyper+z` | Zoom: AeroSpace fullscreen toggle (not native macOS fullscreen) |
+
+### Move mode (`Hyper+m`)
+
+| Key | Action |
+|-----|--------|
+| `1..9` | Send the window to workspace 1–9, back to main mode |
+| `Shift+1..9` | Send the window and follow it, back to main mode |
+| `h/j/k/l` | Move the window (stays in move mode) |
+| `Tab` | Send the workspace to the next monitor, back to main mode |
+| `Esc` / `Enter` | Back to main mode (a Caps Lock tap is `Esc`) |
+
+### Service mode (`Hyper+;`)
+
+| Key | Action |
+|-----|--------|
+| `Esc` | Reload the config, back to main mode |
+| `r` | Reset the layout (flatten the workspace tree) |
+| `f` | Toggle floating / tiling |
+| `Backspace` | Close all other windows on the focused workspace |
+| `h/j/k/l` | Join with the neighbour left/down/up/right (nested container) |
+
+While a mode is active, its plain keys are captured system-wide — leave it with `Esc`. Hyper
+bindings pause while macOS Secure Input is on (password fields, Secure Keyboard Entry).
 
 ---
 
@@ -43,64 +97,6 @@ workspaces live in herdr, so Ghostty tab bindings are removed. Each window
 gets its own herdr session (`default`, then `ghostty2`, `ghostty3`, …) — see
 the herdr Sessions section. Splits stay bound but mirror the window's
 session — prefer herdr splits.
-
----
-
-## Tmux
-
-Prefix: **`Ctrl+Space`** — note this now differs from herdr's `Ctrl+b`.
-Inside a herdr pane, herdr's `Ctrl+b` wins; a local tmux keeps `Ctrl+Space`.
-Tmux is being phased out.
-
-### Navigation
-
-| Shortcut | Action |
-|----------|--------|
-| `Prefix + h/j/k/l` | Navigate panes (plain vim-style; vim-tmux-navigator removed with the herdr move) |
-
-### Splits
-
-| Shortcut | Action |
-|----------|--------|
-| `Prefix + \|` | Vertical split (in current dir) |
-| `Prefix + \` | Vertical split (no shift) |
-| `Prefix + -` | Horizontal split (in current dir) |
-| `Prefix + c` | New window (in current dir) |
-
-### Resize
-
-| Shortcut | Action |
-|----------|--------|
-| `Prefix + H/J/K/L` | Resize pane (5px, repeatable) |
-| `Prefix + z` | Zoom toggle |
-
-### Copy Mode (Vi)
-
-| Shortcut | Action |
-|----------|--------|
-| `Prefix + v` | Enter copy mode |
-| `v` | Begin selection |
-| `V` | Select line |
-| `Ctrl+v` | Rectangle selection |
-| `y` | Copy to clipboard (pbcopy) |
-| `Escape` | Cancel |
-
-### TUI Popups (90% overlay)
-
-| Shortcut | Tool | Mnemonik |
-|----------|------|----------|
-| `Prefix + f` | yazi | **F**iles |
-| `Prefix + g` | lazygit | **G**it |
-| `Prefix + s` | btop | **S**ystem monitor |
-| `Prefix + k` | k9s | **K**ubernetes |
-
-### Session Management
-
-| Shortcut | Action |
-|----------|--------|
-| `Prefix + r` | Reload config |
-| `Prefix + I` | Install plugins (TPM) |
-| `Prefix + U` | Update plugins |
 
 ---
 
@@ -620,12 +616,12 @@ Defaults plus three custom bindings; remappable via `[keybindings]` in
 These bindings use the same key across all layers. Letters map to **function**,
 not tool name (`f` = files, `g` = git, `s` = system, `k` = kubernetes).
 
-| Key | Shell (Zsh) | Tmux | herdr | Ghostty | NeoVim | Zed |
-|-----|-------------|------|-------|---------|--------|-----|
-| `hjkl` | — | `Ctrl+hjkl` navigate | `Ctrl+hjkl` navigate | `Ctrl+Shift+hjkl` navigate | `Ctrl+hjkl` navigate | `Ctrl+hjkl` navigate |
-| `\|` / `-` | — | `Prefix+\|` / `-` split | `Prefix+\|` / `-` split | `Ctrl+Shift+\` / `-` split | — | — |
-| `z` | — | `Prefix+z` zoom | `Prefix+z` zoom | `Ctrl+Shift+z` zoom | `Space z` zen | `Space z` zen |
-| `f` | `Alt+F` yazi | `Prefix+f` yazi | `Prefix+f` yazi | — | `Space ff` find files | `Space Space` file finder |
-| `g` | `Alt+G` lazygit | `Prefix+g` lazygit | `Cmd+g` lazygit popup (`Prefix+g` = goto picker) | — | `Space gg` lazygit | `Space gs` git panel |
-| `s` | `Alt+S` btop | `Prefix+s` btop | `Prefix+s` btop | — | — | — |
-| `k` | `Alt+K` k9s | `Prefix+k` k9s | `Prefix+k` k9s | — | — | — |
+| Key | Shell (Zsh) | herdr | Ghostty | NeoVim | Zed | AeroSpace |
+|-----|-------------|-------|---------|--------|-----|-----------|
+| `hjkl` | — | `Ctrl+hjkl` navigate | `Ctrl+Shift+hjkl` navigate | `Ctrl+hjkl` navigate | `Ctrl+hjkl` navigate | `Hyper+hjkl` focus window |
+| `\|` / `-` | — | `Prefix+\|` / `-` split | `Ctrl+Shift+\` / `-` split | — | — | `Hyper+\` / `-` side by side / stacked |
+| `z` | — | `Prefix+z` zoom | `Ctrl+Shift+z` zoom | `Space z` zen | `Space z` zen | `Hyper+z` fullscreen |
+| `f` | `Alt+F` yazi | `Prefix+f` yazi | — | `Space ff` find files | `Space Space` file finder | — |
+| `g` | `Alt+G` lazygit | `Cmd+g` lazygit popup (`Prefix+g` = goto picker) | — | `Space gg` lazygit | `Space gs` git panel | — |
+| `s` | `Alt+S` btop | `Prefix+s` btop | — | — | — | — |
+| `k` | `Alt+K` k9s | `Prefix+k` k9s | — | — | — | — |

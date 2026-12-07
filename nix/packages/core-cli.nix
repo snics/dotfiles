@@ -1,0 +1,44 @@
+{
+  pkgs,
+  pkgsUnstable,
+  lib,
+}:
+
+# Neither pinned channel packages Homebrew's macOS Trash CLI.
+with pkgs;
+[
+  bat
+  bats
+  btop
+  coreutils
+  entr
+  eza
+  fastfetch
+  fd
+  glow
+  gnugrep
+  gnused
+  gum
+  highlight
+  htop
+  jq
+  just
+  less
+  moreutils
+  neovim
+  p7zip
+  pigz
+  pv
+  rename
+  ripgrep
+  rlwrap
+  stow
+  tlrc
+  tree
+  tree-sitter
+  watch
+  wget
+  xz
+  yazi
+  yq-go
+]

@@ -20,7 +20,6 @@
     podman-compose # Podman Compose
     rancher       # Rancher CLI
     reg           # Docker registry client
-    rke           # Rancher Kubernetes Engine
     s3cmd         # S3 command-line tool
 
     # Dev tools
@@ -30,7 +29,6 @@
     gopls         # Go language server
     hadolint      # Dockerfile linter
     pkgx          # Package runner
-    gemini        # Google Gemini CLI
     claude        # Claude Code CLI (no official generator; cc/ccy aliases
                   # inherit this via zsh alias expansion, like k -> kubectl)
 
@@ -48,7 +46,6 @@
     # TUIs (minimal flags, but still nice to complete)
     lazygit       # Git TUI
     lazydocker    # Docker TUI
-    jjui          # Jujutsu TUI
     tuicr         # Code-review TUI
     hunk          # Diff-review TUI
 

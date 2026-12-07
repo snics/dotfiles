@@ -12,6 +12,7 @@ _agents/     → Shared agent skills, linked into ~/.agents/skills by _install/ 
 _docs/       → Documentation and screenshots (not a stow package)
 _images/     → Docker build files: nvim/, devenv/, devenv-web/ (not a stow package)
 _install/    → Setup scripts (not a stow package)
+_lib/        → Shell helpers: platform.sh, nix-guard.sh (not a stow package)
 _macOS/      → macOS system settings scripts (not a stow package)
 _planning/   → Project planning docs (not a stow package)
 asdf/        → asdf version manager plugins
@@ -26,11 +27,12 @@ herdr/       → ~/.config/herdr/ (AI agent multiplexer)
 hunk/        → ~/.config/hunk/ (review-first diff viewer)
 k9s/         → ~/.config/k9s/ (Kubernetes TUI)
 lazygit/     → ~/.config/lazygit/
+nix/         → nix-darwin + home-manager fleet (flake, host registry, roles,
+               features — NOT a stow package, see nix/AGENTS.md)
 nvim/        → ~/.config/nvim/ (NeoVim)
 obsidian/    → Obsidian vault structure
 t3/          → ~/.t3/userdata/ settings overlays for T3 Code (NOT stowed —
                merged by _install/t3.sh, see t3/AGENTS.md)
-tmux/        → ~/.config/tmux/
 tuicr/       → ~/.config/tuicr/ (code-review TUI)
 worktrunk/   → ~/.config/worktrunk/ (wt — git worktree manager)
 zed/         → ~/.config/zed/ (Zed editor)
@@ -59,6 +61,7 @@ Detailed rules live in each package's `AGENTS.md`:
 | `claude/AGENTS.md` | Claude Code settings.json copy/sync (not symlinked) |
 | `clauth/AGENTS.md` | clauth profiles.toml copy/sync, guardrails, git pin |
 | `t3/AGENTS.md` | T3 Code settings overlays, per-account Claude homes, Worktrunk interplay |
+| `nix/AGENTS.md` | Nix fleet layout, both-channel rule, secrets gating, eval/lab testing |
 
 ## Justfile / Makefile Sync Rule
 
@@ -80,9 +83,20 @@ source files that are concatenated into `~/.Brewfile` at shell startup.
    when any source file is newer (runs on every new shell, fast no-op otherwise)
 3. All `brew bundle` commands work without `--file` flags
 
+On **nix-homebrew Macs** (`/opt/homebrew/.managed_by_nix_darwin` — nix-darwin workstations such as
+pikachu after its first switch) the split Brewfiles are not in charge: nix-darwin installs what
+`nix/modules/darwin/workstation/homebrew.nix` declares, `HOMEBREW_BUNDLE_FILE` is its Brewfile,
+`update brew` only upgrades the declared packages, `just brew-check` reads nix-darwin's
+Brewfile, and `just brew-install` / `brew-gen` / `brew-tap` / `brew-trust` / `install` / `update`
+stop with a pointer (`_lib/nix-guard.sh`). See `brew/AGENTS.md`.
+
 ### Split files (13 categories, numeric prefix = load order)
 
-Taps (`00`) must come first. Add new tools to the matching category file.
+Taps (`00`) must come first. **New CLI tools go to Nix first** (`nix/packages/*.nix`, the
+workstation lists or a feature; `homebrew.{brews,casks}` in
+`nix/modules/darwin/workstation/homebrew.nix` only when nixpkgs lacks them) — that is what
+pikachu installs after its first switch. Mirror them in the matching category file while
+Homebrew-only Macs exist.
 See `brew/AGENTS.md` for the full file list and sync obligations.
 
 ### Key commands
@@ -97,21 +111,41 @@ See `brew/AGENTS.md` for the full file list and sync obligations.
 
 ### Docker images
 
-The Docker devenv image (`_images/devenv/Dockerfile`) mirrors the macOS CLI
-environment as closely as possible. It uses a multi-stage build:
+The `snic/devenv` Dockerfile builds `devenv-env` from the locked `nix/` flake
+in a pinned Nix builder. Its Debian-based `snic/nvim` runtime copies the
+runtime closure into `/nix/store`, exposes the toolset at `/opt/devenv`, and
+adds zsh and the dotfile configuration.
 
-1. **Brew stage**: COPYs `brew/Brewfile.*` into a `homebrew/brew` builder,
-   extracts all `brew` formulae, filters out packages listed in
-   `brew/docker-exclude`, then installs everything. The entire
-   `/home/linuxbrew/.linuxbrew` prefix is carried over to the final image
-   (no patchelf — scripts, Python tools, and runtimes all work natively).
-2. **Final stage**: Based on `snic/nvim`, adds the Homebrew prefix to `PATH`,
-   then layers zsh, tmux, dotfile configs, and TUI tool themes.
+Add shared CLI tools to the appropriate list in `nix/packages/`. The image
+uses the shared and workstation lists for both Linux architectures, filtered
+by platform availability and `nix/images/container-exclude.nix`. Define
+image-specific additions in `nix/images/devenv-env.nix`. The public image's
+nixpkgs import permits only the BSL-licensed HashiCorp CLIs.
 
-When adding a new CLI tool, just add it to the matching `Brewfile.*`. It will
-automatically be included in the next Docker build. To exclude a formula from
-Docker (macOS-only, hardware-dependent, or too large), add it to
-`brew/docker-exclude`.
+## Nix-darwin Workstations: Stow → Home Manager
+
+Workstations link their dotfiles with GNU Stow until the cutover; then Home Manager links the same
+paths (`my.dotfiles.links`, `nix/modules/home/base/dotfiles.nix`). Runbook:
+`_docs/workstation-cutover.md`; rules: `nix/AGENTS.md`.
+
+| Command | Description |
+|---|---|
+| `just stow-to-hm [--dry-run]` | Stow → Home Manager in one go: opt-in, record, `stow -D`, switch (`sudo /run/current-system/sw/bin/darwin-rebuild` of `~/.dotfiles/nix`), verify |
+| `just hm-to-stow [--restow]` | Back: replays the recorded Stow links exactly, switches, verifies |
+| `just stow-to-hm --verify` | Checks the current side (and fails while a run is unfinished) |
+| `update nix` | Host resolved first, then `nix/flake.lock` + the same switch; fails loudly |
+| `just retire-font-casks` | Opt-in, after the switch: uninstalls the font casks the Nix fonts replace |
+| `just cutover-test` / `just nix-test` | Offline tests (throwaway homes, fake switch); `_test/nix-lab.sh stow-rehearsal` in the Tart lab |
+
+A failure or Ctrl-C before the switch puts everything back. A switch that did not get through
+(failed, killed, or its activation never completed) leaves the run pending: the journal in
+`~/.local/state/stow-to-hm/` stays, `--verify` fails, and the next run switches again — finishing
+it (`just stow-to-hm`) or undoing it (`just hm-to-stow`). The read-only guard `nix/modules/home/base/dotfiles-guard.sh` opens every
+workstation activation and refuses Stow links on Home Manager's paths, or a `manageLinks = false`
+generation over Home Manager's links (a worktree without the committed opt-in). After the
+cutover `just link`, `just unlink`, `just <package>` for a package Home Manager links a path of
+(plus `just claude`) and `install.sh` stop with a pointer (`_lib/nix-guard.sh`); a package it
+links nothing of (obsidian) still stows. Linux and Macs without nix-darwin are never guarded.
 
 ## Cargo Tool Management
 
@@ -149,13 +183,13 @@ removing, or changing keybindings in **any** tool config, **always update the
 cheatsheet** to reflect the change. This applies to:
 
 - `ghostty/.config/ghostty/config` — Ghostty keybindings
-- `tmux/.config/tmux/tmux.conf` — Tmux bindings and popup launchers
 - `nvim/.config/nvim/lua/config/keymaps.lua` — NeoVim keymaps
 - `nvim/.config/nvim/lua/plugins/*.lua` — Plugin-specific keybindings
 - `zed/.config/zed/keymap.json` — Zed keybindings
 - `zsh/conf.d/50-keybindings.zsh` — Shell keybindings
 - `zsh/conf.d/40-fzf.zsh` — FZF keybindings
 - `k9s/.config/k9s/plugins.yaml` — K9s plugin shortcuts
+- `nix/modules/darwin/workstation/aerospace.nix` — AeroSpace window-manager bindings
 
 The cheatsheet groups shortcuts by tool and includes a cross-tool consistency
 table at the bottom. Keep it in sync.

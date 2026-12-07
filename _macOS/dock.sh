@@ -10,8 +10,8 @@ echo ""
 # Enable highlight hover effect for the grid view of a stack (Dock)
 defaults write com.apple.dock mouse-over-hilite-stack -bool true
 
-# Set the icon size of Dock items to 45 pixels
-defaults write com.apple.dock tilesize -int 40
+# Set the icon size of Dock items to 49 pixels
+defaults write com.apple.dock tilesize -int 49
 
 # Change minimize/maximize window effect
 defaults write com.apple.dock mineffect -string "scale"
@@ -24,6 +24,12 @@ defaults write com.apple.dock enable-spring-load-actions-on-all-items -bool true
 
 # Show indicator lights for open applications in the Dock
 defaults write com.apple.dock show-process-indicators -bool true
+
+# Everything below rebuilds the Dock with dockutil: without it the wipe would leave it empty.
+if ! command -v dockutil >/dev/null 2>&1; then
+  echo "dock.sh: dockutil not found — leaving the Dock as it is (brew install lotyp/formulae/dockutil)" >&2
+  return 1 2>/dev/null || exit 1
+fi
 
 # Wipe all (default) app icons from the Dock
 # This is only really useful when setting up a new Mac, or if you don’t use

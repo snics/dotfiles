@@ -150,7 +150,6 @@ validate() {
 
 validate "nvim"      "$BREW_ENV && nvim --version | head -1"
 validate "starship"  "$BREW_ENV && starship --version"
-validate "tmux"      "$BREW_ENV && tmux -V"
 validate "lazygit"   "$BREW_ENV && lazygit --version | head -1"
 validate "fzf"       "$BREW_ENV && fzf --version"
 validate "bat"       "$BREW_ENV && bat --version"
@@ -159,7 +158,7 @@ validate "zoxide"    "$BREW_ENV && zoxide --version"
 validate "ripgrep"   "$BREW_ENV && rg --version | head -1"
 validate "jq"        "$BREW_ENV && jq --version"
 validate "symlinks"  'ls -la ~/.zshrc ~/.gitconfig'
-validate "configs"   'for d in nvim tmux lazygit k9s; do [[ -d "$HOME/.config/$d" ]] || [[ -L "$HOME/.config/$d" ]] || exit 1; done'
+validate "configs"   'for d in nvim lazygit k9s; do [[ -d "$HOME/.config/$d" ]] || [[ -L "$HOME/.config/$d" ]] || exit 1; done'
 validate "disk"      'df -h / | awk "NR==2 {avail=\$4+0; print \"Available: \" \$4; exit (avail < 5)}"'
 
 echo ""

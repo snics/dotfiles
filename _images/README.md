@@ -8,12 +8,13 @@ terminal or browser.
 ```
 debian:bookworm-slim
   └── snic/nvim                          NeoVim + Treesitter + Mason LSPs
-       └── snic/devenv                   CLI/TUI tools (zsh, tmux, brew, starship, lazygit...)
+       └── snic/devenv                   CLI/TUI tools (zsh, starship, lazygit...)
             ├── snic/devenv-web-terminal  + ttyd (browser terminal, Catppuccin Macchiato)
             └── snic/devenv-web-desktop   + XFCE4 desktop via Selkies WebSocket streaming
 ```
 
-All images share a single user (`developer`) and PATH. No tool duplication.
+The images share the `developer` account and inherit their parent image's tool
+paths.
 
 ## Images
 
@@ -29,8 +30,42 @@ docker run -it --rm -v "$(pwd):/home/developer" snic/nvim
 
 ### snic/devenv
 
-Full CLI/TUI development environment. Adds Homebrew-based tools on top of nvim:
-zsh, tmux, starship, lazygit, delta, ripgrep, fd, bat, fzf, and more.
+Full CLI/TUI development environment with zsh, Starship, Lazygit, Delta,
+ripgrep, fd, bat, and fzf. The Debian base supplies NeoVim and the prebuilt
+Mason tools.
+
+A pinned `nixos/nix` builder copies `nix/` from the repository root and builds
+`path:/src/nix#devenv-env` using `nix/flake.lock`. The flake exposes
+`packages.x86_64-linux.devenv-env` and `packages.aarch64-linux.devenv-env`.
+The final stage copies the environment's runtime closure at its original
+`/nix/store` paths and links it at `/opt/devenv`. The environment supplies the
+CLI paths, a UTF-8 locale archive, and the CA bundle.
+
+To add a CLI shared with Home Manager, edit its list in [`nix/packages/`](../nix/packages/).
+[`devenv-env.nix`](../nix/images/devenv-env.nix) composes the shared and
+workstation lists, adds a few Linux tools, and filters by architecture and
+[`container-exclude.nix`](../nix/images/container-exclude.nix).
+
+Debian supplies `/bin/zsh`, `knock`, `knockd`, and `sfnt2woff`. The shared
+[`nix/pkgs/`](../nix/pkgs/) overlay builds Cifer from pinned source and uses
+checksummed Linux and macOS releases for `pkgx`, `pdfcraft-cli`, and
+`photocraft-cli`. The image uses the upstream Worktrunk 0.82.0 Linux binaries
+to avoid the uncached Rust build's memory demand.
+
+The public image excludes Claude Code, Antigravity CLI and Zapp (licences forbid redistribution). Its unfree allowlist covers
+only Packer, Terraform, and Vault, packaged from checksummed HashiCorp BSL
+releases. Use `aws s3` or `s3cmd` for S3-compatible storage after the upstream
+MinIO client was archived. Workstations replaced Gemini CLI with
+Antigravity CLI; Kimi CLI was dropped.
+
+The default `python3` is 3.13 with NumPy, and `python3.12` is also available.
+GNU binutils use the `g` prefix so Debian's toolchain can find its own linker.
+`docker compose` and `docker buildx` work through the Nix Docker client.
+Global npm installs for `developer` use `~/.local`, with executables on PATH.
+The image uses headless Ghostscript and a headless Java runtime for BFG and
+dex2jar. Yazi retains text, archive, PDF, and SVG previews and omits video
+thumbnails and ImageMagick-backed previews. Fastfetch still uses ImageMagick
+internally to render image logos.
 
 ```bash
 # Interactive shell with workspace mounted
@@ -43,15 +78,12 @@ docker run -it --rm -v "$(pwd):/home/developer/workspace" snic/devenv -c 'cd wor
 ### snic/devenv-web-terminal
 
 Browser-accessible terminal via [ttyd](https://github.com/tsl0922/ttyd) with
-Catppuccin Macchiato theme. Supports three modes via `TTYD_MODE` env var.
+Catppuccin Macchiato theme. Supports two modes via `TTYD_MODE` env var.
 
 ```bash
 # Default: zsh shell
 docker run --rm -p 7681:7681 snic/devenv-web-terminal
 # Open: http://localhost:7681
-
-# tmux session
-docker run --rm -p 7681:7681 -e TTYD_MODE=tmux snic/devenv-web-terminal
 
 # NeoVim directly
 docker run --rm -p 7681:7681 -e TTYD_MODE=nvim snic/devenv-web-terminal
@@ -102,9 +134,6 @@ alias devsh='docker run -it --rm -v "$(pwd):/home/developer/workspace" snic/deve
 # NeoVim in browser (port 7681)
 alias webvim='docker run --rm -p 7681:7681 -v "$(pwd):/home/developer/workspace" -e TTYD_MODE=nvim snic/devenv-web-terminal'
 
-# tmux in browser (port 7681)
-alias webtmux='docker run --rm -p 7681:7681 -v "$(pwd):/home/developer/workspace" -e TTYD_MODE=tmux snic/devenv-web-terminal'
-
 # Full desktop in browser (port 3000)
 alias webdesk='docker run --rm -p 3000:3000 --shm-size=256m snic/devenv-web-desktop'
 
@@ -116,6 +145,9 @@ alias dlg='docker run -it --rm -v "$(pwd):/home/developer/workspace" snic/devenv
 ```
 
 ## Build & Test
+
+Run these commands from the repository root. The smoke workflow builds and
+tests all four images on native amd64 and arm64 runners with local image tags.
 
 ```bash
 # Build all images (order matters: nvim -> devenv -> web-*)

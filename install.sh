@@ -25,7 +25,7 @@ cd "$DOTFILES"
 source "$DOTFILES/_lib/platform.sh"
 
 # ── CLI packages (linked in all environments) ──────────
-CLI_PACKAGES="zsh git nvim tmux lazygit k9s claude"
+CLI_PACKAGES="zsh git nvim lazygit k9s claude"
 
 # ── Container fast-path ─────────────────────────────────
 # Codespaces, DevPod, VS Code Dev Containers, or plain Docker:
@@ -58,6 +58,13 @@ if $IS_CONTAINER; then
 fi
 
 # ── macOS / native Linux ────────────────────────────────
+# A Mac that nix-darwin set up (nix-homebrew, or Home Manager owning the dotfile links) gets its
+# packages and links from the flake, not from Homebrew + Stow.
+if ! bash "$DOTFILES/_lib/nix-guard.sh" brew "install.sh" || ! bash "$DOTFILES/_lib/nix-guard.sh" stow "install.sh"; then
+    echo "==> This Mac follows the flake: just nix-switch (newer inputs: update nix)." >&2
+    exit 1
+fi
+
 # Full setup via justfile or Makefile
 if command -v just &>/dev/null; then
     echo "==> Running: just all"

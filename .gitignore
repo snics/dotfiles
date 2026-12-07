@@ -59,8 +59,6 @@ gen
 zsh/.config/zim-modules/**/*.zwc
 zsh/.config/zim-modules/**/*.zwc.old
 
-# Tmux plugins: managed by TPM (prefix + I to install)
-tmux/.config/tmux/plugins/
 .claude/plans/
 
 # Claude Code git worktrees (ephemeral, managed by git worktree)
@@ -68,6 +66,7 @@ tmux/.config/tmux/plugins/
 
 # Brew: generated composite file and dump output
 .Brewfile
+brew/dump.Brewfile
 brew/Brewfile.dump
 
 # herdr: runtime files (sockets/logs) in case stow ever folds ~/.config/herdr
@@ -79,3 +78,13 @@ herdr/.config/herdr/plugins.lock.[0-9]
 
 # hunk: runtime state (extension trust, last seen version) written through the stow symlink
 hunk/.config/hunk/state.json
+
+# nix-darwin / home-manager build outputs
+nix/result
+nix/result-*
+
+# Fleet tooling (_install/fleet*): temp files of atomic writes, gone unless killed mid-write
+# (next to secrets they only ever hold sops output, never plaintext)
+/.sops.yaml.tmp.*
+nix/**/.*.tmp.*
+__pycache__/

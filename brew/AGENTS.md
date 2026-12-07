@@ -35,6 +35,18 @@ All standard `brew bundle` commands work without `--file` because
 `HOMEBREW_BUNDLE_FILE=~/.Brewfile` is set in `zsh/conf.d/00-init.zsh`.
 The `~/.Brewfile` is auto-regenerated when any source file changes.
 
+**nix-homebrew Macs** (`/opt/homebrew/.managed_by_nix_darwin`, i.e. nix-darwin workstations):
+the split Brewfiles are not in charge there. nix-darwin installs what
+`nix/modules/darwin/workstation/homebrew.nix` declares (App Store apps: `nix/hosts/<host>.nix`)
+and pins the taps in `nix/flake.lock`; its Brewfile is `HOMEBREW_BUNDLE_FILE`, `~/.Brewfile`
+is not regenerated, `update brew` only upgrades the outdated declared formulae and casks,
+`just brew-check` checks nix-darwin's Brewfile (read-only; `nix-guard.sh brewfile` finds it), and
+`just brew-install` / `brew-gen` / `brew-tap` / `brew-trust` / `install` / `update` stop
+with a pointer to the module (`_lib/nix-guard.sh`). Keep the Brewfiles for the Homebrew-only
+Macs. (The Docker image is built from `nix/` since W5.) **New tools: Nix first** — add them to
+`nix/packages/` (or `homebrew.nix` when nixpkgs lacks them) and mirror them here; the atuin and
+`_gnu_generic` sync obligations below apply to both.
+
 Additional justfile/Makefile targets: `brew-install`, `brew-tap`, `brew-trust`,
 `brew-list`, `brew-check`, `brew-cleanup`, `brew-dump`, `brew-edit`.
 
@@ -75,8 +87,8 @@ Place new entries in the correct category comment block:
 # Container tools:   docker, docker-compose, podman, podman-compose, skopeo, trivy, reg
 # Kubernetes:        kubectl, k, helm, minikube, kind, istioctl, cmctl, kompose,
 #                    kubescape, kubeshark, polaris
-# Cloud & Infra:     aws, gcloud, hcloud, coder, oc, rancher, rke, limactl
-# Dev tools:         git, gh, glab, dlv, op, sesh, mc
+# Cloud & Infra:     aws, gcloud, hcloud, coder, oc, rancher, limactl
+# Dev tools:         git, gh, glab, dlv, op, mc
 # IaC:               terraform, tofu
 ```
 

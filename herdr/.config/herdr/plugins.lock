@@ -2,15 +2,15 @@
 # Each `owner/repo@commit` reproduces exactly via `plugin install --ref`.
 # Commits come from herdr's own `source.resolved_commit`.
 
-natori-hrj/herdr-lazy@bda4f24917d13cb8b30ee84ba2854f9c0a1115d3
+natori-hrj/herdr-lazy@b9c45953df72d2bab031861f44b28aefb0c60ecf
 cloudmanic/herdr-plus@f38df3570bea8f7ca71dc1ba11bce3b123d14402
-andrewchng/herdr-sessionizer@d21a9e5b989fd24dd5b635ca5f17e6b72cf7466c
+andrewchng/herdr-sessionizer@fd126c27e3bf26bf75990a1949f3afa05c7ec7bc
 devashish2203/herdr-worktrunk@f9df9ba700b8a4f4d97ddfe3ea3eb345e80b880b
-lmilojevicc/herdr-splits.nvim@94f30cf4e9ac76ddf185a3acd0977be728fa4106
-persiyanov/herdr-reviewr@a253b1bfe4b34182af3204b7fcc42ccfed1b87d9
-smarzban/herdr-file-viewer@97ba479f6ecd577ca5acaad2f32983c852355f9f
+lmilojevicc/herdr-splits.nvim@4556fc0e7d4895fd8c86a1727dd9104c39e6e7d4
+persiyanov/herdr-reviewr@bb71050caa5d3a0b1a414527783eb7a772447f9f
+smarzban/herdr-file-viewer@d17a068ee753daf5ba205bafd59c130b81b8c6c0
 jhochenbaum/herdr-hunk-diff@ac5eef7cec6a65fbf8f0c9bbd61b4383489beba5
 wyattjoh/herdr-plugin-renamer@e8d6dcd1fe1443c75175ea57ae86a09d30b66af6
 hotchpotch/herdr-tiny-fingers@3107e5d3547ab23b064f13576508bbd68186cf57
-iurysza/termscope@42d578d1a8ac33bb2705ed69ff26a2f95e7aeb90
-uwuclxdy/clauth/herdr-plugin@d1bae7000be3a7c94b41e5d4cd86fb3cdfd86d47
+iurysza/termscope@2148ad641ded25f8bbf9aed2459a1c67ba7ff8ce
+uwuclxdy/clauth/herdr-plugin@c1df59bf6ade293d07e8935b01434fd445d04927
