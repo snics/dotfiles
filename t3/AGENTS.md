@@ -69,6 +69,10 @@ and the update channel.
 | `claudeWork` | work Claude subscription | `homePath: ~/.t3/userdata/providers/claudeAgent/claudeWork/home` |
 | `codex` | ChatGPT subscription | `setupMode: existing` → the CLI login in `~/.codex` |
 
+- `binaryPath` is absolute (`/opt/homebrew/bin/…`) on purpose: T3 spawns its
+  server before it has installed the login-shell PATH, so the server can run
+  with launchd's bare `/usr/bin:/bin:…` and report "`claude` was not found on
+  PATH" (seen 2026-11-07, Nightly). Don't shorten it back to a bare name.
 - `claudeAgent` and `codex` are T3's default instance ids (= driver name);
   keep them, existing threads reference them.
 - The homes live in T3's own per-instance namespace,
