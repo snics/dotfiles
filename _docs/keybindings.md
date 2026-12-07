@@ -8,10 +8,9 @@ Unified keyboard shortcut reference across all tools in this dotfiles setup.
 
 | Layer | Modifier | Why |
 |-------|----------|-----|
-| Ghostty (terminal) | `Ctrl+Shift+` | Avoids conflicts with tmux and CLI tools |
+| Ghostty (terminal) | `Ctrl+Shift+` | Avoids conflicts with herdr and CLI tools |
 | herdr (agent multiplexer) | `Ctrl+b` prefix | tmux default; `Ctrl+Space` is unusable on macOS+Ghostty (text-input claims it) |
 | herdr navigation | `Ctrl+` (no prefix) | Seamless with NeoVim via herdr-splits.nvim |
-| Tmux (being phased out) | `Ctrl+Space` prefix | Different from herdr's `Ctrl+b` now — herdr wins inside herdr panes |
 | NeoVim (editor) | `Space` leader | Standard in LazyVim/AstroNvim |
 | macOS / Raycast | `Super+` (Cmd) | Kept free, no conflicts |
 
@@ -43,64 +42,6 @@ workspaces live in herdr, so Ghostty tab bindings are removed. Each window
 gets its own herdr session (`default`, then `ghostty2`, `ghostty3`, …) — see
 the herdr Sessions section. Splits stay bound but mirror the window's
 session — prefer herdr splits.
-
----
-
-## Tmux
-
-Prefix: **`Ctrl+Space`** — note this now differs from herdr's `Ctrl+b`.
-Inside a herdr pane, herdr's `Ctrl+b` wins; a local tmux keeps `Ctrl+Space`.
-Tmux is being phased out.
-
-### Navigation
-
-| Shortcut | Action |
-|----------|--------|
-| `Prefix + h/j/k/l` | Navigate panes (plain vim-style; vim-tmux-navigator removed with the herdr move) |
-
-### Splits
-
-| Shortcut | Action |
-|----------|--------|
-| `Prefix + \|` | Vertical split (in current dir) |
-| `Prefix + \` | Vertical split (no shift) |
-| `Prefix + -` | Horizontal split (in current dir) |
-| `Prefix + c` | New window (in current dir) |
-
-### Resize
-
-| Shortcut | Action |
-|----------|--------|
-| `Prefix + H/J/K/L` | Resize pane (5px, repeatable) |
-| `Prefix + z` | Zoom toggle |
-
-### Copy Mode (Vi)
-
-| Shortcut | Action |
-|----------|--------|
-| `Prefix + v` | Enter copy mode |
-| `v` | Begin selection |
-| `V` | Select line |
-| `Ctrl+v` | Rectangle selection |
-| `y` | Copy to clipboard (pbcopy) |
-| `Escape` | Cancel |
-
-### TUI Popups (90% overlay)
-
-| Shortcut | Tool | Mnemonik |
-|----------|------|----------|
-| `Prefix + f` | yazi | **F**iles |
-| `Prefix + g` | lazygit | **G**it |
-| `Prefix + s` | btop | **S**ystem monitor |
-| `Prefix + k` | k9s | **K**ubernetes |
-
-### Session Management
-
-| Shortcut | Action |
-|----------|--------|
-| `Prefix + r` | Reload config |
-| `Prefix + I` | Install plugins (TPM) |
-| `Prefix + U` | Update plugins |
 
 ---
 
@@ -620,12 +561,12 @@ Defaults plus three custom bindings; remappable via `[keybindings]` in
 These bindings use the same key across all layers. Letters map to **function**,
 not tool name (`f` = files, `g` = git, `s` = system, `k` = kubernetes).
 
-| Key | Shell (Zsh) | Tmux | herdr | Ghostty | NeoVim | Zed |
-|-----|-------------|------|-------|---------|--------|-----|
-| `hjkl` | — | `Ctrl+hjkl` navigate | `Ctrl+hjkl` navigate | `Ctrl+Shift+hjkl` navigate | `Ctrl+hjkl` navigate | `Ctrl+hjkl` navigate |
-| `\|` / `-` | — | `Prefix+\|` / `-` split | `Prefix+\|` / `-` split | `Ctrl+Shift+\` / `-` split | — | — |
-| `z` | — | `Prefix+z` zoom | `Prefix+z` zoom | `Ctrl+Shift+z` zoom | `Space z` zen | `Space z` zen |
-| `f` | `Alt+F` yazi | `Prefix+f` yazi | `Prefix+f` yazi | — | `Space ff` find files | `Space Space` file finder |
-| `g` | `Alt+G` lazygit | `Prefix+g` lazygit | `Cmd+g` lazygit popup (`Prefix+g` = goto picker) | — | `Space gg` lazygit | `Space gs` git panel |
-| `s` | `Alt+S` btop | `Prefix+s` btop | `Prefix+s` btop | — | — | — |
-| `k` | `Alt+K` k9s | `Prefix+k` k9s | `Prefix+k` k9s | — | — | — |
+| Key | Shell (Zsh) | herdr | Ghostty | NeoVim | Zed |
+|-----|-------------|-------|---------|--------|-----|
+| `hjkl` | — | `Ctrl+hjkl` navigate | `Ctrl+Shift+hjkl` navigate | `Ctrl+hjkl` navigate | `Ctrl+hjkl` navigate |
+| `\|` / `-` | — | `Prefix+\|` / `-` split | `Ctrl+Shift+\` / `-` split | — | — |
+| `z` | — | `Prefix+z` zoom | `Ctrl+Shift+z` zoom | `Space z` zen | `Space z` zen |
+| `f` | `Alt+F` yazi | `Prefix+f` yazi | — | `Space ff` find files | `Space Space` file finder |
+| `g` | `Alt+G` lazygit | `Cmd+g` lazygit popup (`Prefix+g` = goto picker) | — | `Space gg` lazygit | `Space gs` git panel |
+| `s` | `Alt+S` btop | `Prefix+s` btop | — | — | — |
+| `k` | `Alt+K` k9s | `Prefix+k` k9s | — | — | — |

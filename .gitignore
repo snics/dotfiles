@@ -59,8 +59,6 @@ gen
 zsh/.config/zim-modules/**/*.zwc
 zsh/.config/zim-modules/**/*.zwc.old
 
-# Tmux plugins: managed by TPM (prefix + I to install)
-tmux/.config/tmux/plugins/
 .claude/plans/
 
 # Claude Code git worktrees (ephemeral, managed by git worktree)

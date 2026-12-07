@@ -8,7 +8,7 @@ DOTFILES := env_var("HOME") / ".dotfiles"
 
 # Stow package lists (CLI = universal, GUI = macOS only)
 
-CLI_PACKAGES := "zsh git nvim tmux lazygit k9s tuicr hunk worktrunk herdr claude"
+CLI_PACKAGES := "zsh git nvim lazygit k9s tuicr hunk worktrunk herdr claude"
 GUI_PACKAGES := "ghostty zed cursor obsidian"
 ALL_PACKAGES := CLI_PACKAGES + " " + GUI_PACKAGES
 
@@ -87,10 +87,6 @@ nvim:
 # Link ghostty config
 ghostty:
     @cd {{ DOTFILES }} && stow --restow -t "$HOME" ghostty
-
-# Link tmux config
-tmux:
-    @cd {{ DOTFILES }} && stow --restow -t "$HOME" tmux
 
 # Link lazygit config
 lazygit:
@@ -329,7 +325,7 @@ check:
     done
     echo ""
     echo "==> Checking key tools..."
-    for tool in brew stow nvim git tmux zsh starship fzf bat eza rg fd lazygit k9s kubectl helm op just; do
+    for tool in brew stow nvim git zsh starship fzf bat eza rg fd lazygit k9s kubectl helm op just; do
         if command -v "$tool" &>/dev/null; then
             echo "  OK: $tool"
         else
@@ -376,7 +372,7 @@ docker-test:
     docker run --rm snic/nvim:latest --headless -c 'lua print("Plugins: " .. #require("lazy").plugins())' +qa 2>&1
     echo ""
     echo "==> Testing snic/devenv..."
-    docker run --rm snic/devenv:latest -c 'starship --version | head -1 && lazygit --version | head -1 && delta --version && tmux -V && nvim --version | head -1'
+    docker run --rm snic/devenv:latest -c 'starship --version | head -1 && lazygit --version | head -1 && delta --version && nvim --version | head -1'
     echo ""
     echo "==> Testing snic/devenv-web-terminal..."
     docker run --rm --entrypoint ttyd snic/devenv-web-terminal:latest --version
@@ -394,10 +390,6 @@ docker-run:
 # Start devenv-web-terminal on port 7681 (default: terminal)
 docker-run-web-terminal:
     docker run -it --rm -p 7681:7681 -v "$(pwd):/home/developer/workspace" snic/devenv-web-terminal:latest
-
-# Start devenv-web-terminal with tmux
-docker-run-web-terminal-tmux:
-    docker run -it --rm -p 7681:7681 -v "$(pwd):/home/developer/workspace" -e TTYD_MODE=tmux snic/devenv-web-terminal:latest
 
 # Start devenv-web-terminal with NeoVim
 docker-run-web-terminal-nvim:

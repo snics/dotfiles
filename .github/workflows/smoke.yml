@@ -90,7 +90,7 @@ jobs:
       - name: Stow dry-run (all packages)
         run: |
           cd "$GITHUB_WORKSPACE"
-          for pkg in zsh git nvim ghostty tmux lazygit k9s zed claude cursor obsidian; do
+          for pkg in zsh git nvim ghostty lazygit k9s zed claude cursor obsidian; do
             echo -n "  $pkg: "
             if stow --simulate --restow -t "$HOME" "$pkg" 2>&1 | grep -q "ERROR"; then
               echo "FAIL"
@@ -139,7 +139,7 @@ jobs:
 
       - name: Test snic/devenv
         run: |
-          docker run --rm snic/devenv:ci -c 'starship --version | head -1 && lazygit --version | head -1 && delta --version && tmux -V && nvim --version | head -1'
+          docker run --rm snic/devenv:ci -c 'starship --version | head -1 && lazygit --version | head -1 && delta --version && nvim --version | head -1'
 
       - name: Build snic/devenv-web-terminal
         uses: docker/build-push-action@v6

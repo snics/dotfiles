@@ -30,7 +30,6 @@ nvim/        → ~/.config/nvim/ (NeoVim)
 obsidian/    → Obsidian vault structure
 t3/          → ~/.t3/userdata/ settings overlays for T3 Code (NOT stowed —
                merged by _install/t3.sh, see t3/AGENTS.md)
-tmux/        → ~/.config/tmux/
 tuicr/       → ~/.config/tuicr/ (code-review TUI)
 worktrunk/   → ~/.config/worktrunk/ (wt — git worktree manager)
 zed/         → ~/.config/zed/ (Zed editor)
@@ -106,7 +105,7 @@ environment as closely as possible. It uses a multi-stage build:
    `/home/linuxbrew/.linuxbrew` prefix is carried over to the final image
    (no patchelf — scripts, Python tools, and runtimes all work natively).
 2. **Final stage**: Based on `snic/nvim`, adds the Homebrew prefix to `PATH`,
-   then layers zsh, tmux, dotfile configs, and TUI tool themes.
+   then layers zsh, dotfile configs, and TUI tool themes.
 
 When adding a new CLI tool, just add it to the matching `Brewfile.*`. It will
 automatically be included in the next Docker build. To exclude a formula from
@@ -149,7 +148,6 @@ removing, or changing keybindings in **any** tool config, **always update the
 cheatsheet** to reflect the change. This applies to:
 
 - `ghostty/.config/ghostty/config` — Ghostty keybindings
-- `tmux/.config/tmux/tmux.conf` — Tmux bindings and popup launchers
 - `nvim/.config/nvim/lua/config/keymaps.lua` — NeoVim keymaps
 - `nvim/.config/nvim/lua/plugins/*.lua` — Plugin-specific keybindings
 - `zed/.config/zed/keymap.json` — Zed keybindings

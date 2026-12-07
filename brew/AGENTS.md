@@ -76,7 +76,7 @@ Place new entries in the correct category comment block:
 # Kubernetes:        kubectl, k, helm, minikube, kind, istioctl, cmctl, kompose,
 #                    kubescape, kubeshark, polaris
 # Cloud & Infra:     aws, gcloud, hcloud, coder, oc, rancher, rke, limactl
-# Dev tools:         git, gh, glab, dlv, op, sesh, mc
+# Dev tools:         git, gh, glab, dlv, op, mc
 # IaC:               terraform, tofu
 ```
 

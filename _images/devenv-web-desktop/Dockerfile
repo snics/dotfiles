@@ -3,7 +3,7 @@
 # snic/devenv-web-desktop — Full Linux desktop in the browser
 #
 # Stack: Xvfb + XFCE4 + PulseAudio + Selkies (pixelflux/pcmflux WebSocket streaming)
-# Inherits all CLI tools from snic/devenv (Homebrew, zsh, nvim, tmux, etc.)
+# Inherits all CLI tools from snic/devenv (Homebrew, zsh, nvim, etc.)
 #
 # Build:  docker build -t snic/devenv-web-desktop _images/devenv-web-desktop
 # Run:    docker run --rm -p 3000:3000 --shm-size=256m snic/devenv-web-desktop

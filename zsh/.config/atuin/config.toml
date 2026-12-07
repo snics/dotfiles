@@ -176,7 +176,6 @@ common_subcommands = [
   "dprint",
   "op",
   "oxfmt",
-  "sesh",
   "taplo",
   "mc",
   "golangci-lint",

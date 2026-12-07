@@ -8,7 +8,7 @@ terminal or browser.
 ```
 debian:bookworm-slim
   └── snic/nvim                          NeoVim + Treesitter + Mason LSPs
-       └── snic/devenv                   CLI/TUI tools (zsh, tmux, brew, starship, lazygit...)
+       └── snic/devenv                   CLI/TUI tools (zsh, brew, starship, lazygit...)
             ├── snic/devenv-web-terminal  + ttyd (browser terminal, Catppuccin Macchiato)
             └── snic/devenv-web-desktop   + XFCE4 desktop via Selkies WebSocket streaming
 ```
@@ -30,7 +30,7 @@ docker run -it --rm -v "$(pwd):/home/developer" snic/nvim
 ### snic/devenv
 
 Full CLI/TUI development environment. Adds Homebrew-based tools on top of nvim:
-zsh, tmux, starship, lazygit, delta, ripgrep, fd, bat, fzf, and more.
+zsh, starship, lazygit, delta, ripgrep, fd, bat, fzf, and more.
 
 ```bash
 # Interactive shell with workspace mounted
@@ -43,15 +43,12 @@ docker run -it --rm -v "$(pwd):/home/developer/workspace" snic/devenv -c 'cd wor
 ### snic/devenv-web-terminal
 
 Browser-accessible terminal via [ttyd](https://github.com/tsl0922/ttyd) with
-Catppuccin Macchiato theme. Supports three modes via `TTYD_MODE` env var.
+Catppuccin Macchiato theme. Supports two modes via `TTYD_MODE` env var.
 
 ```bash
 # Default: zsh shell
 docker run --rm -p 7681:7681 snic/devenv-web-terminal
 # Open: http://localhost:7681
-
-# tmux session
-docker run --rm -p 7681:7681 -e TTYD_MODE=tmux snic/devenv-web-terminal
 
 # NeoVim directly
 docker run --rm -p 7681:7681 -e TTYD_MODE=nvim snic/devenv-web-terminal
@@ -101,9 +98,6 @@ alias devsh='docker run -it --rm -v "$(pwd):/home/developer/workspace" snic/deve
 
 # NeoVim in browser (port 7681)
 alias webvim='docker run --rm -p 7681:7681 -v "$(pwd):/home/developer/workspace" -e TTYD_MODE=nvim snic/devenv-web-terminal'
-
-# tmux in browser (port 7681)
-alias webtmux='docker run --rm -p 7681:7681 -v "$(pwd):/home/developer/workspace" -e TTYD_MODE=tmux snic/devenv-web-terminal'
 
 # Full desktop in browser (port 3000)
 alias webdesk='docker run --rm -p 3000:3000 --shm-size=256m snic/devenv-web-desktop'
