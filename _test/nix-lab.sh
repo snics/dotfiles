@@ -135,6 +135,16 @@ wait_ssh() {
   die "SSH not reachable"
 }
 
+# launchd starts nix-daemon a few seconds after SSH answers; a switch right after boot would
+# fail with "cannot connect to socket".
+wait_nix_daemon() {
+  for _ in $(seq 1 40); do
+    run "$NIX store info >/dev/null 2>&1 || $NIX store ping >/dev/null 2>&1" 2>/dev/null && return 0
+    sleep 3
+  done
+  die "nix-daemon not reachable in the VM"
+}
+
 # The cirruslabs images ship Homebrew and a few shell dotfiles; a fresh Mac mini has
 # neither. Move them aside so the lab proves the shell and tools work from Nix alone
 # and Home Manager meets an untouched home directory.
@@ -180,8 +190,14 @@ cmd_up() {
   wait_ssh
   info "Passwordless sudo for $GUEST_USER (lab only)"
   run 'echo admin | sudo -S sh -c "echo \"admin ALL=(ALL) NOPASSWD: ALL\" > /etc/sudoers.d/admin-nopasswd" 2>/dev/null'
-  info "Removing the image's preinstalled Homebrew (a fresh Mac has none)"
-  debrew
+  # Only on the image's first boot: once nix-darwin is active, /opt/homebrew is nix-homebrew's
+  # and the shell dotfiles are Home Manager's links.
+  if run 'test -e /run/current-system' 2>/dev/null; then
+    info "nix-darwin is active: leaving Homebrew and the home directory alone"
+  else
+    info "Removing the image's preinstalled Homebrew (a fresh Mac has none)"
+    debrew
+  fi
   info "Growing the APFS container to the full disk (no-op if already done)"
   run 'yes | sudo diskutil repairDisk disk0 >/dev/null 2>&1 || true; sudo diskutil apfs resizeContainer disk0s2 0 >/dev/null 2>&1 || true; df -h / | tail -1'
   if run "test -x $NIX" 2>/dev/null; then
@@ -191,6 +207,7 @@ cmd_up() {
     run 'curl -sSfL https://channels.nixos.org/nix-latest/nix-installer | sh -s -- install --no-confirm --enable-flakes'
     run "$NIX --version"
   fi
+  wait_nix_daemon
   info "Lab ready. Next: $0 snapshot (once), then $0 switch"
 }
 
@@ -212,6 +229,7 @@ cmd_reset() {
   authorize_key
   wait_ssh
   debrew
+  wait_nix_daemon
   info "Reset done — fresh Mac with Nix, nothing applied yet"
 }
 
