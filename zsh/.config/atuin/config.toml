@@ -188,6 +188,7 @@ common_subcommands = [
   "pdfcraft-cli",
   "photocraft-cli",
   "figcraft-cli",
+  "soundcraft-cli",
   # Hardware
   "ykman",
   "zapp",
