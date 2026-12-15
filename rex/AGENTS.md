@@ -84,9 +84,12 @@ action only shows up here or as an app warning, never in `config check`).
   `.config/rex`; the Dock shows Rex.app (`dock.nix` ↔ `_macOS/dock-apps.sh`, kept in sync by CI).
   After a fresh switch run `just rex-setup` and `just rex-settings` once — imperative on purpose
   (they talk to the running app/server).
-- **Servers (Mac minis):** also get the `rex-app` cask, so Rex.app (which bundles the macOS server —
-  `rex server install` is Linux/Windows only) can host persistent agent sessions reachable from the
-  MacBook (`rex hosts add …` over SSH/Tailscale). Rex.app must run in the auto-login session.
+- **Servers (Mac minis):** feature `rex` (`nix/features/rex.nix`, on in `hosts.toml`). Servers have
+  no Homebrew, so Nix fetches the pinned DMG and a login agent installs Rex.app into `~/Applications`
+  and starts it hidden; its bundled server (`rex server install` is Linux/Windows only) hosts
+  persistent agent sessions the MacBook reaches with `rex hosts add …` over SSH/Tailscale. Sparkle
+  updates are off — bump `version`/`build`/`hash` in the feature and deploy. `.config/rex` is
+  linked on servers too (shared table), since the server reads it.
 - **Linux (future hosts, devenv image):** vendor flake per channel,
   `https://pkgs.superlogical.com/rex/nix/stable.tar.gz` (`nixosModules.default`:
   `services.rex.enable`; `homeManagerModules.default`: `programs.rex.enable`, `services.rex.enable`).
