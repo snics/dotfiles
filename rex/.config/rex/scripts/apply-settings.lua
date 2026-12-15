@@ -13,7 +13,7 @@ local settings = {
   -- Look: our Catppuccin Mocha (themes/catppuccin-mocha-dotfiles: Mantle
   -- background, brighter ANSI 8) + Lilex, as nvim, lazygit, k9s, hunk, tuicr.
   { "client.setting.interface.appearance.scheme", { value = "dark" } },
-  { "client.theme.import", { path = (os.getenv("HOME") or "") .. "/.config/rex/themes/catppuccin-mocha-dotfiles" } },
+
   { "client.setting.terminal.typography.font", { value = "Lilex Nerd Font" } },
   { "client.setting.terminal.typography.size", { value = 16 } },
   { "client.setting.terminal.cursor.style", { value = "underline" } },
@@ -54,6 +54,19 @@ if not client then
 end
 
 local failed = {}
+
+-- Theme: select it if an earlier run imported it, import it otherwise (an import
+-- always adds a new custom theme, so re-importing would pile up copies).
+local theme = "catppuccin-mocha-dotfiles"
+local chosen = rex.call("client.perform", { client_id = client, action = "client.theme.change", args = { name = theme } })
+if not chosen then
+  local path = (os.getenv("HOME") or "") .. "/.config/rex/themes/" .. theme
+  local res, err = rex.call("client.perform", { client_id = client, action = "client.theme.import", args = { path = path } })
+  if not res then
+    failed[#failed + 1] = "client.theme.import: " .. tostring(err)
+  end
+end
+
 for _, s in ipairs(settings) do
   local action, args = s[1], s[2]
   local res, err = rex.call("client.perform", { client_id = client, action = action, args = args })
