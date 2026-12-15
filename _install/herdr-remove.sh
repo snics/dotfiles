@@ -91,6 +91,12 @@ for path in "$HOME/.config/herdr" "$HOME/.local/state/herdr" \
     [[ -e "$path" || -L "$path" ]] && run rm -rf "$path"
 done
 
+# herdr-lazy's lock backups (plugins.lock.1-3) stay behind in the checkout as untracked files.
+dotfiles="${DOTFILES:-$HOME/.dotfiles}"
+if [[ -d "$dotfiles/herdr" ]] && [[ -z "$(git -C "$dotfiles" ls-files herdr)" ]]; then
+    run rm -rf "$dotfiles/herdr"
+fi
+
 # ── 4. Agent hooks ──────────────────────────────────────────
 say "agent hooks (herdr-agent-state.sh)"
 strip_hooks() {  # <json file> — drop every hook command mentioning herdr-agent-state
