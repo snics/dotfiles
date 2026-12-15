@@ -42,7 +42,7 @@ LEGACY_ROOT="$HOME/.claude-t3"
 # claudeAgent = private subscription, claudeWork = work subscription.
 INSTANCES=(claudeAgent claudeWork)
 
-# Environment theme, a file in t3/themes/ (Catppuccin Mocha, like Ghostty).
+# Environment theme, a file in t3/themes/ (Catppuccin Mocha, like Rex).
 DEFAULT_THEME="catppuccin-mocha"
 
 # Top-level ~/.claude entries shared with every instance: configuration only.

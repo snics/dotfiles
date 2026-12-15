@@ -9,14 +9,14 @@ SHELL := /bin/bash
 DOTFILES := $(HOME)/.dotfiles
 
 # Stow package lists (CLI = universal, GUI = macOS only)
-CLI_PACKAGES := zsh git nvim lazygit k9s tuicr hunk worktrunk herdr claude
-GUI_PACKAGES := ghostty zed cursor obsidian
+CLI_PACKAGES := zsh git nvim lazygit k9s tuicr hunk worktrunk claude
+GUI_PACKAGES := rex zed cursor obsidian
 ALL_PACKAGES := $(CLI_PACKAGES) $(GUI_PACKAGES)
 
 .PHONY: all install link link-cli link-gui unlink relink update macos dock touchid-sudo project-folders \
-        golang rust cargo-tools cargo-tools-update cargo-dump clauth clauth-sync clauth-daemon t3 asdf \
-        herdr-plugins herdr-plugins-update herdr-plugins-restore check lint test test-symlinks test-configs help \
-        zsh git nvim ghostty lazygit k9s tuicr hunk hunk-skill worktrunk worktrunk-plugins wt-issue-skill git-skills codex-marketing-skills legal-skills herdr zed claude cursor obsidian \
+        golang rust cargo-tools cargo-tools-update cargo-dump t3 asdf \
+        rex-setup rex-settings clauth-remove herdr-remove check lint test test-symlinks test-configs help \
+        zsh git nvim lazygit k9s tuicr hunk hunk-skill worktrunk worktrunk-plugins wt-issue-skill git-skills codex-marketing-skills legal-skills rex zed claude cursor obsidian \
         brew-gen brew-install brew-tap brew-trust brew-list brew-check brew-cleanup \
         brew-cleanup-force brew-dump brew-edit \
         docker-build docker-build-nvim docker-build-devenv docker-build-web-terminal docker-build-web-desktop \
@@ -77,9 +77,6 @@ git: ## Link git config
 nvim: ## Link nvim config
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" nvim
 
-ghostty: ## Link ghostty config
-	@cd $(DOTFILES) && stow --restow -t "$(HOME)" ghostty
-
 lazygit: ## Link lazygit config
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" lazygit
 
@@ -114,8 +111,8 @@ codex-marketing-skills: ## Mirror Claude marketing plugins (claude-ads, claude-s
 legal-skills: ## Install/update curated German-law skills (contracts, AGB, GDPR) for all agents
 	bash $(DOTFILES)/_install/legal-skills.sh
 
-herdr: ## Link herdr config
-	@cd $(DOTFILES) && stow --restow -t "$(HOME)" herdr
+rex: ## Link Rex config (~/.config/rex — init.lua, keys, actions)
+	@cd $(DOTFILES) && stow --restow -t "$(HOME)" rex
 
 zed: ## Link zed config
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" zed
@@ -127,10 +124,6 @@ claude-sync: ## Sync live ~/.claude/settings.json back into the repo (strips aut
 	@jq 'del(.autoMode.environment)' "$(HOME)/.claude/settings.json" > $(DOTFILES)/claude/.claude/settings.json
 	@echo "Synced ~/.claude/settings.json -> repo (autoMode.environment stripped)."
 	@echo "Review the diff and commit."
-
-clauth-sync: ## Sync live ~/.clauth/profiles.toml back into the repo
-	@cp "$(HOME)/.clauth/profiles.toml" $(DOTFILES)/clauth/.clauth/profiles.toml
-	@echo "Synced ~/.clauth/profiles.toml -> repo. Review the diff and commit."
 
 cursor: ## Link cursor config
 	@cd $(DOTFILES) && stow --restow -t "$(HOME)" cursor
@@ -229,26 +222,23 @@ cargo-dump: ## List cargo-installed crates for drift comparison
 	@echo "Compare with $(DOTFILES)/_install/cargo-tools.list — anything extra"
 	@echo "either belongs in the list, or in brew/Brewfile.* if a formula exists."
 
-clauth: ## Register the clauth herdr plugin (never writes herdr's config)
-	bash $(DOTFILES)/_install/clauth.sh
-
-clauth-daemon: ## Keep the clauth daemon alive via a launchd agent (loads it; touches the Keychain)
-	bash $(DOTFILES)/_install/clauth-daemon.sh
-
 t3: ## Wire T3 Code to both Claude accounts and Codex (config dirs + settings overlay)
 	bash $(DOTFILES)/_install/t3.sh
 
 asdf: ## Install asdf plugins
 	source $(DOTFILES)/asdf/plugins.sh
 
-herdr-plugins: ## Sync herdr plugins to plugins.list (herdr-lazy) & agent integrations
-	bash $(DOTFILES)/_install/herdr-plugins.sh
+rex-setup: ## Rex: config check, agent skill + hooks (Claude Code, Codex), config reload
+	bash $(DOTFILES)/_install/rex.sh
 
-herdr-plugins-update: ## Update all unpinned herdr plugins (herdr-lazy update)
-	bash $(DOTFILES)/_install/herdr-plugins.sh --update
+rex-settings: ## Rex: rex-setup + apply the Rex.app settings (needs Remote Control on in Rex.app)
+	bash $(DOTFILES)/_install/rex.sh --settings
 
-herdr-plugins-restore: ## Restore herdr plugins to the exact commits in plugins.lock
-	bash $(DOTFILES)/_install/herdr-plugins.sh --restore
+clauth-remove: ## Remove clauth from this Mac (dry run; ARGS=--yes to apply)
+	bash $(DOTFILES)/_install/clauth-remove.sh $(ARGS)
+
+herdr-remove: ## Remove herdr + Ghostty from this Mac (dry run; ARGS=--yes to apply) — from a Rex pane
+	bash $(DOTFILES)/_install/herdr-remove.sh $(ARGS)
 
 # ── Validation ──────────────────────────────────────────
 

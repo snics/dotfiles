@@ -4,8 +4,8 @@ set -euo pipefail
 
 DOTFILES="${DOTFILES:-$HOME/.dotfiles}"
 # Keep in sync with CLI_PACKAGES in justfile / Makefile.
-CLI_PACKAGES="zsh git nvim lazygit k9s tuicr hunk worktrunk herdr claude"
-GUI_PACKAGES="ghostty zed cursor obsidian"
+CLI_PACKAGES="zsh git nvim lazygit k9s tuicr hunk worktrunk claude"
+GUI_PACKAGES="rex zed cursor obsidian"
 ALL_PACKAGES="$CLI_PACKAGES $GUI_PACKAGES"
 
 errors=0

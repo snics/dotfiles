@@ -72,7 +72,7 @@ exclude = [".venv/", ".direnv/", ".turbo/", ".next/cache/", ".DS_Store"]
 worktree-path = "~/Projects/_worktrees/dotfiles/{{ branch | sanitize }}"
 commit.generation.template-append = """
 - Use gitmoji + conventional commits: <gitmoji> <type>(scope): <description>
-- Scopes match package directories: zsh, nvim, zed, brew, git, herdr, claude, hunk, worktrunk, ...
+- Scopes match package directories: zsh, nvim, zed, brew, git, rex, claude, hunk, worktrunk, ...
 - Gitmoji as in recent commits: 🟣 feat, 🔴 fix, 🔧 chore, 🔄 refactor, ✨ style, 📚 docs
 """
 

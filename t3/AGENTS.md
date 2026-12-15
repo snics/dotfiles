@@ -42,11 +42,11 @@ Rules for the overlays:
 
 ## Theme and fonts
 
-Everything else runs Catppuccin Mocha (Ghostty, Neovim, Zed, Cursor, lazygit,
-k9s, herdr), so T3 does too. `themes/catppuccin-mocha.json` uses T3's seeded
+Everything else runs Catppuccin Mocha (Rex, Neovim, Zed, Cursor, lazygit,
+k9s), so T3 does too. `themes/catppuccin-mocha.json` uses T3's seeded
 theme format (`canvas` + `accent`, T3 derives the rest, `colors` overrides
 roles by their theme-editor names). Canvas is Mantle `#181825` to match
-Ghostty's background, accent Mauve like lazygit.
+Rex's background (`rex/.config/rex/themes/`), accent Mauve like lazygit.
 
 `just t3` copies `themes/*.json` into `~/.t3/userdata/themes/` (filename = id)
 and sets `defaultTheme` in `settings.json` — what `t3 theme set` does. It writes
@@ -55,7 +55,7 @@ every client re-apply the theme and would undo a pick made in Settings.
 Changing colors in the file needs no re-set: clients follow a published theme.
 
 Fonts (`client-settings.json`): Lilex Nerd Font at 14 for code and the
-terminal, like Ghostty/Zed; UI and composer keep the system font.
+terminal, like Rex/Zed; UI and composer keep the system font.
 
 `keybindings.json` and `desktop-settings.json` are not tracked: the first holds
 only T3's defaults (T3 back-fills it on start), the second only window bounds
@@ -81,7 +81,7 @@ and the update channel.
   `t3 uninstall` keeps `userdata`.
 - T3 sets `CLAUDE_CONFIG_DIR=<homePath>` and leaves `HOME` alone. Claude Code
   names its Keychain item after the config dir, so each instance has its own
-  login, independent of `~/.claude` and of clauth. Log in once per home:
+  login, independent of `~/.claude`. Log in once per home:
   `CLAUDE_CONFIG_DIR=~/.t3/userdata/providers/claudeAgent/<id>/home claude auth login`.
 - **Deleting a home does not delete its login.** The Keychain item stays
   behind; log out first (`… claude auth logout`) when retiring a home.
@@ -92,7 +92,8 @@ and the update channel.
   homes lose bundled plugins (#23652). T3's `managed` mode runs its own
   ChatGPT runtime without subagents.
 - The account is picked per thread (model picker, `Cmd+Shift+M`). There is no
-  automatic failover between instances, on purpose — see `clauth/AGENTS.md`.
+  automatic failover between instances, on purpose: hopping accounts at their
+  limits is the part of multi-account use that is not clearly within the usage policy.
   `autoResumeLimitedThreads` only resumes the *same* instance after its reset.
 
 ## What the homes share
@@ -165,10 +166,8 @@ Daily flow:
   and imports PATH, SSH_AUTH_SOCK, locale, HOMEBREW_*, XDG_* and CA variables —
   not JAVA_HOME. Anything else must come from `settings.json` `env`, Codex
   `shell_environment_policy`, or a per-instance `environment` entry.
-- **herdr/clauth context:** hooks that key on `HERDR_ENV` no-op, so T3's own
-  notifications are on in the client overlay. The clauth MCP server still
-  loads, but its "active profile" is the global CLI account, not the T3
-  instance's account.
+- **Rex context:** hooks that key on `REX_BLOCK` no-op, so T3's own
+  notifications are on in the client overlay.
 - `followUpBehavior: steer` sends a message typed during a running turn into
   that turn (like the CLI); `Cmd+Shift+Enter` steers with a queued message.
 - Slash commands only work at the start of a message; there is no status line

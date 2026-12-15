@@ -20,7 +20,6 @@ cask "figcraft" # Open-source interface design and prototyping tool from the Art
 cask "figma" # Figma desktop app. [Figma](https://www.figma.com/)
 # cask "filmcraft" # Open-source nonlinear video editor from the ArtCraft suite. Disabled 2026-10-20: not usable yet, re-enable once mature. [FilmCraft](https://getartcraft.com/apps/filmcraft)
 cask "flutter" # Google's UI toolkit for building natively compiled applications. [Flutter](https://flutter.dev/)
-cask "ghostty" # Ghostty is a terminal emulator for DevOps Engineers. [Ghostty](https://ghostty.org/)
 cask "gitbutler" # Git client with virtual branches, stacked PRs, and AI commit messages. CLI: `but`. [GitButler](https://gitbutler.com/)
 cask "gitkraken" # Git GUI client. [GitKraken](https://www.gitkraken.com/)
 cask "google-chrome" # Fast, simple, and secure web browser, built for the modern web. [Google Chrome](https://www.google.com/chrome/)

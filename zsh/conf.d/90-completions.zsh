@@ -24,13 +24,5 @@ if (( $+commands[zed] )); then
   unset _zed_comp
 fi
 
-# herdr completions (static clap script, herdr >= 0.7.2 — same caching
-# strategy as zed above).
-if (( $+commands[herdr] )); then
-  _herdr_comp="$ZSH_CACHE_DIR/completions/_herdr"
-  if [[ ! -s "$_herdr_comp" || "$commands[herdr]" -nt "$_herdr_comp" ]]; then
-    herdr completion zsh >| "$_herdr_comp" 2>/dev/null
-  fi
-  [[ -s "$_herdr_comp" ]] && source "$_herdr_comp"
-  unset _herdr_comp
-fi
+# rex completions come with the rex-app cask (Homebrew generates
+# share/zsh/site-functions/_rex), which compinit already finds on fpath.

@@ -23,7 +23,7 @@ This setup works perfectly for developers and software architects who work with 
 
 ## ✨ Features
 
-- 🎨 Beautiful terminal setup with Ghostty and herdr
+- 🎨 Beautiful terminal setup with Rex (terminal + agent multiplexer in one)
 - 🔧 Comprehensive ZSH configuration with custom themes
 - 📦 Automated installation and setup process
 - 🎯 Version management with asdf
@@ -70,9 +70,9 @@ This setup works perfectly for developers and software architects who work with 
   - Podman Desktop for GUI management
 
 ### Terminal & CLI Tools
-- 👻 [Ghostty](https://ghostty.org/) - Modern, fast terminal emulator
-  - GPU-accelerated rendering
-  - Catppuccin Mocha theme support
+- 🦖 [Rex](https://www.superlogical.com/rex) - Terminal + multiplexer for agent work (libghostty core)
+  - Persistent sessions, agent status, session restore
+  - Catppuccin Mocha theme (`rex/.config/rex/themes/`)
 - 🦇 [bat](https://github.com/sharkdp/bat) - Enhanced cat with syntax highlighting
   - Git integration
   - Custom themes
@@ -272,9 +272,8 @@ This dotfiles repository uses the following structure:
 ├── asdf/              # asdf version manager configuration
 ├── brew/              # Split Brewfiles (13 categories, concatenated at shell startup)
 ├── claude/            # Claude Code config and MCP servers
-├── clauth/            # Multi-account manager for Claude Code (copied, not stowed)
 ├── cursor/            # Cursor editor config
-├── ghostty/           # Ghostty terminal configuration
+├── rex/               # Rex terminal + multiplexer (Lua config)
 ├── git/               # Git configuration and themes
 ├── hunk/              # Hunk diff-viewer config
 ├── k9s/               # Kubernetes CLI configuration
@@ -296,7 +295,7 @@ I use a well-organized folder structure for all development work. The installati
 ```bash
 ~/Projects/           # Root folder for all development
 ├── _archive/         # Retired projects (kept out of pickers)
-├── _worktrees/       # Central git worktrees (herdr/sessionizer)
+├── _worktrees/       # Central git worktrees (worktrunk)
 ├── GitHub/           # GitHub repositories
 ├── Clients/          # Client projects (optional)
 ├── Startups/         # Startup projects, one folder per org (optional)
@@ -332,7 +331,7 @@ Each configuration directory contains settings for its respective tool. Feel fre
 
 - **ZSH**: Edit files in `zsh/settings/`
 - **Git**: Modify `git/catppuccin.gitconfig`
-- **Ghostty**: Configure `ghostty/` settings
+- **Rex**: Configure `rex/.config/rex/` (see `rex/AGENTS.md`)
 
 ## 🔄 Updates & Maintenance
 

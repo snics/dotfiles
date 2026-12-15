@@ -896,7 +896,6 @@
     "git-firefly": true,
     "rainbow-csv": true,
     "comment": true,
-    "ghostty": true,
     // Snippets
     "react-typescript-snippets": true,
     "go-snippets": true,

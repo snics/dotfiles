@@ -4,11 +4,6 @@
 # Editor
 export EDITOR="nvim"
 
-# herdr-lazy declarative plugin list (primary export in zsh/.zprofile so the
-# herdr server inherits it; repeated here so non-login interactive shells get
-# it too).
-export HERDR_LAZY_LIST="${HERDR_LAZY_LIST:-$HOME/.dotfiles/herdr/.config/herdr/plugins.list}"
-
 # True when this shell executes on behalf of an AI coding agent. One marker
 # per tool (verified against installed binaries/source 2026-07):
 #   CLAUDECODE / AI_AGENT        Claude Code (snapshots interactive zsh state!)
@@ -18,7 +13,7 @@ export HERDR_LAZY_LIST="${HERDR_LAZY_LIST:-$HOME/.dotfiles/herdr/.config/herdr/p
 #   CURSOR_AGENT                 Cursor CLI (CURSOR_TRACE_ID deliberately NOT
 #                                checked: set in human Cursor terminals too)
 #   AGENT                        emerging generic convention (opencode, Amp,
-#                                Goose). NOTE: HERDR_ENV is the user's own
+#                                Goose). NOTE: REX_BLOCK is the user's own
 #                                multiplexer, never an agent marker.
 _agent_shell() {
   [[ -n ${CLAUDECODE-}${AI_AGENT-}${AGENT-}${OPENCODE-}${CODEX_THREAD_ID-}${CODEX_SANDBOX-}${CODEX_SANDBOX_NETWORK_DISABLED-}${GEMINI_CLI-}${CURSOR_AGENT-} ]]
@@ -27,23 +22,24 @@ _agent_shell() {
 # Claude Code tags sessions it spawns itself with CLAUDE_CODE_CHILD_SESSION=1,
 # which turns off transcript persistence (no --resume, no memory hooks). The
 # marker can leak into human terminals through the launch chain (seen 2026-08:
-# a herdr server started from inside an agent session passed it to every
-# pane). A shell that sources .zshrc is never itself a spawned child session,
+# a multiplexer server started from inside an agent session passed it to
+# every pane). A shell that sources .zshrc is never itself a spawned child session,
 # and real child sessions get the marker injected directly into their process
 # environment, so dropping it here is always safe. CLAUDECODE deliberately
 # stays untouched: _agent_shell relies on it and genuine agent shells do
-# source .zshrc. (Exception: herdr pane shells, see below.)
+# source .zshrc. (Exception: Rex pane shells, see below.)
 unset CLAUDE_CODE_CHILD_SESSION
 
-# A herdr server that was once started from inside an agent session leaks
+# A multiplexer server that was started from inside an agent session leaks
 # CLAUDECODE and AI_AGENT into every pane it spawns, so _agent_shell misfires
-# in human panes and the bat/eza/zoxide wrappers stay plain (seen 2026-08-30).
-# Pane shells are direct children of the herdr server; genuine agent shells
-# never are (their parent is the agent process), so scrubbing only when the
-# parent is herdr leaves real agent shells — including ones running inside
-# herdr panes — untouched. herdr-launch already scrubs before starting new
-# servers; this covers panes of an already-dirty long-running server.
-if [[ "$(ps -o comm= -p $PPID 2>/dev/null)" == *herdr* ]]; then
+# in human panes and the bat/eza/zoxide wrappers stay plain (seen with herdr
+# 2026-08-30). Rex.app starts its server clean, but `rex` autostarts a missing
+# server from whatever shell runs it — an agent's included. Pane shells are
+# direct children of the Rex server (…/Rex Server.app/Contents/MacOS/rex);
+# genuine agent shells never are (their parent is the agent process), so
+# scrubbing only when the parent is the Rex server leaves real agent shells —
+# including ones running inside Rex panes — untouched.
+if [[ -n ${REX_BLOCK-} && "$(ps -o comm= -p $PPID 2>/dev/null)" == (*/|)rex ]]; then
   unset CLAUDECODE AI_AGENT CLAUDE_CODE_SESSION_ID CLAUDE_CODE_ENTRYPOINT \
     CLAUDE_CODE_EXECPATH CLAUDE_PID CLAUDE_EFFORT CLAUDE_PLUGIN_DATA
 fi
