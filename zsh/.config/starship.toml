@@ -2,11 +2,13 @@
 
 # Starship prompt (redesigned 2026-12-16 with Nico; research notes in the commit).
 #
-#   ┌  ~/wt/dotfiles/feat-rex  feat/rex !2 +1 ⇡1  took 12s
-#   └─❯ █
+#   ┌  ~/wt/dotfiles/feat-rex │  feat/rex !2 +1 ⇡1 │  v1.24.2 │ 󱃾 devninjas-oidc · prod
+#   └─ 󰔚 42s ✘ 127 NOTFOUND ❯ █
 #
-# One info line with single spaces between segments, tied to the input line by
-# the ┌ / └─ frame (kept on purpose), no fill dots. Rules:
+# Top: where you are — groups separated by a dim │ that only appears when the
+# group shows something; no fill dots. Bottom: the result of the last command
+# (duration from 10 s, exit status) right where you type next, tied to the top
+# by the ┌ / └─ frame (kept on purpose). Rules:
 # - Path: dimmed up to the repo / worktree root, the root name bold lavender.
 # - Git: branch (mauve) + status (dirty yellow, staged/ahead green, behind red),
 #   rebase/merge state in peach. No git_metrics (slow, noisy).
@@ -15,8 +17,7 @@
 # - Kubernetes: only where it matters. zsh/conf.d/56-k8s-prompt.zsh exports
 #   STARSHIP_KUBE in k8s projects and, for the rest of the shell, after the first
 #   k8s command (kubectl, k9s, helm, flux, …). Production contexts stand out.
-# - Exit code and duration (>2 s) of the last command, battery (<30 %) and
-#   memory (>95 %) only when they say something.
+# - Battery (<30 %) and memory (>95 %) only when they say something.
 # Palette: Catppuccin Mocha (same as Rex, nvim, lazygit, k9s, hunk, tuicr).
 
 palette = 'catppuccin_mocha'
@@ -33,9 +34,8 @@ $golang$rust$nodejs$bun\
 $docker_context$kubernetes\
 $direnv$container\
 $memory_usage$battery\
-$cmd_duration$status\
 $line_break\
-[└─](surface1)$jobs$character"""
+[└─](surface1)(( $cmd_duration)( $status) )$jobs$character"""
 
 continuation_prompt = '[∙](overlay1) '
 
@@ -79,7 +79,7 @@ read_only_style = 'red'
 'Projects/_worktrees' = 'wt'    # central worktrees (worktrunk), ~/Projects/_worktrees/<repo>/<branch>
 
 [git_branch]
-format = '[$symbol$branch(:$remote_branch)]($style) '
+format = '[│ ](surface2)[$symbol$branch(:$remote_branch)]($style) '
 symbol = ' '
 style = 'mauve'
 truncation_length = 28      # worktree branches reach 41 characters
@@ -108,27 +108,27 @@ renamed = '»'
 deleted = '✘$count'
 
 [golang]
-format = '[$symbol($version )]($style)'
+format = '[│ ](surface2)[$symbol($version )]($style)'
 symbol = ' '
 style = 'sapphire'
 
 [rust]
-format = '[$symbol($version )]($style)'
+format = '[│ ](surface2)[$symbol($version )]($style)'
 symbol = '󱘗 '
 style = 'peach'
 
 [nodejs]                    # default detect_files already skip Bun projects (!bun.lock)
-format = '[$symbol($version )]($style)'
+format = '[│ ](surface2)[$symbol($version )]($style)'
 symbol = ' '
 style = 'green'
 
 [bun]
-format = '[$symbol($version )]($style)'
+format = '[│ ](surface2)[$symbol($version )]($style)'
 symbol = ' '
 style = 'flamingo'
 
 [docker_context]            # Starship default: only with compose files / a Dockerfile
-format = '[$symbol$context]($style) '
+format = '[│ ](surface2)[$symbol$context]($style) '
 symbol = ' '
 style = 'sky'
 
@@ -137,7 +137,7 @@ disabled = true             # the kubernetes segment covers Helm projects
 
 [kubernetes]
 disabled = false
-format = '[$symbol$context( \($namespace\))]($style) '
+format = '[│ ](surface2)[$symbol$context( \($namespace\))]($style) '
 symbol = '󱃾 '
 style = 'teal'
 # Only the variable: in Starship 1.27, setting detect_files/folders as well makes
@@ -180,12 +180,12 @@ style = 'overlay1'
 [memory_usage]              # only when memory is nearly full
 disabled = false
 threshold = 95
-format = '[$symbol ${ram}]($style) '
+format = '[│ ](surface2)[$symbol ${ram}]($style) '
 symbol = '󰍛'
 style = 'pink'
 
 [battery]                   # shown only below the thresholds
-format = '[$symbol$percentage]($style) '
+format = '[│ ](surface2)[$symbol$percentage]($style) '
 full_symbol = ' '
 charging_symbol = ' '
 discharging_symbol = '󰂃 '
@@ -201,14 +201,25 @@ threshold = 30
 style = 'yellow'
 
 [cmd_duration]              # Starship default min_time: 2 s
-format = '[took $duration]($style) '
+min_time = 10000             # only runs that took a while (decided 2026-12-16)
+format = '[󰔚 $duration]($style)'
 style = 'yellow'
 
-[status]                    # exit code of the last command
+[status]                    # exit status of the last command
 disabled = false
-format = '[$symbol$status]($style) '
-symbol = '✘'
+# Decided with Codex (2026-12-16): red ✘ + code, a label only where it helps;
+# Ctrl-C is an interruption, not an error, so it stays grey. Spacing comes from
+# the conditional group in `format` (no outer spaces here).
+recognize_signal_code = true
+map_symbol = true
+pipestatus = false
+format = '[$symbol]($style)'
 style = 'red'
+symbol = '✘ $status'                                   # 1 → ✘ 1
+not_executable_symbol = '✘ $status $common_meaning'    # 126 → ✘ 126 NOPERM
+not_found_symbol = '✘ $status $common_meaning'         # 127 → ✘ 127 NOTFOUND
+sigint_symbol = '[^C $status](overlay2)'                # 130 → ^C 130 (grey)
+signal_symbol = '✘ $status SIG$signal_name'            # 137 → ✘ 137 SIGKILL
 
 [jobs]
 format = '[$symbol$number]($style) '
