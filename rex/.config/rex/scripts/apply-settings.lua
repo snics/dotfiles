@@ -31,6 +31,10 @@ local settings = {
   { "client.setting.notifications.activity.dock_badge", { value = true } },
   { "client.setting.notifications.activity.sounds", { value = true } },
 
+  -- Cmd+P (Go to Anything) only works with this experiment on in Rex.app 1.0.0:
+  -- without it the action reports "isn't available here right now".
+  { "client.setting.developer.experimental.new_quick_switcher", { value = true } },
+
   -- Panes: highlight the focused one, keep splits balanced as panes come and go.
   { "client.setting.interface.active_panes.active_border", { value = true } },
   { "client.setting.interface.splits_focus.autobalance", { value = true } },
