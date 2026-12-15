@@ -2,11 +2,11 @@
 
 # Starship prompt (redesigned 2026-12-16 with Nico; research notes in the commit).
 #
-#   ~/Projects/_worktrees/dotfiles/feat-rex  feat/rex !2 +1 ⇡1   v1.24  took 12s
-#   ❯ █
+#   ┌  ~/wt/dotfiles/feat-rex  feat/rex !2 +1 ⇡1  took 12s
+#   └─❯ █
 #
-# One info line with single spaces between segments (no frame, no fill dots),
-# then a bare input line. Rules:
+# One info line with single spaces between segments, tied to the input line by
+# the ┌ / └─ frame (kept on purpose), no fill dots. Rules:
 # - Path: dimmed up to the repo / worktree root, the root name bold lavender.
 # - Git: branch (mauve) + status (dirty yellow, staged/ahead green, behind red),
 #   rebase/merge state in peach. No git_metrics (slow, noisy).
@@ -25,7 +25,7 @@ command_timeout = 500       # Starship default
 scan_timeout = 30           # Starship default
 
 format = """
-$os\
+[┌](surface1) $os\
 $username$hostname\
 $directory\
 $git_branch$git_commit$git_state$git_status\
@@ -35,7 +35,7 @@ $direnv$container\
 $memory_usage$battery\
 $cmd_duration$status\
 $line_break\
-$jobs$character"""
+[└─](surface1)$jobs$character"""
 
 continuation_prompt = '[∙](overlay1) '
 
