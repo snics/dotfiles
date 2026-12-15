@@ -22,8 +22,8 @@ configured in Lua under `rex/.config/rex/` — `keys.lua` and `navigation.lua`
 are the source of truth for this section. Rex's own `Cmd` shortcuts do the
 multiplexer work; the custom actions sit behind one launcher prefix,
 **`Cmd+B`** (Cmd never reaches the terminal, so `Ctrl+B` belongs to NeoVim,
-the shell and tmux again). `Esc` cancels a started sequence, `Cmd+B ?` lists
-what can follow. Every custom action is also in the command palette
+the shell and tmux again). `Esc` cancels a started sequence; Rex lists what can
+follow as soon as `Cmd+B` is pressed. Every custom action is also in the command palette
 (`Cmd+Shift+P`).
 
 ### Navigation (no prefix)
@@ -75,7 +75,6 @@ Full list: `rex keymap` and https://www.superlogical.com/rex/docs/reference/mac-
 | `.` | Start an agent beside this pane (picker: Codex / Claude Code) | — |
 | `=` / `Space` | Balance splits / float the pane | — |
 | `Shift+r` | Reload the Rex config | **R**eload |
-| `?` | Show the keys that can follow `Cmd+B` | — |
 
 Popups close when their program exits: `q` in lazygit/yazi/btop/tuicr,
 `Ctrl+c` in k9s, `Ctrl+c` or `Esc` on the scratch shell's empty prompt
