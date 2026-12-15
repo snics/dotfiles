@@ -20,6 +20,7 @@ for iOS and the `rex` CLI are clients. Docs: <https://www.superlogical.com/rex/d
 | Mac minis | Get Rex.app (Nix branch); `hosts.lua` declares the mini (off until it runs) and `Cmd+B Shift+M` opens a session on a host. |
 | Status | Long runs report to Rex with `rex-status` (Program Status Protocol): `update` (incl. `blocked` at its y/N prompts), Docker builds; a done/failed run shows on its tab, the Dock badge and as a notification. |
 | Session names | Agents name their Rex session after their task (`rex skill setup --session-naming`). |
+| Onboarding migration | Rex's "migrate my terminal setup" prompt is not run: it writes herdr's Ctrl+B sequences into `init.lua`. Checked by hand instead — iTerm2's keys are Rex defaults already; `Cmd+K` stays the session picker (clear with `clear`), `Cmd+Z` stays unbound. |
 | Quick Terminal | Drop-down terminal over any app; its global shortcut is recorded in Rex.app (Settings → Interface → Quick Terminal) — no API for it. |
 | Branches | Implemented twice: on master (Stow, usable now) and on `feat/nix-server-migration` (Nix). Keep both in sync until the Nix branch lands. |
 
