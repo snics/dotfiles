@@ -29,7 +29,6 @@ for iOS and the `rex` CLI are clients. Docs: <https://www.superlogical.com/rex/d
 | Theme | `rex/.config/rex/themes/catppuccin-mocha-dotfiles` | Ghostty theme format; imported by `apply-settings.lua` (`client.theme.import`). |
 | App settings | `rex/.config/rex/scripts/apply-settings.lua` | Client settings, **not** settable from `init.lua`. `just rex-settings`; needs Rex.app → Settings → General → **Remote Control**. The app stores them in `~/Library/Preferences/com.superlogical.rex.plist` (undocumented keys — don't write the plist). |
 | Agent skill + hooks | `rex skill setup` → `~/.claude/skills/rex`, `~/.agents/skills/rex`, SessionStart hooks in `~/.claude/settings.json` and `~/.codex/hooks.json` | `just rex-setup` / `update rex`. `claude/.claude/settings.json` carries the same hook so `just claude-sync` round-trips. Codex asks once to approve it (`/hooks`). |
-| Community MCP | `superlogical` → `https://www.superlogical.com/rex/community-mcp` (Rex docs, changelog, Discord threads) | In `claude/mcp-servers.json` (merged into `~/.claude.json` by `_install/claude.sh`), T3 homes and Codex added with `claude mcp add -s user --transport http …` / `codex mcp add superlogical --url …`. Behind Discord OAuth — needs membership in the Rex Discord. Named `superlogical`, not `rex`, as upstream recommends. |
 | State | `~/Library/Application Support/rex`, `…/com.superlogical.rex` | Server socket, hosts, session store. Never version it. |
 
 ## Config layout (`rex/.config/rex/`)
