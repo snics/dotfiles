@@ -31,14 +31,13 @@
 #   update nix          Update the flake inputs and switch (nix-darwin hosts)
 #   update brew zsh     Update Homebrew and Zsh
 #   update -y -d        Update everything + rebuild dock
-#   update -y -r        Update everything + restart herdr server if outdated
 #   update help         Show help with available targets
 #
 
 # ── Privileges ──────────────────────────────────────────────
 # No password caching here: only the `system` and `nix` targets need sudo, and
 # /etc/pam.d/sudo_local makes every sudo prompt a Touch ID tap (pam_tid,
-# with pam_reattach for tmux/herdr sessions). Casks that need elevated
+# with pam_reattach for Rex/tmux sessions). Casks that need elevated
 # rights prompt on their own the same way.
 
 # ── UI Helpers ──────────────────────────────────────────────
@@ -376,24 +375,26 @@ _update_krew() {
   _update_success "Krew"
 }
 
-_update_herdr() {
-  if ! command -v herdr &>/dev/null; then
-    _update_not_found "herdr Plugins"
+_update_rex() {
+  if ! command -v rex &>/dev/null; then
+    _update_not_found "Rex"
     return
   fi
-  _update_header "🐑" "herdr Plugins"
-  local -a _herdr_failed=()
-  echo "Syncing plugin bundle (plugins.list)..."
-  herdr-lazy sync --prune || _herdr_failed+=("sync exit $?")
-  echo "Updating all unpinned plugins..."
-  herdr-lazy update || _herdr_failed+=("update exit $?")
-  echo "Reloading herdr server config..."
-  herdr server reload-config &>/dev/null || true
-  if (( ${#_herdr_failed} )); then
-    _update_fail "herdr Plugins (${(j:, :)_herdr_failed})"
+  _update_header "🦖" "Rex"
+  # Rex.app updates itself (Sparkle, auto_updates cask) and restarts its server
+  # when idle; what is ours to refresh is the agent skill + hooks and the config.
+  local -a _rex_failed=()
+  echo "Refreshing the Rex agent skill and hooks (Claude Code, Codex)..."
+  rex skill setup --agent claude --agent codex || _rex_failed+=("skill setup exit $?")
+  echo "Checking ~/.config/rex/init.lua..."
+  rex config check >/dev/null || _rex_failed+=("config check")
+  if rex server status &>/dev/null; then
+    rex config reload >/dev/null || _rex_failed+=("config reload exit $?")
+  fi
+  if (( ${#_rex_failed} )); then
+    _update_fail "Rex (${(j:, :)_rex_failed})"
   else
-    echo "Note: updated plugins with running services need a herdr restart to pick them up."
-    _update_success "herdr Plugins"
+    _update_success "Rex"
   fi
 }
 
@@ -405,7 +406,7 @@ _update_plugins() {
   _update_header "🔌" "Claude Plugins"
   local -a _plugins_failed=()
   local -a _github_marketplaces=() _plugins=()
-  # Only GitHub-backed marketplaces: directory sources (clauth, gitkraken) are
+  # Only GitHub-backed marketplaces: directory sources (e.g. gitkraken) are
   # managed by their own tools and must not be touched from here.
   _github_marketplaces=(${(f)"$(jq -r 'to_entries[] | select(.value.source.source == "github") | .key' \
     "$HOME/.claude/plugins/known_marketplaces.json")"})
@@ -481,50 +482,6 @@ _update_zsh() {
   _update_success "Zsh/Zim"
 }
 
-# ── herdr Server Check ──────────────────────────────────────
-# After upgrades the herdr CLI can be newer than the still-running server
-# (protocol mismatch: plugin/agent commands fail until a restart). Restarting
-# kills every pane process — running Claude/Codex sessions included — and
-# herdr's live handoff is disabled for package-manager (brew) installs.
-# So this only warns or asks; it never restarts the server on its own.
-_update_herdr_server_check() {
-  command -v herdr &>/dev/null || return 0
-  local st
-  st=$(herdr status server --json 2>/dev/null) || return 0
-  [[ "$st" == *'"restart_needed":true'* ]] || return 0
-
-  echo ""
-  echo "\033[1;33m ⚠  herdr: CLI was updated but the old server is still running\033[0m"
-  echo "    (protocol mismatch — plugin/agent commands fail until a restart)."
-  if [[ "${_restart_herdr:-false}" == true ]]; then
-    if [[ "${HERDR_ENV:-}" == 1 ]]; then
-      echo "    --restart-herdr: stopping the server now — this pane closes with it."
-      echo "    Start herdr again afterwards; resume agents via 'claude --resume'"
-      echo "    or 'codex resume'."
-    else
-      echo "    --restart-herdr: stopping the server (all pane processes exit)."
-    fi
-    herdr server stop && echo "    Server stopped — the next 'herdr' launch starts the new version."
-    return 0
-  fi
-  if [[ "${HERDR_ENV:-}" == 1 ]]; then
-    echo "    This shell runs inside herdr, so update can't restart it (that would"
-    echo "    kill this very pane). When your sessions are done, run from a plain"
-    echo "    terminal:  herdr server stop   — then start herdr again."
-    echo "    Note: stopping exits ALL pane processes; agent sessions can be"
-    echo "    resumed afterwards (claude --resume / codex resume)."
-    return 0
-  fi
-  local answer
-  echo -n "    Restart herdr server now? This exits ALL pane processes [y/N] "
-  read -r answer
-  if [[ "$answer" =~ ^[Yy] ]]; then
-    herdr server stop && echo "    Server stopped — the next 'herdr' launch starts the new version."
-  else
-    echo "    Skipped. Restart later with: herdr server stop"
-  fi
-}
-
 # ── Dispatch ────────────────────────────────────────────────
 
 _update_run() {
@@ -536,7 +493,7 @@ _update_run() {
     asdf)   _update_asdf ;;
     rust)   _update_rust ;;
     nvim)   _update_nvim ;;
-    herdr)  _update_herdr ;;
+    rex)    _update_rex ;;
     plugins) _update_plugins ;;
     skills) _update_skills ;;
     krew)   _update_krew ;;
@@ -561,7 +518,7 @@ _UPDATE_TARGETS+=(
   "asdf:🔌:asdf"
   "rust:🦀:Rust"
   "nvim:📝:Neovim Plugins"
-  "herdr:🐑:herdr Plugins"
+  "rex:🦖:Rex (agent skill + config)"
   "plugins:🔌:Claude Plugins"
   "skills:🧩:Agent Skills"
   "krew:☸️:Krew"
@@ -577,8 +534,6 @@ _update_help() {
   echo "\033[1;37mOptions:\033[0m"
   echo "  -y, --all            Update all without prompting"
   echo "  -d, --dock           Rebuild dock after updates"
-  echo "  -r, --restart-herdr  Restart the herdr server at the end if it is"
-  echo "                       outdated (exits all pane processes!)"
   echo "  help                 Show this help message"
   echo ""
   echo "\033[1;37mTargets:\033[0m"
@@ -594,7 +549,7 @@ _update_help() {
   echo "  asdf         asdf version manager plugins"
   echo "  rust         Rust toolchain (rustup) + cargo tools (cargo-tools.list)"
   echo "  nvim         Neovim plugins (lazy.nvim)"
-  echo "  herdr        herdr plugins (herdr-lazy bundle)"
+  echo "  rex          Rex agent skill/hooks refresh + config check & reload"
   echo "  plugins      Claude Code plugins from GitHub marketplaces"
   echo "  skills       Agent skills (skills.sh CLI, German-law bundle, Codex ads/seo, T3 dirs)"
   echo "  krew         kubectl plugins (krew)"
@@ -615,7 +570,7 @@ _update_help() {
   command -v asdf &>/dev/null   && echo "  asdf         $(asdf version 2>/dev/null)"
   command -v rustup &>/dev/null && echo "  rustup       $(rustup --version 2>/dev/null | head -1)"
   command -v nvim &>/dev/null   && echo "  nvim         $(nvim --version 2>/dev/null | head -1)"
-  command -v herdr &>/dev/null  && echo "  herdr        $(herdr --version 2>/dev/null | head -1)"
+  command -v rex &>/dev/null    && echo "  rex          $(rex version 2>/dev/null | head -1)"
   command -v npx &>/dev/null    && echo "  skills       $(npx -y skills --version 2>/dev/null | head -1)"
   command -v kubectl &>/dev/null && echo "  kubectl      $(kubectl version --client --short 2>/dev/null || kubectl version --client 2>/dev/null | head -1)"
   command -v zimfw &>/dev/null  && echo "  zimfw        $(zimfw version 2>/dev/null)"
@@ -627,7 +582,6 @@ _update_help() {
 update() {
   local _update_all=false
   local _dock=false
-  local _restart_herdr=false
   local -a _targets=()
   _update_results=()
   _update_failed=0
@@ -637,7 +591,6 @@ update() {
     case $arg in
       -y|--all)           _update_all=true ;;
       -d|--dock)          _dock=true ;;
-      -r|--restart-herdr) _restart_herdr=true ;;
       help)               _update_help; return 0 ;;
       *)                  _targets+=("$arg") ;;
     esac
@@ -672,7 +625,6 @@ update() {
   fi
 
   _update_summary
-  _update_herdr_server_check
   return $(( _update_failed ))
 }
 
@@ -684,7 +636,6 @@ _update() {
   _arguments -s \
     '(-y --all)'{-y,--all}'[Update all without prompting]' \
     '(-d --dock)'{-d,--dock}'[Rebuild dock after updates]' \
-    '(-r --restart-herdr)'{-r,--restart-herdr}'[Restart herdr server at the end if outdated]' \
     '*:target:->targets'
 
   if [[ "$state" == "targets" ]]; then

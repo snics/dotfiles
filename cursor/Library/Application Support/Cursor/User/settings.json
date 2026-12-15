@@ -20,7 +20,7 @@
   "git.autofetch": true,
   "redhat.telemetry.enabled": true,
   "terminal.explorerKind": "both",
-  "terminal.external.osxExec": "Ghostty.app",
+  "terminal.external.osxExec": "Rex.app",
   "[dockercompose]": {
     "editor.insertSpaces": true,
     "editor.tabSize": 2,

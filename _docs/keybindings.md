@@ -8,10 +8,9 @@ Unified keyboard shortcut reference across all tools in this dotfiles setup.
 
 | Layer | Modifier | Why |
 |-------|----------|-----|
-| AeroSpace (window manager) | `Hyper+` (`Ctrl+Option+Shift+Cmd`, Caps Lock via Raycast) | No app binds all four modifiers; AeroSpace's `Alt` defaults would collide with NeoVim, herdr resize and the zsh launchers |
-| Ghostty (terminal) | `Ctrl+Shift+` | Avoids conflicts with herdr and CLI tools |
-| herdr (agent multiplexer) | `Ctrl+b` prefix | tmux default; `Ctrl+Space` is unusable on macOS+Ghostty (text-input claims it) |
-| herdr navigation | `Ctrl+` (no prefix) | Seamless with NeoVim via herdr-splits.nvim |
+| AeroSpace (window manager) | `Hyper+` (`Ctrl+Option+Shift+Cmd`, Caps Lock via Raycast) | No app binds all four modifiers; AeroSpace's `Alt` defaults would collide with NeoVim, Rex resize and the zsh launchers |
+| Rex (terminal + multiplexer) | `Cmd+` defaults, `Cmd+B` launcher prefix | Cmd never reaches the terminal, so nothing is taken from NeoVim, the shell or tmux |
+| Rex navigation | `Ctrl+hjkl` (no prefix) | Seamless with NeoVim via smart-splits.nvim |
 | NeoVim (editor) | `Space` leader | Standard in LazyVim/AstroNvim |
 | macOS / Raycast | `Super+` (Cmd) | Kept free, no conflicts |
 
@@ -71,138 +70,70 @@ bindings pause while macOS Secure Input is on (password fields, Secure Keyboard 
 
 ---
 
-## Ghostty
+## Rex
 
-Split management and tab navigation at the terminal level.
+Terminal + multiplexer in one app (replaced Ghostty + herdr, 2026-12),
+configured in Lua under `rex/.config/rex/` — `keys.lua` and `navigation.lua`
+are the source of truth for this section. Rex's own `Cmd` shortcuts do the
+multiplexer work; the custom actions sit behind one launcher prefix,
+**`Cmd+B`** (Cmd never reaches the terminal, so `Ctrl+B` belongs to NeoVim,
+the shell and tmux again). `Esc` cancels a started sequence, `Cmd+B ?` lists
+what can follow. Every custom action is also in the command palette
+(`Cmd+Shift+P`).
 
-### Splits
-
-| Shortcut | Action |
-|----------|--------|
-| `Ctrl+Shift+\` | Vertical split |
-| `Ctrl+Shift+-` | Horizontal split |
-| `Ctrl+Shift+h/j/k/l` | Navigate splits (left/down/up/right) |
-| `Ctrl+Shift+z` | Zoom toggle |
-| `Ctrl+Shift+=` | Equalize splits |
-| `Ctrl+Shift+w` | Close surface |
-
-### Resize
+### Navigation (no prefix)
 
 | Shortcut | Action |
 |----------|--------|
-| `Ctrl+Shift+Arrow` | Resize split (10px) |
+| `Ctrl+h/j/k/l` | Navigate panes. When the focused pane runs NeoVim the key passes through and smart-splits.nvim moves between NeoVim windows, handing over to Rex (`rex focus`) at the edge of NeoVim's layout. Trade-off: in a plain shell these keys no longer reach the shell (`Ctrl+L` clear-screen, `Ctrl+K` kill-line) — use `clear` |
+| `Alt+Shift+h/j/k/l` | Resize the Rex pane — **left** Option is Alt (`left_sends_alt`, set by `just rex-settings`); right Option stays compose for ö/ä/ü, `{[]}` etc. Plain `Alt+j/k` stays free for NeoVim move-line. |
 
-Ghostty runs as a pure herdr host (`command = herdr-launch`): tabs and
-workspaces live in herdr, so Ghostty tab bindings are removed. Each window
-gets its own herdr session (`default`, then `ghostty2`, `ghostty3`, …) — see
-the herdr Sessions section. Splits stay bound but mirror the window's
-session — prefer herdr splits.
-
----
-
-## herdr
-
-Prefix: **`Ctrl+b`** (tmux default). We wanted `Ctrl+Space` (old tmux muscle
-memory) but it is unusable on macOS + Ghostty — the text-input system claims
-`Ctrl+Space` and it never reaches Ghostty, so it can't be bound (Ghostty #3403).
-
-### Navigation (no prefix needed)
+### Rex defaults (tabs, panes, sessions)
 
 | Shortcut | Action |
 |----------|--------|
-| `Ctrl+h/j/k/l` | Navigate panes (herdr-aware, works across NeoVim splits via herdr-splits.nvim) |
-| `Alt+Shift+h/j/k/l` | Resize panes (also across the NeoVim/herdr boundary) — on macOS this is the **left** Option key (`macos-option-as-alt = left`); right Option stays compose for ö/ä/ü, `{[]}` etc. Plain `Alt+j/k` stays free for NeoVim move-line. |
+| `Cmd+T` / `Cmd+1..9` | New tab / go to tab |
+| `Cmd+D` / `Cmd+Shift+D` | Split right / down |
+| `Cmd+Shift+Enter` | Zoom pane |
+| `Cmd+W` / `Cmd+Shift+T` | Close pane / reopen the last closed one |
+| `Cmd+[` / `Cmd+]` | Previous / next pane |
+| `Alt+Cmd+Arrow` | Focus pane in a direction |
+| `Alt+Cmd+[` | Navigate back (previous pane, any tab or session) |
+| `Cmd+K` / `Cmd+N` | Change session / new session |
+| `Cmd+P` | Go to anything (sessions, tabs, panes, processes) |
+| `Cmd+Shift+P` | Command palette |
+| `Cmd+Shift+C` | Copy mode (vi keys, `y` yank) |
+| `Cmd+F` / `Cmd+G` | Find / find next |
+| `Cmd+.` | Activity — agents by status, blocked first |
+| `Cmd+/` | Sidebar |
+| `Cmd+Y` | Quick Look the files and links on screen |
 
-### Panes & Tabs
+Full list: `rex keymap` and https://www.superlogical.com/rex/docs/reference/mac-actions.
 
-| Shortcut | Action |
-|----------|--------|
-| `Prefix + \|` | Split right |
-| `Prefix + -` | Split down |
-| `Prefix + ;` | Jump back to previous pane |
-| `Prefix + z` | Zoom pane (fullscreen) |
-| `Prefix + x` | Close pane |
-| `Prefix + v` | Edit scrollback in editor (like tmux copy mode) |
-| `Prefix + c` | New tab |
-| `Prefix + 1..9` | Switch tab |
-| `Prefix + n` / `p` | Next / previous tab |
+### Launcher (`Cmd+B`, then)
 
-### Workspaces & Agents
+| Key | Action | Mnemonic |
+|-----|--------|----------|
+| `g` | lazygit popup (90%) | **G**it |
+| `r` | tuicr branch review popup (`tuicr-branch`, 90%) | **R**eview |
+| `f` | yazi popup (85%) | **F**iles |
+| `s` | btop popup (85%) | **S**ystem |
+| `k` | k9s popup (90%) | **K**ubernetes |
+| `t` | Scratch shell popup (70%) | **T**erminal |
+| `o` | Project picker — one session per repo under `~/Projects/{Clients,GitHub,Startups,Talks,Workshop}` and `~/.dotfiles`; a new one asks Codex/Claude Code and opens tab `agent` (agent 60% + live `hunk diff` 40%) and tab `shell` | **O**pen |
+| `w` | Worktree picker (`wt switch --branches --remotes`, popup) → opens the worktree as a new tab | **W**orktree |
+| `n` | New worktree branch (prompt) → new tab | **N**ew |
+| `m` | `wt merge` the current worktree (popup stays until a key) | **M**erge |
+| `h` | `hunk diff` in a split (live; comments go back via hunk's agent skill) | **H**unk |
+| `e` / `Shift+e` | NeoVim split / open the directory in Zed | **E**dit |
+| `.` | Start an agent beside this pane (picker: Codex / Claude Code) | — |
+| `=` / `Space` | Balance splits / float the pane | — |
+| `Shift+r` | Reload the Rex config | **R**eload |
+| `?` | Show the keys that can follow `Cmd+B` | — |
 
-| Shortcut | Action |
-|----------|--------|
-| `Cmd+1..9` | Switch workspace directly (no prefix; Ghostty passes these through) |
-| `Cmd+Shift+1..9` | Focus agent directly (mirror of workspace switching) |
-| `Prefix + [` / `]` | Previous / next workspace (bracket navigation) |
-| `Prefix + a` / `Shift+a` | Next / previous agent (attention queue) |
-| `Prefix + Shift+n` | New workspace |
-| `Prefix + Shift+g` | Worktree picker (worktrunk): local/remote branch, new, or `mr:N` — creates via `wt switch` into `~/Projects/_worktrees/<repo-dir>/<branch>` and runs its hooks |
-| `Prefix + Shift+o` | Open existing worktree |
-| `Prefix + w` | Workspace picker |
-| `Prefix + g` | Goto picker (herdr default): tree of workspaces/panes/agents — `/` fuzzy search · `b/w/i/d/a` filter by agent state · `Enter` switch |
-| `Prefix + o` | Jump to latest agent notification |
-| `Prefix + b` | Toggle sidebar |
-
-### Launchers (tmux muscle memory: letter = function)
-
-yazi/btop/k9s/scratch/herdrctx open as floating popups (tmux display-popup
-style) — the tab layout stays untouched. Popups swallow all input (incl.
-`Esc` and herdr's own keybindings) until the tool exits. Uniform close key:
-**`Ctrl+c`** quits every popup tool (yazi: close-tab-or-quit default; btop/
-k9s: native; scratch: on an empty line). `q` (yazi/btop) and `Esc` (scratch,
-empty line) work too. NeoVim deliberately opens as a real pane.
-
-| Shortcut | Tool | Mnemonic |
-|----------|------|----------|
-| `Prefix + f` | yazi (popup 85%) | **F**iles |
-| `Cmd+g` | lazygit (popup 90%) | **G**it |
-| `Cmd+Shift+r` | tuicr branch review (popup 90%) — merge-base vs. reviewr base list + uncommitted; `q` quits | **R**eview (deep) |
-| `Prefix + s` | btop (popup 85%) | **S**ystem monitor |
-| `Prefix + k` | k9s (popup 90%) | **K**ubernetes |
-| `Prefix + t` | Scratch shell (popup 75%) — `Esc` closes | **T**erminal |
-| `Prefix + Shift+s` | herdrctx session overview (popup 70%) — attach needs a detached window | **S**essions |
-| `Prefix + e` | NeoVim (in a pane) | **E**dit |
-| `Prefix + Shift+e` | Zed (GUI, current dir) | **E**dit (GUI) |
-
-### Sessions (one per Ghostty window)
-
-Every Ghostty window gets its own herdr session via `herdr-launch`
-(herdr/.local/bin): the first window attaches `default`, further windows take
-`ghostty2`, `ghostty3`, … — detached sessions are re-attached before new ones
-are created. Sessions cannot be renamed (no herdr support), so give deliberate
-sessions their name at creation time in herdrctx (e.g. `workshop` for
-presenting on a second monitor).
-
-| Shortcut | Action |
-|----------|--------|
-| `Prefix + q` | Detach (agents keep running) — drops the window into herdrctx, the session manager |
-| `Prefix + ,` | Settings (macOS convention) |
-| `Prefix + Shift+r` | Reload config |
-| `Prefix + ?` | Help (all bindings) |
-
-herdrctx keys (after detach): `Enter`/`a` attach · `n` create here / `N`
-create with directory picker · `s` stop · `d` delete · `/` search · `q` quit
-(closes the window)
-
-### Plugins
-
-| Shortcut | Action |
-|----------|--------|
-| `Cmd+r` | Toggle reviewr code-review sidebar (auto-opens for new worktrees) — deep pass: `Cmd+Shift+r` tuicr popup |
-| `Prefix + Shift+h` | Hunk review of the worktree in a split pane (herdr-hunk-diff) — comments round-trip to the agent |
-| `Prefix + Shift+c` | Hunk review of the last commit |
-| `Prefix + Shift+i` | Hunk review of staged changes (i = index) |
-| `Prefix + Shift+b` | Hunk review of the branch vs its base (b = branch; upstream #15 may pin the base to origin/main) |
-| `Prefix + Shift+m` | Send collected Hunk comments to the agent (m = message) |
-| `Prefix + Shift+g` | Worktrunk worktree picker (see Workspaces & Agents) — replaced the sessionizer picker so only one tool creates worktrees |
-| `Prefix + m` | Worktrunk merge — `wt merge` the workspace's worktree into the default branch (squash → rebase → hooks → cleanup). Not `Prefix + w`/`Shift+w`: herdr built-ins (workspace picker / rename workspace) |
-| `Prefix + d` | clauth accounts — usage windows and profile switcher in a popup (d = dashboard). Not clauth's default `Prefix + a`: that is the `next_agent` built-in |
-| `Cmd+o` / `Cmd+Shift+o` | File viewer (overview of agent changes) in split / own tab |
-| `Cmd+p` | Project picker (sessionizer) — fuzzy over all repos under ~/Projects, opens with the default layout |
-| `Prefix + .` | Quick actions — fuzzy one-off scripts in the current dir |
-| `Prefix + u` / `Prefix + Shift+u` | Open a visible URL / file path (termscope, Television popup) |
-| `Prefix + y` | Copy-hints (tiny-fingers) — yank a visible token to the clipboard |
-| `Prefix + Shift+l` | Manage plugins (herdr-lazy — declarative bundle in `herdr/.config/herdr/plugins.list`, `update herdr` / `just herdr-plugins-update` from the shell) |
+Popups close when their program exits: `q` in lazygit/yazi/btop/tuicr,
+`Ctrl+c` in k9s, `Ctrl+c` or `Esc` on the scratch shell's empty prompt
+(`REX_POPUP=1`, `zsh/conf.d/50-keybindings.zsh`).
 
 ---
 
@@ -214,11 +145,10 @@ Leader: **`Space`**
 
 | Shortcut | Action |
 |----------|--------|
-| `Ctrl+h/j/k/l` | Navigate panes (herdr-aware via herdr-splits.nvim) |
+| `Ctrl+h/j/k/l` | Navigate windows — Rex-aware via smart-splits.nvim (crosses into Rex panes at the edge) |
 | `Ctrl+Arrow` | Resize window (2px) |
-| `Alt+Shift+h/j/k/l` | Resize across NeoVim/herdr boundary (herdr panes only) |
-| `Space \` | Toggle herdr agent float (visual: send selection to agent) |
-| `Space ah` / `aH` | herdr agent picker / dashboard (herd.nvim) |
+| `Alt+Shift+h/j/k/l` | Inside Rex: Rex pane resize (Rex binds the chord); outside Rex: resize window (smart-splits) |
+| `Space \` | Claude Code in a Rex split to the right (only inside Rex) |
 
 ### File & Buffer
 
@@ -301,7 +231,7 @@ Leader: **`Space`**
 
 | Shortcut | Action |
 |----------|--------|
-| `Space aC` | Claude Code bridge status (claudecode.nvim; claude runs in a herdr pane, connects via `/ide`) |
+| `Space aC` | Claude Code bridge status (claudecode.nvim; claude runs in a Rex pane, connects via `/ide`) |
 | `Space as` | Send selection to Claude Code (visual) |
 | `Space ay` / `an` | Accept / deny Claude Code diff |
 | `Space ax` | Chat with Codex (ACP via codex-acp, ChatGPT auth, via codecompanion) |
@@ -616,12 +546,12 @@ Defaults plus three custom bindings; remappable via `[keybindings]` in
 These bindings use the same key across all layers. Letters map to **function**,
 not tool name (`f` = files, `g` = git, `s` = system, `k` = kubernetes).
 
-| Key | Shell (Zsh) | herdr | Ghostty | NeoVim | Zed | AeroSpace |
-|-----|-------------|-------|---------|--------|-----|-----------|
-| `hjkl` | — | `Ctrl+hjkl` navigate | `Ctrl+Shift+hjkl` navigate | `Ctrl+hjkl` navigate | `Ctrl+hjkl` navigate | `Hyper+hjkl` focus window |
-| `\|` / `-` | — | `Prefix+\|` / `-` split | `Ctrl+Shift+\` / `-` split | — | — | `Hyper+\` / `-` side by side / stacked |
-| `z` | — | `Prefix+z` zoom | `Ctrl+Shift+z` zoom | `Space z` zen | `Space z` zen | `Hyper+z` fullscreen |
-| `f` | `Alt+F` yazi | `Prefix+f` yazi | — | `Space ff` find files | `Space Space` file finder | — |
-| `g` | `Alt+G` lazygit | `Cmd+g` lazygit popup (`Prefix+g` = goto picker) | — | `Space gg` lazygit | `Space gs` git panel | — |
-| `s` | `Alt+S` btop | `Prefix+s` btop | — | — | — | — |
-| `k` | `Alt+K` k9s | `Prefix+k` k9s | — | — | — | — |
+| Key | Shell (Zsh) | Rex | NeoVim | Zed | AeroSpace |
+|-----|-------------|-------|--------|-----|-----------|
+| `hjkl` | — | `Ctrl+hjkl` navigate | `Ctrl+hjkl` navigate | `Ctrl+hjkl` navigate | `Hyper+hjkl` focus window |
+| `\|` / `-` | — | `Cmd+D` / `Cmd+Shift+D` split | — | — | `Hyper+\` / `-` side by side / stacked |
+| `z` | — | `Cmd+Shift+Enter` zoom | `Space z` zen | `Space z` zen | `Hyper+z` fullscreen |
+| `f` | `Alt+F` yazi | `Cmd+B f` yazi | `Space ff` find files | `Space Space` file finder | — |
+| `g` | `Alt+G` lazygit | `Cmd+B g` lazygit popup | `Space gg` lazygit | `Space gs` git panel | — |
+| `s` | `Alt+S` btop | `Cmd+B s` btop | — | — | — |
+| `k` | `Alt+K` k9s | `Cmd+B k` k9s | — | — | — |

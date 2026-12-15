@@ -1,7 +1,7 @@
 -- claudecode.nvim — Passive IDE context bridge for Claude Code CLI.
 -- Starts a WebSocket MCP server so Claude Code sees NeoVim buffers,
 -- selections, and diagnostics (same protocol as VS Code extension).
--- terminal.provider = "external": the claude agent runs in a herdr pane
+-- terminal.provider = "external": the claude agent runs in a Rex pane
 -- (not an editor float) and connects to this bridge via /ide — subscription
 -- auth works because it is the real claude CLI. Diff review still happens
 -- in NeoVim. No chat UI — use codecompanion.nvim for chat.

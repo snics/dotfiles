@@ -244,8 +244,7 @@ ignored_commands = [
   "claude",
   "codex",
   "agy",
-  "herdr",
-  "herdrctx",
+  "rex",
   # System monitors
   "btop",
   "htop",

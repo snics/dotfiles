@@ -10,10 +10,10 @@ k9s:
   # Toggles whether k9s should exit when CTRL-C is pressed. When set to true, you will need to exist k9s via the :quit command. Default is false.
   noExitOnCtrlC: false
   ui:
-    # Non-transparent skin: herdr renders pane CONTENT opaque (only its chrome
-    # honours terminal transparency via panel_bg="reset"), so a -transparent
-    # skin just shows solid black inside a herdr pane. The filled variant paints
-    # explicit Catppuccin backgrounds and looks properly themed in herdr.
+    # Non-transparent skin: the filled variant paints explicit Catppuccin
+    # backgrounds, so k9s looks the same in any Rex pane or popup
+    # instead of depending on how the multiplexer renders transparency (herdr
+    # showed solid black behind a -transparent skin).
     skin: catppuccin-mocha
     # Enable mouse support. Default false
     enableMouse: true

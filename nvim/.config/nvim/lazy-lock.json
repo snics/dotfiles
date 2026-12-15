@@ -24,8 +24,6 @@
   "grug-far.nvim": { "branch": "main", "commit": "91b7e58b6ffc6ddad5acb7a7c1df21257724449e" },
   "guess-indent.nvim": { "branch": "main", "commit": "84a4987ff36798c2fc1169cbaff67960aed9776f" },
   "helm-ls.nvim": { "branch": "main", "commit": "20df43509b02a3ce3c6b3eee254d6e2bffa9a370" },
-  "herd.nvim": { "branch": "main", "commit": "aabb981b6198bafa4603d2db3e26b206352f6379" },
-  "herdr-splits.nvim": { "branch": "main", "commit": "4556fc0e7d4895fd8c86a1727dd9104c39e6e7d4" },
   "inc-rename.nvim": { "branch": "main", "commit": "ddff8bd3eccedf043bd73f5bf89cf90d2d6d8105" },
   "kubernetes.nvim": { "branch": "main", "commit": "6bd4dc6d6367eb7e6811b217d8af383e6959717b" },
   "kustomize.nvim": { "branch": "main", "commit": "e8d72f7b96b60e190ffa08ab84a7d75a61127afa" },

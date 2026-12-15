@@ -11,8 +11,8 @@ GUARD := justfile_directory() / "_lib" / "nix-guard.sh"
 
 # Stow package lists (CLI = universal, GUI = macOS only)
 
-CLI_PACKAGES := "zsh git nvim lazygit k9s tuicr hunk worktrunk herdr claude"
-GUI_PACKAGES := "ghostty zed cursor obsidian"
+CLI_PACKAGES := "zsh git nvim lazygit k9s tuicr hunk worktrunk claude"
+GUI_PACKAGES := "rex zed cursor obsidian"
 ALL_PACKAGES := CLI_PACKAGES + " " + GUI_PACKAGES
 
 # ── Full Setup ──────────────────────────────────────────
@@ -95,11 +95,6 @@ nvim:
     @bash {{ GUARD }} stow "just nvim" nvim
     @cd {{ DOTFILES }} && stow --restow -t "$HOME" nvim
 
-# Link ghostty config
-ghostty:
-    @bash {{ GUARD }} stow "just ghostty" ghostty
-    @cd {{ DOTFILES }} && stow --restow -t "$HOME" ghostty
-
 # Link lazygit config
 lazygit:
     @bash {{ GUARD }} stow "just lazygit" lazygit
@@ -150,10 +145,10 @@ codex-marketing-skills:
 legal-skills:
     bash {{ DOTFILES }}/_install/legal-skills.sh
 
-# Link herdr config
-herdr:
-    @bash {{ GUARD }} stow "just herdr" herdr
-    @cd {{ DOTFILES }} && stow --restow -t "$HOME" herdr
+# Link Rex config (~/.config/rex — init.lua, keys, actions)
+rex:
+    @bash {{ GUARD }} stow "just rex" rex
+    @cd {{ DOTFILES }} && stow --restow -t "$HOME" rex
 
 # Link zed config
 zed:
@@ -173,11 +168,6 @@ claude-sync:
     @jq 'del(.autoMode.environment)' "$HOME/.claude/settings.json" > {{ DOTFILES }}/claude/.claude/settings.json
     @echo "Synced ~/.claude/settings.json → repo (autoMode.environment stripped)."
     @echo "Review the diff and commit."
-
-# Sync live ~/.clauth/profiles.toml back into the repo
-clauth-sync:
-    @cp "$HOME/.clauth/profiles.toml" {{ DOTFILES }}/clauth/.clauth/profiles.toml
-    @echo "Synced ~/.clauth/profiles.toml → repo. Review the diff and commit."
 
 # Link cursor config
 cursor:
@@ -319,14 +309,6 @@ cargo-dump:
     @echo "Compare with {{ DOTFILES }}/_install/cargo-tools.list — anything extra"
     @echo "either belongs in the list, or in brew/Brewfile.* if a formula exists."
 
-# Register the clauth herdr plugin (never writes herdr's config)
-clauth:
-    bash {{ DOTFILES }}/_install/clauth.sh
-
-# Keep the clauth daemon alive via a launchd agent (loads it; touches the Keychain)
-clauth-daemon:
-    bash {{ DOTFILES }}/_install/clauth-daemon.sh
-
 # Wire T3 Code to both Claude accounts and Codex (config dirs + settings overlay)
 t3:
     bash {{ DOTFILES }}/_install/t3.sh
@@ -335,17 +317,17 @@ t3:
 asdf:
     source {{ DOTFILES }}/asdf/plugins.sh
 
-# Sync herdr plugins to plugins.list (herdr-lazy) & agent integrations
-herdr-plugins:
-    bash {{ DOTFILES }}/_install/herdr-plugins.sh
+# Rex: config check, agent skill + hooks (Claude Code, Codex), config reload
+rex-setup:
+    bash {{ DOTFILES }}/_install/rex.sh
 
-# Update all unpinned herdr plugins (herdr-lazy update)
-herdr-plugins-update:
-    bash {{ DOTFILES }}/_install/herdr-plugins.sh --update
+# Rex: rex-setup + apply the Rex.app settings (needs Remote Control on in Rex.app)
+rex-settings:
+    bash {{ DOTFILES }}/_install/rex.sh --settings
 
-# Restore herdr plugins to the exact commits in plugins.lock
-herdr-plugins-restore:
-    bash {{ DOTFILES }}/_install/herdr-plugins.sh --restore
+# Remove herdr from this Mac (dry run; pass --yes to apply) — after the Rex switch
+herdr-remove *ARGS:
+    bash {{ DOTFILES }}/_install/herdr-remove.sh {{ ARGS }}
 
 # ── Validation ──────────────────────────────────────────
 
