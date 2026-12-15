@@ -17,7 +17,10 @@ for iOS and the `rex` CLI are clients. Docs: <https://www.superlogical.com/rex/d
 | Project sessions | One session per repo; a new one asks Codex/Claude Code and opens tab `agent` (agent + live `hunk diff`) and tab `shell`. Rex has no diff viewer; hunk is the review surface. |
 | Resume | Agents resume only under `~/Projects` and `~/.dotfiles`; `--dangerously-skip-permissions` is dropped on resume. |
 | Look | Own Catppuccin Mocha theme (`themes/`), Lilex Nerd Font 16, underline cursor, left Option = Alt, notifications + Dock badge + sounds for agents. |
-| Mac minis | Get Rex.app (Nix branch). |
+| Mac minis | Get Rex.app (Nix branch); `hosts.lua` declares the mini (off until it runs) and `Cmd+B Shift+M` opens a session on a host. |
+| Status | Long runs report to Rex with `rex-status` (Program Status Protocol): `update` (incl. `blocked` at its y/N prompts), Docker builds; a done/failed run shows on its tab, the Dock badge and as a notification. |
+| Session names | Agents name their Rex session after their task (`rex skill setup --session-naming`). |
+| Quick Terminal | Drop-down terminal over any app; its global shortcut is recorded in Rex.app (Settings → Interface → Quick Terminal) — no API for it. |
 | Branches | Implemented twice: on master (Stow, usable now) and on `feat/nix-server-migration` (Nix). Keep both in sync until the Nix branch lands. |
 
 ## Where everything lives
@@ -41,6 +44,7 @@ for iOS and the `rex` CLI are clients. Docs: <https://www.superlogical.com/rex/d
 | `keys.lua` | `Cmd+B` launcher bindings; comment lists the Rex defaults the setup relies on. |
 | `navigation.lua` | `Ctrl+h/j/k/l`: passed through while nvim is in the foreground, else Rex focus. `Alt+Shift+h/j/k/l`: Rex pane resize. |
 | `resume.lua` | Session-restore trust rules. |
+| `hosts.lua` | Other Rex servers (`rex.host{}`); the mini is prepared behind `MINI_READY`. |
 | `themes/` | Theme files for `client.theme.import`. |
 | `scripts/apply-settings.lua` | `rex do` script, never `require`d by `init.lua`. |
 
@@ -95,11 +99,18 @@ action only shows up here or as an app warning, never in `config check`).
   `services.rex.enable`; `homeManagerModules.default`: `programs.rex.enable`, `services.rex.enable`).
   Add it as a flake input only when a Linux host actually runs a Rex server; nixpkgs has no Rex.
 
+## Program status in scripts
+
+`zsh/.local/bin/rex-status` speaks the [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status)
+(OSC 7501, written to `/dev/tty`, a no-op outside Rex):
+
+- `rex-status <idle|working|done|blocked|error|clear> [message]`
+- `rex-status run [--app NAME] -- COMMAND…` — working while it runs, then done/error by exit code.
+
+Use it for anything that runs long enough to switch away from it. Each report replaces the
+terminal's root record; `working`/`blocked` vanish at the next prompt, `done`/`error` stay.
+
 ## Ideas not implemented yet (researched 2026-12-15)
 
 1. **Rex for iOS** (iOS 26+, pair with `client.pair_device`): answer blocked agents from the phone.
-2. **Program Status Protocol (OSC 7501) in our scripts:** `update`, `just stow-to-hm`, `_test/*.sh`
-   could report working/done/failed to their tab and the Dock badge.
-3. **`rex skill setup --session-naming`:** agents name their session after the task.
-4. **Quick Terminal** (`client.quick_terminal.toggle`, experimental): drop-down terminal over any app.
-5. **`rex forward`** for dev servers on remote hosts instead of ad-hoc `ssh -L`.
+2. **`rex forward`** for dev servers on remote hosts instead of ad-hoc `ssh -L`.

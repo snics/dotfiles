@@ -54,6 +54,7 @@ let
     ".config/zim/.zimrc" = "zsh/.config/zim/.zimrc";
     ".config/zim-modules" = "zsh/.config/zim-modules";
     ".local/bin/fzf-preview" = "zsh/.local/bin/fzf-preview";
+    ".local/bin/rex-status" = "zsh/.local/bin/rex-status";
     ".local/bin/tuicr-branch" = "zsh/.local/bin/tuicr-branch";
     ".local/bin/wt-issue" = "zsh/.local/bin/wt-issue";
     ".local/bin/wt-publish" = "zsh/.local/bin/wt-publish";

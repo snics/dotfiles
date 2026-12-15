@@ -29,7 +29,7 @@ activation has exited.
 
 | | |
 |---|---|
-| Linked by Home Manager | zsh, git, nvim, lazygit, k9s, tuicr, hunk, worktrunk, rex, zed, cursor — 41 paths |
+| Linked by Home Manager | zsh, git, nvim, lazygit, k9s, tuicr, hunk, worktrunk, rex, zed, cursor — 42 paths |
 | Gone | Stow links without a counterpart: `~/README.md` (an older Stow run; zed ignores its README now), `~/mcp-servers.json` (the claude package; `_install/claude.sh` merges the file from the checkout), `~/.config/herdr/plugins.lock.1…3` (herdr-lazy's rotated backups) |
 | Untouched | the copy-based configs — `~/.claude/settings.json`, `~/.t3/userdata` — and obsidian (a vault template, never stowed here) |
 
@@ -134,7 +134,7 @@ and run the dry run again. The plan also names the record it will write and the 
    | the switch fails after Home Manager linked every path, before the activation finished | the links stay (verified), the journal says *switch pending*: fix the cause, run `just stow-to-hm` again — it switches and closes the journal |
    | the terminal closes or the Mac loses power half way | see [An unfinished run](#an-unfinished-run) |
 
-3. Open a new terminal. `just stow-to-hm --verify` says `OK: Home Manager links all 41 dotfile
+3. Open a new terminal. `just stow-to-hm --verify` says `OK: Home Manager links all 42 dotfile
    paths of pikachu …`. Spot checks: the zsh prompt and plugins, `git config user.name`, `nvim`,
    Zed and Cursor keep their settings and keybindings, Rex loads its config
    (`rex config check`), `ls -l ~/.config/nvim` points into `/nix/store/…-home-manager-files`.

@@ -333,16 +333,16 @@ check: ## Check installed tools and symlinks
 docker-build: docker-build-nvim docker-build-devenv docker-build-web-terminal docker-build-web-desktop ## Build all Docker images
 
 docker-build-nvim: ## Build snic/nvim image
-	docker build -f _images/nvim/Dockerfile -t snic/nvim:latest .
+	zsh/.local/bin/rex-status run --app docker -- docker build -f _images/nvim/Dockerfile -t snic/nvim:latest .
 
 docker-build-devenv: ## Build snic/devenv image
-	docker build -f _images/devenv/Dockerfile -t snic/devenv:latest .
+	zsh/.local/bin/rex-status run --app docker -- docker build -f _images/devenv/Dockerfile -t snic/devenv:latest .
 
 docker-build-web-terminal: ## Build snic/devenv-web-terminal image
-	docker build -t snic/devenv-web-terminal:latest _images/devenv-web-terminal
+	zsh/.local/bin/rex-status run --app docker -- docker build -t snic/devenv-web-terminal:latest _images/devenv-web-terminal
 
 docker-build-web-desktop: ## Build snic/devenv-web-desktop image
-	docker build -t snic/devenv-web-desktop:latest _images/devenv-web-desktop
+	zsh/.local/bin/rex-status run --app docker -- docker build -t snic/devenv-web-desktop:latest _images/devenv-web-desktop
 
 docker-test: ## Smoke test all Docker images
 	@echo "==> Testing snic/nvim..."
@@ -466,7 +466,7 @@ nix-list: ## List Nix-Darwin generations
 	darwin-rebuild --list-generations
 
 nix-check: ## Evaluate every host in the registry (Lima eval VM; no local Nix needed)
-	bash $(REPO)/_test/nix-eval.sh eval
+	$(REPO)/zsh/.local/bin/rex-status run --app nix-check -- bash $(REPO)/_test/nix-eval.sh eval
 
 nix-fmt: ## Format all .nix files with nixfmt (local Nix if present, else the eval VM)
 	if command -v nix >/dev/null; then cd $(NIX_FLAKE) && nix fmt; else bash $(REPO)/_test/nix-eval.sh fmt; fi
@@ -542,13 +542,13 @@ fleet-key: ## Create ~/.ssh/id_ed25519_fleet (if missing) and publish its .pub i
 	@bash $(REPO)/_install/fleet.sh fleet-key
 
 deploy: ## Deploy a host over SSH via fleet-apply (host= [address=]; pushed + signed commits only)
-	@bash $(REPO)/_install/fleet.sh deploy "$$host" $${address:+"$$address"}
+	@$(REPO)/zsh/.local/bin/rex-status run --app deploy -- bash $(REPO)/_install/fleet.sh deploy "$$host" $${address:+"$$address"}
 
 fleet-test: ## Offline tests for the fleet tooling (temporary registry copy, fake sops/ssh)
-	@bash $(REPO)/_test/fleet-test.sh
+	@$(REPO)/zsh/.local/bin/rex-status run --app fleet-test -- bash $(REPO)/_test/fleet-test.sh
 
 cutover-test: ## Offline tests for the Stow ↔ Home Manager cutover and its guards (throwaway homes, fake switch)
-	@bash $(REPO)/_test/cutover-test.sh
+	@$(REPO)/zsh/.local/bin/rex-status run --app cutover-test -- bash $(REPO)/_test/cutover-test.sh
 
 nix-test: fleet-test cutover-test ## All offline fleet tests: fleet tooling, cutover, server agent scripts, Dock list sync
 	@bash $(REPO)/_test/server-agents-test.sh

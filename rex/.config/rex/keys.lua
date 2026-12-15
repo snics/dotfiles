@@ -38,6 +38,7 @@ launcher("w", "worktree_open")
 launcher("n", "worktree_new")
 launcher("m", "worktree_merge")
 launcher("h", "hunk_review")
+launcher("shift+m", "session.new.on_host") -- new session on another host (the Mac mini)
 
 -- Editors and agents
 launcher("e", "split_nvim")
@@ -50,4 +51,6 @@ launcher("space", "pane.float")
 
 -- Config and help
 launcher("shift+r", "client.config.reload")
-launcher("shift+/", "client.key_hints.show") -- Cmd+B ? lists the keys above
+-- No key for the hint list: with "Show Key Sequence Hints" on (apply-settings.lua)
+-- Rex lists the possible next keys as soon as Cmd+B is pressed. (client.key_hints.show
+-- is documented but Rex.app 1.0.0 does not have it — it warned on load.)

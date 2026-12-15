@@ -379,19 +379,19 @@ docker-build: docker-build-nvim docker-build-devenv docker-build-web-terminal do
 
 # Build snic/nvim image
 docker-build-nvim:
-    docker build -f _images/nvim/Dockerfile -t snic/nvim:latest .
+    zsh/.local/bin/rex-status run --app docker -- docker build -f _images/nvim/Dockerfile -t snic/nvim:latest .
 
 # Build snic/devenv image
 docker-build-devenv:
-    docker build -f _images/devenv/Dockerfile -t snic/devenv:latest .
+    zsh/.local/bin/rex-status run --app docker -- docker build -f _images/devenv/Dockerfile -t snic/devenv:latest .
 
 # Build snic/devenv-web-terminal image
 docker-build-web-terminal:
-    docker build -t snic/devenv-web-terminal:latest _images/devenv-web-terminal
+    zsh/.local/bin/rex-status run --app docker -- docker build -t snic/devenv-web-terminal:latest _images/devenv-web-terminal
 
 # Build snic/devenv-web-desktop image
 docker-build-web-desktop:
-    docker build -t snic/devenv-web-desktop:latest _images/devenv-web-desktop
+    zsh/.local/bin/rex-status run --app docker -- docker build -t snic/devenv-web-desktop:latest _images/devenv-web-desktop
 
 # Smoke test all Docker images
 docker-test:
@@ -535,7 +535,7 @@ nix-list:
 
 # Evaluate every host in the registry (Lima eval VM; no local Nix needed)
 nix-check:
-    bash {{ REPO }}/_test/nix-eval.sh eval
+    {{ REPO }}/zsh/.local/bin/rex-status run --app nix-check -- bash {{ REPO }}/_test/nix-eval.sh eval
 
 # Format all .nix files with nixfmt (local Nix if present, else the eval VM)
 nix-fmt:
@@ -632,15 +632,15 @@ fleet-key:
 
 # Deploy a host over SSH via fleet-apply (pushed + signed commits only)
 deploy host address="":
-    @bash {{ REPO }}/_install/fleet.sh deploy {{ quote(host) }} {{ if address == "" { "" } else { quote(address) } }}
+    @{{ REPO }}/zsh/.local/bin/rex-status run --app deploy -- bash {{ REPO }}/_install/fleet.sh deploy {{ quote(host) }} {{ if address == "" { "" } else { quote(address) } }}
 
 # Offline tests for the fleet tooling (temporary registry copy, fake sops/ssh)
 fleet-test:
-    @bash {{ REPO }}/_test/fleet-test.sh
+    @{{ REPO }}/zsh/.local/bin/rex-status run --app fleet-test -- bash {{ REPO }}/_test/fleet-test.sh
 
 # Offline tests for the Stow ↔ Home Manager cutover and its guards (throwaway homes, fake switch)
 cutover-test:
-    @bash {{ REPO }}/_test/cutover-test.sh
+    @{{ REPO }}/zsh/.local/bin/rex-status run --app cutover-test -- bash {{ REPO }}/_test/cutover-test.sh
 
 # All offline fleet tests: fleet tooling, cutover, server agent scripts, Dock list sync (Nix via the eval VM)
 nix-test: fleet-test cutover-test

@@ -11,6 +11,7 @@
 --   keys.lua        key bindings (Ctrl+B prefix)
 --   navigation.lua  Ctrl+h/j/k/l across Rex panes and NeoVim splits
 --   resume.lua      session-restore trust rules
+--   hosts.lua       other Rex servers (the Mac mini, once it runs Rex.app)
 --   scripts/        `rex do` scripts, not loaded here (apply-settings.lua)
 --
 -- App settings (theme, font, Option key) are client settings, not part of
@@ -20,3 +21,4 @@ require("actions")
 require("keys")
 require("navigation")
 require("resume")
+require("hosts")
