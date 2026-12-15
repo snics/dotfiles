@@ -336,19 +336,19 @@ docker-build: docker-build-nvim docker-build-devenv docker-build-web-terminal do
 
 # Build snic/nvim image
 docker-build-nvim:
-    docker build -f _images/nvim/Dockerfile -t snic/nvim:latest .
+    zsh/.local/bin/rex-status run --app docker -- docker build -f _images/nvim/Dockerfile -t snic/nvim:latest .
 
 # Build snic/devenv image
 docker-build-devenv:
-    docker build -f _images/devenv/Dockerfile -t snic/devenv:latest .
+    zsh/.local/bin/rex-status run --app docker -- docker build -f _images/devenv/Dockerfile -t snic/devenv:latest .
 
 # Build snic/devenv-web-terminal image
 docker-build-web-terminal:
-    docker build -t snic/devenv-web-terminal:latest _images/devenv-web-terminal
+    zsh/.local/bin/rex-status run --app docker -- docker build -t snic/devenv-web-terminal:latest _images/devenv-web-terminal
 
 # Build snic/devenv-web-desktop image
 docker-build-web-desktop:
-    docker build -t snic/devenv-web-desktop:latest _images/devenv-web-desktop
+    zsh/.local/bin/rex-status run --app docker -- docker build -t snic/devenv-web-desktop:latest _images/devenv-web-desktop
 
 # Smoke test all Docker images
 docker-test:

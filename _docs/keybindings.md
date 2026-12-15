@@ -70,6 +70,7 @@ Full list: `rex keymap` and https://www.superlogical.com/rex/docs/reference/mac-
 | `n` | New worktree branch (prompt) → new tab | **N**ew |
 | `m` | `wt merge` the current worktree (popup stays until a key) | **M**erge |
 | `h` | `hunk diff` in a split (live; comments go back via hunk's agent skill) | **H**unk |
+| `Shift+m` | New session on another host (the Mac mini, once `rex/.config/rex/hosts.lua` enables it) | **M**ini |
 | `e` / `Shift+e` | NeoVim split / open the directory in Zed | **E**dit |
 | `.` | Start an agent beside this pane (picker: Codex / Claude Code) | — |
 | `=` / `Space` | Balance splits / float the pane | — |

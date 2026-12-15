@@ -38,6 +38,7 @@ launcher("w", "worktree_open")
 launcher("n", "worktree_new")
 launcher("m", "worktree_merge")
 launcher("h", "hunk_review")
+launcher("shift+m", "session.new.on_host") -- new session on another host (the Mac mini)
 
 -- Editors and agents
 launcher("e", "split_nvim")

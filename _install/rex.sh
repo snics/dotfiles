@@ -39,7 +39,8 @@ rex config check >/dev/null
 # Pin the Claude Code target to ~/.claude: an agent session running this script
 # (T3 Code) may export another CLAUDE_CONFIG_DIR.
 echo "  → rex skill setup (Claude Code, Codex)"
-CLAUDE_CONFIG_DIR="$HOME/.claude" rex skill setup --agent claude --agent codex
+# --session-naming: agents name their Rex session after their task (decided 2026-12-15).
+CLAUDE_CONFIG_DIR="$HOME/.claude" rex skill setup --agent claude --agent codex --session-naming
 
 if rex server status &>/dev/null; then
     echo "  → rex config reload"

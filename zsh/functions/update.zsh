@@ -76,11 +76,21 @@ _update_not_found() {
   _update_results+=("\033[1;90m ○\033[0m  $1 (not installed)")
 }
 
+# Report progress to Rex (zsh/.local/bin/rex-status, OSC 7501): the tab shows a
+# spinner while update runs, "blocked" while it waits for a y/N, and done/error
+# at the end — with a notification when the tab is in the background.
+_update_rex_status() {
+  (( $+commands[rex-status] )) && REX_STATUS_APP=update rex-status "$@"
+  return 0
+}
+
 _update_ask() {
   local name="$1"
   [[ "$_update_all" == true ]] && return 0
+  _update_rex_status blocked "Update ${name}?"
   echo -n " ${name}: Update? [y/N] "
   read -r answer
+  _update_rex_status working "update"
   [[ "$answer" =~ ^[Yy] ]]
 }
 
@@ -228,7 +238,7 @@ _update_rex() {
   # when idle; what is ours to refresh is the agent skill + hooks and the config.
   local -a _rex_failed=()
   echo "Refreshing the Rex agent skill and hooks (Claude Code, Codex)..."
-  rex skill setup --agent claude --agent codex || _rex_failed+=("skill setup exit $?")
+  rex skill setup --agent claude --agent codex --session-naming || _rex_failed+=("skill setup exit $?")
   echo "Checking ~/.config/rex/init.lua..."
   rex config check >/dev/null || _rex_failed+=("config check")
   if rex server status &>/dev/null; then
@@ -420,6 +430,7 @@ update() {
   local _dock=false
   local -a _targets=()
   _update_results=()
+  _update_rex_status working "update"
 
   # Parse arguments
   for arg in "$@"; do
@@ -460,6 +471,14 @@ update() {
   fi
 
   _update_summary
+
+  # A failed target is reported as "✗" in the results (see _update_fail).
+  local _failed=${#${(M)_update_results:#*✗*}}
+  if (( _failed )); then
+    _update_rex_status error "update: ${_failed} target(s) failed"
+  else
+    _update_rex_status "done" "update finished"
+  fi
 }
 
 # ── Tab Completion ─────────────────────────────────────────

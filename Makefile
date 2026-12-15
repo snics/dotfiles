@@ -277,16 +277,16 @@ check: ## Check installed tools and symlinks
 docker-build: docker-build-nvim docker-build-devenv docker-build-web-terminal docker-build-web-desktop ## Build all Docker images
 
 docker-build-nvim: ## Build snic/nvim image
-	docker build -f _images/nvim/Dockerfile -t snic/nvim:latest .
+	zsh/.local/bin/rex-status run --app docker -- docker build -f _images/nvim/Dockerfile -t snic/nvim:latest .
 
 docker-build-devenv: ## Build snic/devenv image
-	docker build -f _images/devenv/Dockerfile -t snic/devenv:latest .
+	zsh/.local/bin/rex-status run --app docker -- docker build -f _images/devenv/Dockerfile -t snic/devenv:latest .
 
 docker-build-web-terminal: ## Build snic/devenv-web-terminal image
-	docker build -t snic/devenv-web-terminal:latest _images/devenv-web-terminal
+	zsh/.local/bin/rex-status run --app docker -- docker build -t snic/devenv-web-terminal:latest _images/devenv-web-terminal
 
 docker-build-web-desktop: ## Build snic/devenv-web-desktop image
-	docker build -t snic/devenv-web-desktop:latest _images/devenv-web-desktop
+	zsh/.local/bin/rex-status run --app docker -- docker build -t snic/devenv-web-desktop:latest _images/devenv-web-desktop
 
 docker-test: ## Smoke test all Docker images
 	@echo "==> Testing snic/nvim..."
