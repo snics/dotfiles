@@ -21,5 +21,9 @@
   "context7": {
     "type": "http",
     "url": "https://mcp.context7.com/mcp"
+  },
+  "superlogical": {
+    "type": "http",
+    "url": "https://www.superlogical.com/rex/community-mcp"
   }
 }
