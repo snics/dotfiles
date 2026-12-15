@@ -21,13 +21,5 @@
   "context7": {
     "type": "http",
     "url": "https://mcp.context7.com/mcp"
-  },
-  "clauth": {
-    "type": "stdio",
-    "command": "clauth",
-    "args": [
-      "mcp"
-    ],
-    "env": {}
   }
 }
