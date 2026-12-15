@@ -12,7 +12,7 @@ in
     import ../../../packages/dev.nix packageArgs
     ++ import ../../../packages/ai.nix packageArgs
     ++ import ../../../packages/security.nix packageArgs
-    # Not a multiplexer for people any more (herdr is): `just deploy` runs fleet-apply in a
+    # The multiplexer on servers: `just deploy` runs fleet-apply in a
     # detached tmux session so a dropped SSH or Tailscale restart cannot kill it.
     ++ [ pkgs.tmux ];
 

@@ -19,7 +19,7 @@ ALL_PACKAGES := $(CLI_PACKAGES) $(GUI_PACKAGES)
 
 .PHONY: all install link link-cli link-gui unlink relink update macos dock touchid-sudo project-folders \
         golang rust cargo-tools cargo-tools-update cargo-dump t3 asdf \
-        rex-setup rex-settings herdr-remove check lint test test-symlinks test-configs help \
+        rex-setup rex-settings clauth-remove herdr-remove check lint test test-symlinks test-configs help \
         zsh git nvim lazygit k9s tuicr hunk hunk-skill worktrunk worktrunk-plugins wt-issue-skill git-skills codex-marketing-skills legal-skills rex zed claude cursor obsidian \
         brew-gen brew-install brew-tap brew-trust brew-list brew-check brew-cleanup \
         brew-cleanup-force brew-dump brew-edit \
@@ -286,7 +286,10 @@ rex-setup: ## Rex: config check, agent skill + hooks (Claude Code, Codex), confi
 rex-settings: ## Rex: rex-setup + apply the Rex.app settings (needs Remote Control on in Rex.app)
 	bash $(DOTFILES)/_install/rex.sh --settings
 
-herdr-remove: ## Remove herdr from this Mac (dry run; ARGS=--yes to apply) — after the Rex switch
+clauth-remove: ## Remove clauth from this Mac (dry run; ARGS=--yes to apply)
+	bash $(DOTFILES)/_install/clauth-remove.sh $(ARGS)
+
+herdr-remove: ## Remove herdr + Ghostty from this Mac (dry run; ARGS=--yes to apply) — from a Rex pane
 	bash $(DOTFILES)/_install/herdr-remove.sh $(ARGS)
 
 # ── Validation ──────────────────────────────────────────

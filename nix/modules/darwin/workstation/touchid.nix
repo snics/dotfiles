@@ -1,4 +1,4 @@
-# sudo via Touch ID or Apple Watch, also inside herdr (pam_reattach).
+# sudo via Touch ID or Apple Watch, also inside Rex and tmux (pam_reattach).
 _: {
   security.pam.services.sudo_local = {
     touchIdAuth = true;

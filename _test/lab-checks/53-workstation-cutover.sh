@@ -27,8 +27,8 @@ check "no stow-to-hm run holds the lock" \
 # The active Home Manager generation tells who owns the links.
 if ! run "test -L /Users/$HOST_USER/.local/state/home-manager/gcroots/current-home/home-files/.zshrc" >/dev/null 2>&1; then
   check_user "Home Manager leaves the dotfile links alone before the cutover (manageLinks = false)" '
-    for target in .zshrc .gitconfig .config/git .config/nvim .config/ghostty .config/zed/settings.json \
-      .config/herdr/config.toml .config/k9s/config.yaml ".config/btop/themes/catppuccin_mocha.theme"; do
+    for target in .zshrc .gitconfig .config/git .config/nvim .config/rex .config/zed/settings.json \
+      .config/k9s/config.yaml ".config/btop/themes/catppuccin_mocha.theme"; do
       if [ -L "$HOME/$target" ]; then
         case "$(readlink "$HOME/$target")" in /nix/store/*) exit 1 ;; esac
       fi
@@ -80,15 +80,15 @@ check_user "Home Manager backed nothing up (no *.hm-backup)" '
 '
 
 check_user "app state stays out of the checkout (real directories, linked files)" '
-  for dir in .config/herdr .config/herdr/plugins/config .config/k9s .config/k9s/skins .config/btop/themes \
+  for dir in .config/k9s .config/k9s/skins .config/btop/themes \
     .config/zed .config/lazygit .config/zim .local/bin; do
     test -d "$HOME/$dir" && test ! -L "$HOME/$dir" || exit 1
   done
-  test -L "$HOME/.config/herdr/plugins/config/worktrunk/config.toml" && test -L "$HOME/.config/k9s/skins/catppuccin-mocha.yaml"
+  test -L "$HOME/.config/k9s/skins/catppuccin-mocha.yaml"
 '
 
-check_user "GUI configs are linked (Ghostty whole, Zed and Cursor file by file)" '
-  test "$(realpath "$HOME/.config/ghostty")" = "$HOME/.dotfiles/ghostty/.config/ghostty" &&
+check_user "GUI configs are linked (Rex whole, Zed and Cursor file by file)" '
+  test "$(realpath "$HOME/.config/rex")" = "$HOME/.dotfiles/rex/.config/rex" &&
     test "$(realpath "$HOME/.config/zed/settings.json")" = "$HOME/.dotfiles/zed/.config/zed/settings.json" &&
     test "$(realpath "$HOME/Library/Application Support/Cursor/User/settings.json")" = \
       "$HOME/.dotfiles/cursor/Library/Application Support/Cursor/User/settings.json"

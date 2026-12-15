@@ -1,5 +1,5 @@
 # Fonts via Nix (decisions log "Fonts"), replacing the ten font casks in brew/Brewfile.88-fonts.
-# nix-darwin copies them into /Library/Fonts/Nix Fonts. Ghostty, Zed and T3 Code use
+# nix-darwin copies them into /Library/Fonts/Nix Fonts. Rex, Zed and T3 Code use
 # "Lilex Nerd Font"; Cursor "MesloLGS Nerd Font Mono"; Cursor and Obsidian "JetBrains Mono".
 #
 # Every cask has a nixpkgs equivalent (checked on nixpkgs-unstable, 2026-11-27) — none missing.

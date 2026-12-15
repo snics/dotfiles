@@ -32,7 +32,6 @@ in
       "homebrew/homebrew-core" = inputs.homebrew-core;
       "homebrew/homebrew-cask" = inputs.homebrew-cask;
       "bramstein/homebrew-webfonttools" = inputs.homebrew-webfonttools;
-      "j0urneyk/homebrew-tap" = inputs.homebrew-herdrctx;
       "robusta-dev/homebrew-holmesgpt" = inputs.homebrew-holmesgpt;
     };
 
@@ -67,7 +66,6 @@ in
 
     # Fully qualified names use nix-darwin's per-formula tap trust.
     brews = [
-      "j0urneyk/tap/herdrctx"
       "trash"
     ];
 
@@ -90,7 +88,6 @@ in
       "figcraft"
       "figma"
       "flutter"
-      "ghostty"
       "gitbutler"
       "gitkraken"
       "google-chrome"
@@ -121,6 +118,7 @@ in
       "rapidapi"
       "raycast"
       "reader"
+      "rex-app"
       "scansnap-home"
       "screen-studio"
       "slack"

@@ -371,7 +371,7 @@ cmd_verify() {
 
 # ── Stow → Home Manager rehearsal ────────────────────────────────────────
 # The packages pikachu has stowed (`just link` minus obsidian, never linked there; tmux is gone).
-REHEARSAL_PACKAGES=(zsh git nvim lazygit k9s tuicr hunk worktrunk herdr claude ghostty zed cursor)
+REHEARSAL_PACKAGES=(zsh git nvim lazygit k9s tuicr hunk worktrunk claude rex zed cursor)
 
 # Lays out the guest's home like pikachu's, then stows (args: fold 0|1, stow binary, packages).
 # The apps had created these directories before Stow ran on pikachu (Claude Code its ~/.claude),
@@ -382,11 +382,7 @@ fold="$1" stow="$2"
 shift 2
 cd "$HOME"
 for dir in .config .local/bin .config/btop/themes .config/k9s/skins .config/lazygit .config/zim \
-  .config/herdr/plugins/config/cloudmanic.herdr-plus/projects \
-  .config/herdr/plugins/config/cloudmanic.herdr-plus/quick-actions \
-  .config/herdr/plugins/config/jhochenbaum.hunkdiff .config/herdr/plugins/config/persiyanov.reviewr \
-  .config/herdr/plugins/config/sessionizer .config/herdr/plugins/config/worktrunk \
-  .config/herdr/plugins/config/clauth .config/zed .cursor "Library/Application Support/Cursor/User" .claude; do
+  .config/zed .cursor "Library/Application Support/Cursor/User" .claude; do
   if [ "$fold" = 1 ]; then case "$dir" in .config/btop*) continue ;; esac; fi
   mkdir -p "$dir"
 done
@@ -394,8 +390,6 @@ done
 for f in .zshrc .zshenv .zprofile .gitconfig; do
   if [ -e "$f" ] && [ ! -L "$f" ]; then mv "$f" "$f.lab-image"; fi
 done
-# herdr-lazy rotates its lock next to the resolved file, inside the checkout; Stow links those too.
-cp .dotfiles/herdr/.config/herdr/plugins.lock .dotfiles/herdr/.config/herdr/plugins.lock.1
 "$stow" -d "$HOME/.dotfiles" -t "$HOME" "$@"
 # zed ignores its README now; an older Stow run linked it on pikachu (stow -D skips it).
 ln -s .dotfiles/zed/README.md README.md

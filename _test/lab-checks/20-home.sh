@@ -8,14 +8,14 @@ check_user "zsh login exits without writing to stderr" '
 
 check_user "all server tools are on the login PATH" '
   for tool in git rg fd fzf bat eza zoxide atuin starship nvim tmux lazygit jq yq gh \
-    node pnpm bun uv python3 go rustup direnv gitleaks claude codex herdr wt hunk tuicr; do
+    node pnpm bun uv python3 go rustup direnv gitleaks claude codex wt hunk tuicr; do
     command -v "$tool" >/dev/null || exit 1
   done
 '
 
 check_user "Home Manager links the server dotfiles into the checkout" '
   for target in .zshrc .zprofile .zshenv .gitconfig .config/git .config/nvim \
-    .config/lazygit/config.yml .config/herdr/config.toml .config/worktrunk .config/hunk \
+    .config/lazygit/config.yml .config/worktrunk .config/hunk \
     .config/tuicr .config/starship.toml .config/atuin .config/zim/.zimrc; do
     entry="$HOME/$target"
     test -L "$entry" && resolved=$(realpath "$entry") || exit 1
@@ -52,10 +52,6 @@ check_user "interactive zsh in a terminal starts without errors or config warnin
 check_user "git can commit on the server (no GPG signing key needed)" '
   tmp=$(mktemp -d) && cd "$tmp" && git init -q && echo ok > f && git add f &&
     git commit -q -m test && rm -rf "$tmp"
-'
-
-check_user "herdr state stays out of the checkout (config dir is real, files are linked)" '
-  test -d "$HOME/.config/herdr" && test ! -L "$HOME/.config/herdr" && test -L "$HOME/.config/herdr/config.toml"
 '
 
 # Home Manager must never write through a stale directory link into the checkout.

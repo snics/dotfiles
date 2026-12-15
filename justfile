@@ -325,7 +325,11 @@ rex-setup:
 rex-settings:
     bash {{ DOTFILES }}/_install/rex.sh --settings
 
-# Remove herdr from this Mac (dry run; pass --yes to apply) — after the Rex switch
+# Remove clauth from this Mac (dry run; pass --yes to apply)
+clauth-remove *ARGS:
+    bash {{ DOTFILES }}/_install/clauth-remove.sh {{ ARGS }}
+
+# Remove herdr + Ghostty from this Mac (dry run; pass --yes to apply) — from a Rex pane
 herdr-remove *ARGS:
     bash {{ DOTFILES }}/_install/herdr-remove.sh {{ ARGS }}
 

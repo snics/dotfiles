@@ -39,7 +39,7 @@
 #                   leaves it behind: the next run finishes that operation, the other direction
 #                   undoes it; --verify fails meanwhile.
 #
-# The copy-based configs (claude settings.json, clauth profiles.toml, t3 overlays) are never
+# The copy-based configs (claude settings.json, t3 overlays) are never
 # linked or unlinked. Env: STOW (the stow command, default `stow`). Test hooks
 # (_test/cutover-test.sh): DARWIN_REBUILD, NIX_STORE_DIR, STOW_TO_HM_CURRENT_SYSTEM (default
 # /run/current-system), STOW_TO_HM_TEST_SIGNAL_AT=<checkpoint> with
@@ -62,8 +62,8 @@ STATE_DIR="$HOME/.local/state/stow-to-hm"
 # Unstowed as well, although Home Manager links nothing of it: claude's only Stow link is the
 # accidental ~/mcp-servers.json (_install/claude.sh merges that file from the checkout).
 EXTRA_PACKAGES=(claude)
-# Copy-based packages: nothing may link them (claude/AGENTS.md, clauth/AGENTS.md, t3/AGENTS.md).
-FORBIDDEN_PACKAGES=(clauth t3)
+# Copy-based packages: nothing may link them (claude/AGENTS.md, t3/AGENTS.md).
+FORBIDDEN_PACKAGES=(t3)
 FORBIDDEN_SOURCE="claude/.claude/settings.json"
 # The opt-in line in nix/hosts/<host>.nix (pikachu.nix ships it as false).
 OPT_RE='^[^#]*my\.dotfiles\.manageLinks[[:space:]]*=[[:space:]]*(true|false)[[:space:]]*;'
