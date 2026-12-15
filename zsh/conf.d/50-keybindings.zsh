@@ -14,15 +14,13 @@ bindkey 'ç' fzf-cd-widget
 # ============================================================================
 # TUI Tool Launchers (Alt+key)
 # ============================================================================
-# Same functional mnemonics as tmux popup bindings (prefix+f/g/s/k).
+# Same functional mnemonics as the Rex popups (Cmd+B g/s/k).
 # macOS Option key produces literal characters instead of escape sequences,
 # so we bind both the escape sequence (\e) and the literal character.
-
-# Alt+F → yazi (Files)
-function _tui-yazi { yazi; zle reset-prompt }
-zle -N _tui-yazi
-bindkey '\ef' _tui-yazi
-bindkey 'ƒ' _tui-yazi
+#
+# No Alt+F → yazi: Rex sends Option+Right as Alt+F (\ef, emacs forward-word),
+# so a yazi binding there opened yazi on every word jump. \ef stays zsh's
+# forward-word; yazi is Cmd+B f in Rex.
 
 # Alt+G → lazygit (Git)
 function _tui-lazygit { lazygit; zle reset-prompt }

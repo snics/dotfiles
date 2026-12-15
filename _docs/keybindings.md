@@ -369,11 +369,10 @@ Leader: **`Space`** (Vim mode)
 | `Up` / `Down` | Prefix search (Atuin) |
 | `Ctrl+1..9` | Quick shortcuts (Atuin) |
 
-### TUI Launchers (same keys as tmux popups)
+### TUI Launchers (same letters as the Rex popups; yazi only via `Cmd+B f`, Alt+F is forward-word)
 
 | Shortcut | Tool | Mnemonik |
 |----------|------|----------|
-| `Alt+F` | yazi | **F**iles |
 | `Alt+G` | lazygit | **G**it |
 | `Alt+S` | btop | **S**ystem monitor |
 | `Alt+K` | k9s | **K**ubernetes |
@@ -551,7 +550,7 @@ not tool name (`f` = files, `g` = git, `s` = system, `k` = kubernetes).
 | `hjkl` | — | `Ctrl+hjkl` navigate | `Ctrl+hjkl` navigate | `Ctrl+hjkl` navigate | `Hyper+hjkl` focus window |
 | `\|` / `-` | — | `Cmd+D` / `Cmd+Shift+D` split | — | — | `Hyper+\` / `-` side by side / stacked |
 | `z` | — | `Cmd+Shift+Enter` zoom | `Space z` zen | `Space z` zen | `Hyper+z` fullscreen |
-| `f` | `Alt+F` yazi | `Cmd+B f` yazi | `Space ff` find files | `Space Space` file finder | — |
+| `f` | — | `Cmd+B f` yazi | `Space ff` find files | `Space Space` file finder | — |
 | `g` | `Alt+G` lazygit | `Cmd+B g` lazygit popup | `Space gg` lazygit | `Space gs` git panel | — |
 | `s` | `Alt+S` btop | `Cmd+B s` btop | — | — | — |
 | `k` | `Alt+K` k9s | `Cmd+B k` k9s | — | — | — |
