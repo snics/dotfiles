@@ -18,6 +18,8 @@ zsh/
 │   ├── 30-fzf-tab.zsh       # fzf-tab format + directory preview
 │   ├── 40-fzf.zsh           # fzf Ctrl+T / Alt+C previews
 │   ├── 50-keybindings.zsh   # Emacs mode + macOS Alt+C fix
+│   ├── 55-rex.zsh           # Rex shell integration: OSC 133 prompt marks + OSC 7 cwd (only in Rex)
+│   ├── 56-k8s-prompt.zsh    # Sets STARSHIP_KUBE: k8s projects + sticky after the first k8s command
 │   ├── 60-atuin.zsh         # Atuin init + autosuggestions strategy
 │   ├── 65-worktrunk.zsh     # Worktrunk (wt) shell function + completions
 │   ├── 70-functions.zsh     # Functions auto-loader
@@ -29,7 +31,7 @@ zsh/
     ├── atuin/config.toml     # Atuin shell history config
     ├── bat/                  # bat (cat replacement) config
     ├── btop/                 # btop system monitor config
-    ├── starship.toml         # Starship prompt config
+    ├── starship.toml         # Starship prompt (info line + ❯; Catppuccin Mocha; k8s via STARSHIP_KUBE)
     └── yazi/                 # yazi file manager config
 ```
 
