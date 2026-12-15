@@ -3,7 +3,7 @@
 -- ToS forbid reusing Pro/Max subscription OAuth outside Claude Code/claude.ai,
 -- so the old 401 was policy, not a bug. Claude integration lives in
 -- claudecode.lua instead (native IDE WebSocket protocol, subscription auth,
--- agent runs in a herdr pane and connects via /ide).
+-- agent runs in a Rex pane and connects via /ide).
 -- Codex ACP is fine: codex-acp officially supports ChatGPT login (auth_method).
 --
 -- Only two agents are in use: Codex (chat, here) and Claude Code (claudecode.lua).
