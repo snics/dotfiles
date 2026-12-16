@@ -78,14 +78,11 @@ return {
             { "<leader>ad", desc = "Document code", icon = "󰈙" },
             -- ACP agent chat (CodeCompanion)
             { "<leader>ax", desc = "Chat with Codex (ACP)", icon = "󰭹" },
-            -- Claude Code IDE bridge (claudecode.nvim, agent runs in herdr pane)
+            -- Claude Code IDE bridge (claudecode.nvim, agent runs in a Rex pane)
             { "<leader>aC", desc = "Claude Code bridge status", icon = "󰚩" },
             { "<leader>as", desc = "Send selection to Claude Code", icon = "󰚩", mode = "v" },
             { "<leader>ay", desc = "Accept Claude Code diff", icon = "󰄬" },
             { "<leader>an", desc = "Deny Claude Code diff", icon = "󰅖" },
-            -- herdr agents (herd.nvim)
-            { "<leader>ah", desc = "herdr agent picker", icon = "󰒋" },
-            { "<leader>aH", desc = "herdr agent dashboard", icon = "󰒋" },
             -- Windsurf/Codeium (completions)
             { "<leader>aw", desc = "Toggle Windsurf virtual text", icon = "󰄛" },
 
@@ -499,10 +496,10 @@ return {
             ---------------------------------------------------------------
             -- NON-LEADER: Window Navigation & Resize
             ---------------------------------------------------------------
-            { "<C-h>", desc = "Go to left pane (tmux-aware)", icon = "󰁍" },
-            { "<C-j>", desc = "Go to lower pane (tmux-aware)", icon = "󰁅" },
-            { "<C-k>", desc = "Go to upper pane (tmux-aware)", icon = "󰁝" },
-            { "<C-l>", desc = "Go to right pane (tmux-aware)", icon = "󰁔" },
+            { "<C-h>", desc = "Go to left pane (Rex-aware)", icon = "󰁍" },
+            { "<C-j>", desc = "Go to lower pane (Rex-aware)", icon = "󰁅" },
+            { "<C-k>", desc = "Go to upper pane (Rex-aware)", icon = "󰁝" },
+            { "<C-l>", desc = "Go to right pane (Rex-aware)", icon = "󰁔" },
             { "<C-Up>", desc = "Increase window height", icon = "󰞙" },
             { "<C-Down>", desc = "Decrease window height", icon = "󰞒" },
             { "<C-Left>", desc = "Decrease window width", icon = "󰞗" },

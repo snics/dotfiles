@@ -13,7 +13,7 @@ if (( $+commands[atuin] )); then
 fi
 
 # Pin the autosuggestion ghost color to Catppuccin Surface2 so it stays dim
-# even after ANSI 8 ("bright black") is brightened in the Ghostty palette for
+# even after ANSI 8 ("bright black") is brightened in the Rex theme for
 # general dim-text readability. Decouples ghost suggestions from secondary text.
 ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=#585b70'
 

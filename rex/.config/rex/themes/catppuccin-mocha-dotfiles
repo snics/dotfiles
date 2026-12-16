@@ -1,0 +1,29 @@
+# Catppuccin Mocha for Rex (Ghostty theme format, imported by
+# scripts/apply-settings.lua via client.theme.import), with the two tweaks the
+# old Ghostty config carried:
+#   - background Mantle #181825 instead of Base #1e1e2e (T3 Code, tuicr, hunk match it)
+#   - ANSI 8 "bright black" brightened from Surface2 #585b70 to Overlay1 #7f849c, so
+#     dimmed/secondary text (git/delta, lazygit, k9s, Claude Code) stays readable.
+#     zsh autosuggestions pin #585b70 themselves (zsh/conf.d/60-atuin.zsh).
+palette = 0=#45475a
+palette = 1=#f38ba8
+palette = 2=#a6e3a1
+palette = 3=#f9e2af
+palette = 4=#89b4fa
+palette = 5=#f5c2e7
+palette = 6=#94e2d5
+palette = 7=#bac2de
+palette = 8=#7f849c
+palette = 9=#f7aec2
+palette = 10=#c2ecbf
+palette = 11=#fcd682
+palette = 12=#aeccfc
+palette = 13=#f398da
+palette = 14=#b1eae1
+palette = 15=#a6adc8
+background = #181825
+foreground = #cdd6f4
+cursor-color = #f5e0dc
+cursor-text = #1e1e2e
+selection-background = #f5e0dc
+selection-foreground = #1e1e2e

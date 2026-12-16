@@ -71,7 +71,12 @@ for dir in "$SEO_SRC"/skills/*/; do
 done
 echo "  claude-seo bridged: $count skills"
 
-if ! grep -q '^\[shell_environment_policy\]' "$CODEX_CONFIG"; then
+# Codex rewrites config.toml on save and may turn the inline `set = {...}` into a
+# `[shell_environment_policy.set]` sub-table, so match every spelling of the
+# table — appending a second definition makes the whole file invalid TOML.
+if grep -q 'CLAUDE_SEO_DATA_DIR' "$CODEX_CONFIG"; then
+    :  # bridge env already present (inline or sub-table form)
+elif ! grep -qE '^\[shell_environment_policy(\.[a-z_]+)?\]|^shell_environment_policy' "$CODEX_CONFIG"; then
     cat >> "$CODEX_CONFIG" <<EOF
 
 # claude-seo bridge (managed by ~/.dotfiles/_install/codex-marketing-skills.sh)
@@ -79,7 +84,7 @@ if ! grep -q '^\[shell_environment_policy\]' "$CODEX_CONFIG"; then
 set = { CLAUDE_PLUGIN_ROOT = "$SEO_SRC", CLAUDE_SEO_DATA_DIR = "$SEO_DATA", CLAUDE_SEO_PYTHON = "$PYTHON312" }
 EOF
     echo "  added [shell_environment_policy] to $CODEX_CONFIG"
-elif ! grep -q 'CLAUDE_SEO_DATA_DIR' "$CODEX_CONFIG"; then
+else
     echo "  WARNING: $CODEX_CONFIG already has [shell_environment_policy];"
     echo "           add CLAUDE_PLUGIN_ROOT, CLAUDE_SEO_DATA_DIR and CLAUDE_SEO_PYTHON to its 'set' by hand."
 fi

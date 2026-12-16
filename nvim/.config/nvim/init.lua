@@ -13,3 +13,4 @@ end
 require("config.options") -- set options
 require("config.keymaps") -- set keymaps
 require("config.lazy")    -- loading lazy.nvim with all the plugins
+require("config.rex")     -- Rex: session resume + <leader>\ agent split

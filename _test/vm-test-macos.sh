@@ -225,7 +225,6 @@ validate() {
 
 validate "nvim"      'eval "$(/opt/homebrew/bin/brew shellenv)" && nvim --version | head -1'
 validate "starship"  'eval "$(/opt/homebrew/bin/brew shellenv)" && starship --version'
-validate "tmux"      'eval "$(/opt/homebrew/bin/brew shellenv)" && tmux -V'
 validate "lazygit"   'eval "$(/opt/homebrew/bin/brew shellenv)" && lazygit --version | head -1'
 validate "symlinks"  'ls -la ~/.zshrc ~/.gitconfig'
 validate "disk"      'df -h / | awk "NR==2 {avail=\$4+0; print \"Available: \" \$4; exit (avail < 5)}"'

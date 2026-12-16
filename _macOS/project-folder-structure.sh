@@ -9,7 +9,7 @@ echo ""
 # Scope for projects at GitHub.
 [ ! -d "$HOME/Projects/GitHub" ] && mkdir -p "$HOME/Projects/GitHub"
 
-# Central location for git worktrees (herdr/sessionizer create them here).
+# Central location for git worktrees (worktrunk creates them here).
 [ ! -d "$HOME/Projects/_worktrees" ] && mkdir -p "$HOME/Projects/_worktrees"
 
 # Scope for Client Projects.

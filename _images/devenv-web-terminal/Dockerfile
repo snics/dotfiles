@@ -45,7 +45,7 @@ RUN chmod +x /usr/local/bin/entrypoint.sh
 
 USER developer
 
-# Entry mode: terminal (default), tmux, nvim, or any custom command
+# Entry mode: terminal (default), nvim, or any custom command
 ENV TTYD_MODE=terminal
 
 EXPOSE 7681

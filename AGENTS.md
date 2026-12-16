@@ -11,12 +11,11 @@ symlinks into `$HOME`. Run `stow <package>` from the repo root to install.
 ```
 brew/        → Brewfile (Homebrew packages)
 claude/      → Claude Code user config
-ghostty/     → Ghostty terminal
+rex/         → Rex terminal + multiplexer (Lua config)
 git/         → Git config + aliases
 k9s/         → Kubernetes TUI
 lazygit/     → Lazygit config
 nvim/        → NeoVim config
-tmux/        → tmux config
 zed/         → Zed editor config
 zsh/         → Zsh shell (conf.d/, functions/, themes/)
 ```
@@ -40,6 +39,5 @@ Changes in one package may require updates in another:
 - `k9s/AGENTS.md` — K9s plugins, themes, tool dependencies
 - `lazygit/AGENTS.md` — Lazygit config, Catppuccin theme, keybindings
 - `nvim/AGENTS.md` — NeoVim config, keybindings, Zed cross-sync
-- `tmux/AGENTS.md` — Tmux config, TPM plugin management, shell setup
 - `zed/AGENTS.md` — Zed editor config, keybindings, NeoVim cross-sync
 - `zsh/AGENTS.md` — Zsh config structure, Atuin maintenance

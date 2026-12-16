@@ -1,8 +1,8 @@
-# tuicr — code-review TUI (herdr Cmd+Shift+r popup via tuicr-branch)
+# tuicr — code-review TUI (Rex Cmd+Shift+R popup via tuicr-branch)
 # Full reference: https://github.com/agavra/tuicr/blob/main/docs/CONFIG.md
 # Sessions are stored separately in ~/Library/Application Support/tuicr/reviews/
 
-# Match the Ghostty/herdr Catppuccin Mocha setup. Explicit theme instead of
+# Match the Rex Catppuccin Mocha setup. Explicit theme instead of
 # appearance = "system": the terminal-bg probe is pointless in an always-dark
 # setup and one probe less on popup startup.
 theme = "catppuccin-mocha"

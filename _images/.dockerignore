@@ -30,9 +30,6 @@ justfile
 **/*.zwc.old
 .tmp/
 
-# ── tmux plugins (TPM installs fresh in build) ──────────
-tmux/.config/tmux/plugins/
-
 # ── Editor / IDE metadata ───────────────────────────────
 .idea/
 .serena/

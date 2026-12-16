@@ -17,20 +17,16 @@ _planning/   → Project planning docs (not a stow package)
 asdf/        → asdf version manager plugins
 brew/        → Split Brewfiles (Brewfile.00-taps … Brewfile.90-mas, not a stow package)
 claude/      → ~/.claude/ (Claude Code user config, MCP servers)
-clauth/      → ~/.clauth/ (multi-account manager for Claude Code; NOT stowed —
-               copied like claude/settings.json, see clauth/AGENTS.md)
 cursor/      → Cursor editor config
-ghostty/     → ~/.config/ghostty/ (terminal emulator)
 git/         → ~/.config/git/ + ~/.gitconfig
-herdr/       → ~/.config/herdr/ (AI agent multiplexer)
 hunk/        → ~/.config/hunk/ (review-first diff viewer)
 k9s/         → ~/.config/k9s/ (Kubernetes TUI)
 lazygit/     → ~/.config/lazygit/
 nvim/        → ~/.config/nvim/ (NeoVim)
 obsidian/    → Obsidian vault structure
+rex/         → ~/.config/rex/ (Rex: terminal + multiplexer for agent work, see rex/AGENTS.md)
 t3/          → ~/.t3/userdata/ settings overlays for T3 Code (NOT stowed —
                merged by _install/t3.sh, see t3/AGENTS.md)
-tmux/        → ~/.config/tmux/
 tuicr/       → ~/.config/tuicr/ (code-review TUI)
 worktrunk/   → ~/.config/worktrunk/ (wt — git worktree manager)
 zed/         → ~/.config/zed/ (Zed editor)
@@ -57,8 +53,8 @@ Detailed rules live in each package's `AGENTS.md`:
 | `nvim/AGENTS.md` | NeoVim config, keybindings, cross-sync with Zed |
 | `zed/AGENTS.md` | Zed editor config, keybindings, cross-sync with NeoVim |
 | `claude/AGENTS.md` | Claude Code settings.json copy/sync (not symlinked) |
-| `clauth/AGENTS.md` | clauth profiles.toml copy/sync, guardrails, git pin |
 | `t3/AGENTS.md` | T3 Code settings overlays, per-account Claude homes, Worktrunk interplay |
+| `rex/AGENTS.md` | Rex config (Lua), app settings, agent skill, herdr → Rex mapping |
 
 ## Justfile / Makefile Sync Rule
 
@@ -106,7 +102,7 @@ environment as closely as possible. It uses a multi-stage build:
    `/home/linuxbrew/.linuxbrew` prefix is carried over to the final image
    (no patchelf — scripts, Python tools, and runtimes all work natively).
 2. **Final stage**: Based on `snic/nvim`, adds the Homebrew prefix to `PATH`,
-   then layers zsh, tmux, dotfile configs, and TUI tool themes.
+   then layers zsh, dotfile configs, and TUI tool themes.
 
 When adding a new CLI tool, just add it to the matching `Brewfile.*`. It will
 automatically be included in the next Docker build. To exclude a formula from
@@ -148,11 +144,10 @@ A unified keybindings reference lives at `_docs/keybindings.md`. When adding,
 removing, or changing keybindings in **any** tool config, **always update the
 cheatsheet** to reflect the change. This applies to:
 
-- `ghostty/.config/ghostty/config` — Ghostty keybindings
-- `tmux/.config/tmux/tmux.conf` — Tmux bindings and popup launchers
 - `nvim/.config/nvim/lua/config/keymaps.lua` — NeoVim keymaps
 - `nvim/.config/nvim/lua/plugins/*.lua` — Plugin-specific keybindings
 - `zed/.config/zed/keymap.json` — Zed keybindings
+- `rex/.config/rex/keys.lua`, `navigation.lua` — Rex keybindings
 - `zsh/conf.d/50-keybindings.zsh` — Shell keybindings
 - `zsh/conf.d/40-fzf.zsh` — FZF keybindings
 - `k9s/.config/k9s/plugins.yaml` — K9s plugin shortcuts

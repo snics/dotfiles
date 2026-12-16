@@ -23,7 +23,7 @@ This setup works perfectly for developers and software architects who work with 
 
 ## ✨ Features
 
-- 🎨 Beautiful terminal setup with Ghostty and tmux
+- 🎨 Beautiful terminal setup with Rex (terminal + agent multiplexer in one)
 - 🔧 Comprehensive ZSH configuration with custom themes
 - 📦 Automated installation and setup process
 - 🎯 Version management with asdf
@@ -70,14 +70,9 @@ This setup works perfectly for developers and software architects who work with 
   - Podman Desktop for GUI management
 
 ### Terminal & CLI Tools
-- 👻 [Ghostty](https://ghostty.org/) - Modern, fast terminal emulator
-  - GPU-accelerated rendering
-  - Catppuccin Mocha theme support
-- 🖥️ [tmux](https://github.com/tmux/tmux) - Terminal multiplexer
-  - Custom keybindings and workflows
-  - Plugin manager integration
-  - Catppuccin theme configuration
-  - Session management with sesh
+- 🦖 [Rex](https://www.superlogical.com/rex) - Terminal + multiplexer for agent work (libghostty core)
+  - Persistent sessions, agent status, session restore
+  - Catppuccin Mocha theme (`rex/.config/rex/themes/`)
 - 🦇 [bat](https://github.com/sharkdp/bat) - Enhanced cat with syntax highlighting
   - Git integration
   - Custom themes
@@ -235,7 +230,7 @@ a complete Linux desktop — right from your terminal or browser.
 ```
 debian:bookworm-slim
   └── snic/nvim                          NeoVim + 77 plugins + LSPs
-       └── snic/devenv                   + zsh, tmux, starship, lazygit, 330+ tools
+       └── snic/devenv                   + zsh, starship, lazygit, 330+ tools
             ├── snic/devenv-web-terminal  + browser terminal (ttyd)
             └── snic/devenv-web-desktop   + full XFCE4 desktop in the browser
 ```
@@ -244,14 +239,11 @@ debian:bookworm-slim
 # NeoVim with all plugins and LSPs — open any project
 docker run -it --rm -v "$(pwd):/home/developer" snic/nvim
 
-# Full dev environment — zsh + tmux + starship + lazygit + all CLI tools
+# Full dev environment — zsh + starship + lazygit + all CLI tools
 docker run -it --rm -v "$(pwd):/home/developer/workspace" snic/devenv
 
 # Terminal in the browser (http://localhost:7681)
 docker run --rm -p 7681:7681 snic/devenv-web-terminal
-
-# tmux in the browser
-docker run --rm -p 7681:7681 -e TTYD_MODE=tmux snic/devenv-web-terminal
 
 # NeoVim in the browser
 docker run --rm -p 7681:7681 -e TTYD_MODE=nvim snic/devenv-web-terminal
@@ -280,9 +272,8 @@ This dotfiles repository uses the following structure:
 ├── asdf/              # asdf version manager configuration
 ├── brew/              # Split Brewfiles (13 categories, concatenated at shell startup)
 ├── claude/            # Claude Code config and MCP servers
-├── clauth/            # Multi-account manager for Claude Code (copied, not stowed)
 ├── cursor/            # Cursor editor config
-├── ghostty/           # Ghostty terminal configuration
+├── rex/               # Rex terminal + multiplexer (Lua config)
 ├── git/               # Git configuration and themes
 ├── hunk/              # Hunk diff-viewer config
 ├── k9s/               # Kubernetes CLI configuration
@@ -290,7 +281,6 @@ This dotfiles repository uses the following structure:
 ├── nvim/              # Neovim configuration
 ├── obsidian/          # Obsidian vault structure and settings
 ├── t3/                # T3 Code settings overlay (merged, not stowed)
-├── tmux/              # tmux configuration and plugins
 ├── worktrunk/         # Worktrunk (wt) worktree-manager config
 ├── zed/               # Zed editor config
 ├── zsh/               # ZSH configuration, themes, and functions
@@ -305,7 +295,7 @@ I use a well-organized folder structure for all development work. The installati
 ```bash
 ~/Projects/           # Root folder for all development
 ├── _archive/         # Retired projects (kept out of pickers)
-├── _worktrees/       # Central git worktrees (herdr/sessionizer)
+├── _worktrees/       # Central git worktrees (worktrunk)
 ├── GitHub/           # GitHub repositories
 ├── Clients/          # Client projects (optional)
 ├── Startups/         # Startup projects, one folder per org (optional)
@@ -341,8 +331,7 @@ Each configuration directory contains settings for its respective tool. Feel fre
 
 - **ZSH**: Edit files in `zsh/settings/`
 - **Git**: Modify `git/catppuccin.gitconfig`
-- **tmux**: Adjust `tmux/.config/tmux/tmux.conf`
-- **Ghostty**: Configure `ghostty/` settings
+- **Rex**: Configure `rex/.config/rex/` (see `rex/AGENTS.md`)
 
 ## 🔄 Updates & Maintenance
 

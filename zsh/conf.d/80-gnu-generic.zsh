@@ -20,7 +20,6 @@
     podman-compose # Podman Compose
     rancher       # Rancher CLI
     reg           # Docker registry client
-    rke           # Rancher Kubernetes Engine
     s3cmd         # S3 command-line tool
 
     # Dev tools
@@ -48,11 +47,11 @@
     # TUIs (minimal flags, but still nice to complete)
     lazygit       # Git TUI
     lazydocker    # Docker TUI
-    jjui          # Jujutsu TUI
     tuicr         # Code-review TUI
     hunk          # Diff-review TUI
 
     # Utilities
+    age           # File encryption (sops backend)
     chafa         # Terminal image renderer
     pngcheck      # PNG integrity checker
     rlwrap        # Readline wrapper

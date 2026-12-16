@@ -34,9 +34,6 @@ case "${TTYD_MODE}" in
   terminal)
     exec ttyd "${TTYD_OPTS[@]}" zsh -l
     ;;
-  tmux)
-    exec ttyd "${TTYD_OPTS[@]}" tmux new-session -A -s main
-    ;;
   nvim)
     exec ttyd "${TTYD_OPTS[@]}" nvim
     ;;
