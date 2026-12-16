@@ -18,6 +18,7 @@ with pkgs;
   socat
   sops
   sshpass
+  television # tv
   yubikey-manager # Homebrew: ykman
   zapp
 ]

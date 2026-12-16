@@ -50,6 +50,7 @@
     hunk          # Diff-review TUI
 
     # Utilities
+    age           # File encryption (sops backend)
     chafa         # Terminal image renderer
     pngcheck      # PNG integrity checker
     rlwrap        # Readline wrapper
