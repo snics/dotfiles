@@ -9,7 +9,7 @@ Nothing about the files changes: they stay in `~/.dotfiles` and are edited there
 the owner of the symlinks changes. Stow's links (`~/.zshrc -> .dotfiles/zsh/.zshrc`) become Home
 Manager's (`~/.zshrc -> /nix/store/…-home-manager-files/.zshrc -> ~/.dotfiles/zsh/.zshrc`), and
 the workstation table makes exactly the links Stow made on pikachu: whole directories where Stow
-folded them, single files inside the directories that apps had created first (btop, k9s, herdr,
+folded them, single files inside the directories that apps had created first (btop, k9s,
 Zed, Cursor).
 
 Each direction is **one command that switches and verifies**: it sets the opt-in, swaps the links,
@@ -29,9 +29,9 @@ activation has exited.
 
 | | |
 |---|---|
-| Linked by Home Manager | zsh, git, nvim, lazygit, k9s, tuicr, hunk, worktrunk, herdr, ghostty, zed, cursor — 52 paths |
+| Linked by Home Manager | zsh, git, nvim, lazygit, k9s, tuicr, hunk, worktrunk, rex, zed, cursor — 42 paths |
 | Gone | Stow links without a counterpart: `~/README.md` (an older Stow run; zed ignores its README now), `~/mcp-servers.json` (the claude package; `_install/claude.sh` merges the file from the checkout), `~/.config/herdr/plugins.lock.1…3` (herdr-lazy's rotated backups) |
-| Untouched | the copy-based configs — `~/.claude/settings.json`, `~/.clauth/profiles.toml`, `~/.t3/userdata` — and obsidian (a vault template, never stowed here) |
+| Untouched | the copy-based configs — `~/.claude/settings.json`, `~/.t3/userdata` — and obsidian (a vault template, never stowed here) |
 
 `just stow-to-hm --dry-run` prints this list for the Mac it runs on.
 
@@ -114,7 +114,7 @@ and run the dry run again. The plan also names the record it will write and the 
 ## 2. Cutover
 
 1. Quit Zed, Cursor and btop (they write their config files), and run the rest from one terminal
-   (Ghostty is fine).
+   (a Rex pane is fine).
 2. Hand the links over — it asks once (and sudo asks for Touch ID), then does everything:
 
    ```bash
@@ -134,10 +134,10 @@ and run the dry run again. The plan also names the record it will write and the 
    | the switch fails after Home Manager linked every path, before the activation finished | the links stay (verified), the journal says *switch pending*: fix the cause, run `just stow-to-hm` again — it switches and closes the journal |
    | the terminal closes or the Mac loses power half way | see [An unfinished run](#an-unfinished-run) |
 
-3. Open a new terminal. `just stow-to-hm --verify` says `OK: Home Manager links all 52 dotfile
+3. Open a new terminal. `just stow-to-hm --verify` says `OK: Home Manager links all 42 dotfile
    paths of pikachu …`. Spot checks: the zsh prompt and plugins, `git config user.name`, `nvim`,
-   Ghostty reloads its config, Zed and Cursor keep their settings and keybindings, `herdr` starts
-   with its plugins, `ls -l ~/.config/nvim` points into `/nix/store/…-home-manager-files`.
+   Zed and Cursor keep their settings and keybindings, Rex loads its config
+   (`rex config check`), `ls -l ~/.config/nvim` points into `/nix/store/…-home-manager-files`.
 4. Commit the opt-in (the command is printed at the end), so every branch and worktree carries it:
 
    ```bash
@@ -148,7 +148,7 @@ and run the dry run again. The plan also names the record it will write and the 
 ## 3. Living with it
 
 - Edit configs in `~/.dotfiles` as before — the links go through to the checkout, and apps that
-  write their settings (Zed, Cursor, herdr-lazy, btop) write into the checkout as before. The links
+  write their settings (Zed, Cursor, btop) write into the checkout as before. The links
   now pass through two read-only store links on the way; a tool that resolves only one of them
   before writing would fail to save. If one does, report it (none is known).
 - **New files are not picked up automatically.** Stow linked every file of a package; Home Manager
@@ -284,11 +284,7 @@ never had Stow; the guard does not run there.
   | Where | Uses | After an uninstall |
   |---|---|---|
   | `zed/.config/zed/settings.json:850` | `node.path` / `npm_path` `/opt/homebrew/bin/node` | Zed loses its pinned Node (Nix has `nodejs_24`) |
-  | `herdr/.config/herdr/plugins/config/jhochenbaum.hunkdiff/config.toml:27` | `bin = "/opt/homebrew/bin/hunk"` | the plugin cannot start hunk (Nix has `pkgsUnstable.hunk`) |
-  | `_install/clauth-daemon.sh:66` | `/opt/homebrew/bin` in the launchd agent's PATH | harmless while clauth is elsewhere |
   | `_macOS/touchid-sudo.sh:20` | Homebrew's `pam_reattach.so` | legacy path only; `touchid.nix` covers workstations |
-
-  `herdr/.local/bin/herdr-launch` already prefers the Nix herdr on nix-homebrew Macs.
 
 ## Troubleshooting
 

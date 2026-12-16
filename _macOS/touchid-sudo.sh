@@ -8,7 +8,7 @@
 # for this: unlike /etc/pam.d/sudo it survives OS updates.
 #
 # pam_reattach (brew "pam-reattach", Brewfile.80-misc) reattaches the process
-# to the user session so Touch ID also works inside tmux/herdr sessions.
+# to the user session so Touch ID also works inside Rex/tmux sessions.
 # ignore_ssh skips the reattach for SSH logins, where Touch ID cannot work.
 #
 # Idempotent: skips installation when sudo_local already has this content.
@@ -28,7 +28,7 @@ fi
 content="$(cat <<EOF
 # sudo_local: Touch ID for sudo. This file survives macOS updates
 # (unlike /etc/pam.d/sudo). pam_reattach makes Touch ID work inside
-# tmux/herdr sessions; ignore_ssh skips it for SSH logins.
+# Rex/tmux sessions; ignore_ssh skips it for SSH logins.
 auth       optional       ${PAM_REATTACH} ignore_ssh
 auth       sufficient     pam_tid.so
 EOF

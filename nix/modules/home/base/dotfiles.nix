@@ -12,8 +12,8 @@ let
   # Stow mirrors paths: `<pkg>/<path>` in the checkout is linked at `~/<path>`.
   mirror = pkg: paths: lib.genAttrs paths (path: "${pkg}/${path}");
 
-  # Every ancestor directory of a link target (".config/herdr/plugins/config" →
-  # ".config", ".config/herdr", ".config/herdr/plugins").
+  # Every ancestor directory of a link target (".config/k9s/skins/catppuccin-mocha.yaml" →
+  # ".config", ".config/k9s", ".config/k9s/skins").
   ancestors =
     target:
     let
@@ -45,7 +45,7 @@ let
     ".zshenv" = "zsh/.zshenv";
     ".config/atuin" = "zsh/.config/atuin";
     ".config/bat" = "zsh/.config/bat";
-    # btop, k9s, lazygit and herdr write runtime state next to their config, so (like
+    # btop, k9s and lazygit write runtime state next to their config, so (like
     # Stow on the MacBook) their directories stay real and only the files are linked.
     ".config/btop/btop.conf" = "zsh/.config/btop/btop.conf";
     ".config/fzf" = "zsh/.config/fzf";
@@ -54,6 +54,7 @@ let
     ".config/zim/.zimrc" = "zsh/.config/zim/.zimrc";
     ".config/zim-modules" = "zsh/.config/zim-modules";
     ".local/bin/fzf-preview" = "zsh/.local/bin/fzf-preview";
+    ".local/bin/rex-status" = "zsh/.local/bin/rex-status";
     ".local/bin/tuicr-branch" = "zsh/.local/bin/tuicr-branch";
     ".local/bin/wt-issue" = "zsh/.local/bin/wt-issue";
     ".local/bin/wt-publish" = "zsh/.local/bin/wt-publish";
@@ -69,24 +70,21 @@ let
     ".config/tuicr" = "tuicr/.config/tuicr";
     ".config/hunk" = "hunk/.config/hunk";
     ".config/worktrunk" = "worktrunk/.config/worktrunk";
-    ".config/herdr/config.toml" = "herdr/.config/herdr/config.toml";
-    ".config/herdr/plugins.list" = "herdr/.config/herdr/plugins.list";
-    ".config/herdr/plugins.lock" = "herdr/.config/herdr/plugins.lock";
-    ".local/bin/herdr-launch" = "herdr/.local/bin/herdr-launch";
+    # Rex only reads its config (state lives in ~/Library/Application Support): linked whole,
+    # as Stow folds it. Servers need it too — their Rex.app server reads it (features/rex.nix).
+    ".config/rex" = "rex/.config/rex";
   };
 
   # A server starts from an empty home directory, so these directories are linked whole.
   server = {
     ".config/btop/themes" = "zsh/.config/btop/themes";
     ".config/k9s/skins" = "k9s/.config/k9s/skins";
-    ".config/herdr/plugins/config" = "herdr/.config/herdr/plugins/config";
   };
 
   # Workstations get exactly the links GNU Stow made on pikachu, so the cutover
   # (`just stow-to-hm`, _docs/workstation-cutover.md) swaps them one for one and backs up
-  # nothing. btop, k9s and herdr had created these directories before Stow ran, so Stow
-  # linked the files inside them; herdr also keeps every other plugin's state in
-  # plugins/config. The packages' .stow-local-ignore files keep Stow to this table (zsh
+  # nothing. btop and k9s had created these directories before Stow ran, so Stow
+  # linked the files inside them. The packages' .stow-local-ignore files keep Stow to this table (zsh
   # ignores only its own top-level themes/, zed its README).
   workstation =
     mirror "zsh" (
@@ -101,19 +99,6 @@ let
       ".config/k9s/skins/catppuccin-mocha.yaml"
       ".config/k9s/skins/catppuccin-mocha-transparent.yaml"
     ]
-    // mirror "herdr" (
-      map (file: ".config/herdr/plugins/config/${file}") [
-        "cloudmanic.herdr-plus/config.toml"
-        "cloudmanic.herdr-plus/projects/dotfiles.toml"
-        "cloudmanic.herdr-plus/quick-actions/spawn-agent.toml"
-        "jhochenbaum.hunkdiff/config.toml"
-        "persiyanov.reviewr/config.toml"
-        "sessionizer/config.toml"
-        "worktrunk/config.toml"
-      ]
-    )
-    # GUI apps. Ghostty only reads its config: the directory is linked whole.
-    // mirror "ghostty" [ ".config/ghostty" ]
     # Zed rewrites settings.json and keeps its own state next to it: only the files are
     # linked, out of the store, so its writes land in the checkout as with Stow.
     // mirror "zed" [
@@ -164,7 +149,7 @@ in
       }) cfg.links
     );
 
-    # Turning a whole-directory link into per-file links (e.g. .config/herdr) leaves the old
+    # Turning a whole-directory link into per-file links (e.g. .config/k9s) leaves the old
     # directory symlink in place: Home Manager's orphan cleanup keeps it because the path
     # still exists (as a directory) in the new generation, and the new file links are then
     # "skipped since they are the same". Drop such stale links before the link check. Only

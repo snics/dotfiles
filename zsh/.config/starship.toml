@@ -1,313 +1,263 @@
-# Get editor completions based on the config schema
 "$schema" = 'https://starship.rs/config-schema.json'
 
-# ~/.config/starship.toml
-palette = "catppuccin_macchiato"
+# Starship prompt (redesigned 2026-12-16 with Nico, every state approved one by one).
+#
+#   ┌  …/DevNinjas/dn-k8s-infrastructure │  main │ 󱃾 devninjas-oidc (monitoring)
+#   └─ 󰔚 1m13s 󰅙 1 ❯ █
+#
+# Every state and icon, rendered, with what it means: _docs/prompt/README.md
+# (regenerate it with `python3 _docs/prompt/render.py` after changing this file).
+#
+# Top line: where you are; groups separated by a dim │ that only appears when the
+# group shows something. Bottom line: the last command's result (duration from
+# 10 s, exit status with one icon per kind) right before the input.
+# zsh picks a variant of this file through STARSHIP_CONFIG for what Starship
+# cannot tell by itself (zsh/conf.d/57-prompt-variants.zsh): short path in
+# training folders and `present`, the tree icon in linked worktrees, the warning
+# triangle on dangerous Kubernetes namespaces. It also sets STARSHIP_SSH (the
+# user@host pill) and, in 56-k8s-prompt.zsh, STARSHIP_KUBE.
+# Icons in U+E000-U+F8FF: write them as escapes, see zsh/AGENTS.md.
+# Palette: Catppuccin Mocha (same as Rex, nvim, lazygit, k9s, hunk, tuicr).
 
-add_newline = true
-command_timeout = 1000
-scan_timeout = 10
-format = '''
-[┌](surface1) $os$memory_usage$battery$sudo$username$directory$git_branch$git_commit$git_metrics$kubernetes $fill $container$meson$direnv$helm$dart$deno$nodejs$golang$rust$package
-[└─$cmd_duration$character](surface1) '''
+palette = 'catppuccin_mocha'
+add_newline = true          # blank line between prompts = the separator
+command_timeout = 500       # Starship default
+scan_timeout = 30           # Starship default
 
-# set up the character module to display the prompt character
-[character]
-success_symbol = "[❯](maroon)"
-error_symbol = "[❯](red)"
-vimcmd_symbol = "[❮](green)"
-vimcmd_replace_one_symbol = "[❮](purple)"
-vimcmd_replace_symbol = "[❮](purple)"
-vimcmd_visual_symbol = "[❮](yellow)"
+format = """
+[┌](surface1) $os\
+$username${env_var.STARSHIP_SSH}\
+$directory\
+$git_branch$git_commit$git_state$git_status\
+$golang$rust$nodejs$bun\
+$docker_context$kubernetes\
+$direnv$container\
+$memory_usage$battery\
+$line_break\
+[└─](surface1)(( $cmd_duration)( $status)( $jobs) )$character"""
 
-# Set the OS model to display the OS icon
-[os]
-format = '[$symbol]($style)'
-style = "text"
+continuation_prompt = '[∙](overlay1) '
+
+[os]                        # the Apple logo up front (kept on purpose)
 disabled = false
+format = '[$symbol]($style)'
+style = 'text'
 
 [os.symbols]
-Alpaquita = " "
-Alpine = " "
-AlmaLinux = " "
-Amazon = " "
-Android = " "
-Arch = " "
-Artix = " "
-CentOS = " "
-Debian = " "
-DragonFly = " "
-Emscripten = " "
-EndeavourOS = " "
-Fedora = " "
-FreeBSD = " "
-Garuda = "󰛓 "
-Gentoo = " "
-HardenedBSD = "󰞌 "
-Illumos = "󰈸 "
-Kali = " "
-Linux = " "
-Mabox = " "
-Macos = " "
-Manjaro = " "
-Mariner = " "
-MidnightBSD = " "
-Mint = " "
-NetBSD = " "
-NixOS = " "
-OpenBSD = "󰈺 "
-openSUSE = " "
-OracleLinux = "󰌷 "
-Pop = " "
-Raspbian = " "
-Redhat = " "
-RedHatEnterprise = " "
-RockyLinux = " "
-Redox = "󰀘 "
-Solus = "󰠳 "
-SUSE = " "
-Ubuntu = " "
-Unknown = " "
-Void = " "
-Windows = "󰍲 "
+Macos = ' '
+Linux = ' '
+Ubuntu = ' '
+Debian = ' '
+Alpine = ' '
+NixOS = ' '
+Unknown = ' '
 
-# Set username module to display the current user's username
-[username]
-style_user = 'blue'
-style_root = 'black'
+[username]                  # only for root on this machine; over SSH the pill below names the user
+detect_env_vars = ['!SSH_CONNECTION']
 format = '[$user]($style) '
+style_root = 'bold red'
+
+[hostname]
+disabled = true             # over SSH: env_var.STARSHIP_SSH (user@host pill, set by zsh)
+
+[env_var.STARSHIP_SSH]      # zsh/conf.d/57-prompt-variants.zsh exports it only in SSH sessions
+format = '[](peach)[󰒍 ](fg:crust bg:peach)[ $env_value](bold fg:peach bg:surface0)[](fg:surface0) [│ ](surface2)'
+
+[directory]
+format = '[$path]($style)[$read_only]($read_only_style) '
+repo_root_format = '[$before_root_path]($before_repo_root_style)[$repo_root]($repo_root_style)[$path]($style)[$read_only]($read_only_style) '
+style = 'blue'
+repo_root_style = 'bold lavender'   # repo / worktree name stands out
+before_repo_root_style = 'overlay1'
+truncation_length = 4
+truncate_to_repo = false    # keep the parent: worktrees read "wt/dotfiles/feat-x", not "…/feat-x"
+truncation_symbol = '…/'
+read_only = ' 󰌾'
+read_only_style = 'red'
+
+[directory.substitutions]
+'Projects/_worktrees' = 'wt'    # central worktrees (worktrunk), ~/Projects/_worktrees/<repo>/<branch>
+
+[git_branch]
+only_attached = true        # detached HEAD: git_commit shows @hash instead of "HEAD"
+format = '[│ ](surface2)[$symbol$branch(:$remote_branch)]($style) '
+symbol = ' '
+style = 'mauve'
+truncation_length = 28      # worktree branches reach 41 characters
+truncation_symbol = '…'
+
+[git_commit]                # Starship default: only on a detached HEAD
+format = '[@$hash$tag]($style) '
+tag_disabled = false        # @3f2a9c1 󰓹 v1.4.0 when HEAD sits on a tag
+tag_symbol = ' 󰓹 '
+style = 'peach'
+
+[git_state]                 # REBASING 3/7, MERGING, BISECTING …
+format = '[$state( $progress_current/$progress_total)]($style) '
+style = 'bold peach'
+
+[git_status]                # every item ends in a space, so items never touch
+format = '([$all_status$ahead_behind]($style))'
+style = 'yellow'
+conflicted = '[=$count](bold red) '
+ahead = '[⇡$count](green) '
+behind = '[⇣$count](red) '
+diverged = '[⇡$ahead_count⇣$behind_count](maroon) '
+stashed = '[󰀼 $count](overlay1) '   # archive box; the stash is shared by all worktrees: keep it quiet
+modified = '󰏫 $count '          # pencil
+staged = '[󰄬 $count](green) '   # check mark
+untracked = '󰝒 $count '         # file with plus
+renamed = '» $count '
+deleted = '✘ $count '
+
+[golang]
+format = '[│ ](surface2)[$symbol($version )]($style)'
+symbol = ' '
+style = 'sapphire'
+
+[rust]
+format = '[│ ](surface2)[$symbol($version )]($style)'
+symbol = '󱘗 '
+style = 'peach'
+
+[nodejs]                    # default detect_files already skip Bun projects (!bun.lock)
+format = '[│ ](surface2)[$symbol($version )]($style)'
+symbol = ' '
+style = 'green'
+
+[bun]
+format = '[│ ](surface2)[$symbol($version )]($style)'
+symbol = ' '
+style = 'flamingo'
+
+[docker_context]            # Starship default: only with compose files / a Dockerfile
+format = '[│ ](surface2)[$symbol$context]($style) '
+symbol = ' '
+style = 'sky'
+
+[helm]
+disabled = true             # the kubernetes segment covers Helm projects
+
+[kubernetes]
 disabled = false
-show_always = true
+format = '[│ ](surface2)[$symbol$context( \($namespace\))]($style) '
+symbol = '󱃾 '
+style = 'teal'
+# Only the variable: in Starship 1.27, setting detect_files/folders as well makes
+# it ignore detect_env_vars. The project and "used k8s in this shell" checks live
+# in zsh/conf.d/56-k8s-prompt.zsh.
+detect_env_vars = ['STARSHIP_KUBE']
 
-[sudo]
-format = '[as $symbol]($style)'
-symbol = '🧙 '
-allow_windows = true
-disabled = true
+# Production clusters: bold red, so they are unmistakable.
+# Contexts are matched in order — production first.
+[[kubernetes.contexts]]
+context_pattern = '^devninjas-oidc$'
+style = 'bold red'
 
-# Set up the battery module to display the battery percentage
-[battery]
-format = '[$symbol$percentage]($style) '
-full_symbol = " "
-charging_symbol = ""
-discharging_symbol = "󰂃"
-unknown_symbol = " "
-empty_symbol = " "
+[[kubernetes.contexts]]
+context_pattern = '.*(prod|prd|live).*'
+style = 'bold red'
+
+[[kubernetes.contexts]]
+context_pattern = '.*(stag|stage|staging).*'
+style = 'bold peach'
+
+[[kubernetes.contexts]]
+context_pattern = 'kind-(?P<name>.+)'
+context_alias = 'kind:$name'
+style = 'overlay1'
+
+[direnv]
 disabled = false
+format = '[$symbol$loaded]($style) '
+symbol = '󰒓 '
+style = 'overlay1'
+loaded_msg = ''
+unloaded_msg = '✗'
 
-[[battery.display]] # 'bold red' style and discharging_symbol when capacity is between 0% and 10%
+[container]
+format = '[$symbol $name]($style) '
+style = 'overlay1'
+
+[memory_usage]              # only when memory is nearly full
+disabled = false
+threshold = 95
+format = '[│ ](surface2)[$symbol ${ram}]($style) '
+symbol = '󰍛'
+style = 'pink'
+
+[battery]                   # shown only below the thresholds
+format = '[│ ](surface2)[$symbol$percentage]($style) '
+full_symbol = '󰁹 '
+charging_symbol = '󰂄 '
+discharging_symbol = '󰂃 '
+unknown_symbol = '󰂑 '
+empty_symbol = '󰂎 '
+
+[[battery.display]]
 threshold = 10
-style = 'red'
+style = 'bold red'
 
 [[battery.display]]
 threshold = 30
 style = 'yellow'
 
-# Set up cmd_duration module to display the time it took for the last command to execute
-[cmd_duration]
-format = ' 󰔚 [$duration](yellow) '
-
-# Shows current directory
-[directory]
-format = 'at [$path]($style)[$read_only]($read_only_style) '
-truncation_length = 3
-truncation_symbol = '…/'
-home_symbol = ' ~'
-read_only_style = 'red'
-read_only = '  '
-
-[dart]
-symbol = " "
-
-[deno]
-format = '[$symbol($version)]($style) '
-symbol = "🦕"
-
-[docker_context]
-format = '[$symbol$context]($style) '
-symbol = "🐳 "
-
-[git_branch]
-always_show_remote = false
-format = 'on [$symbol$branch(:$remote_branch)]($style) '
-symbol = " "
-style = ' sky'
-
-[git_commit]
-commit_hash_length = 3
-format = '[\($hash$tag\)]($style)'
+[cmd_duration]              # Starship default min_time: 2 s
+min_time = 10000             # only runs that took a while (decided 2026-12-16)
+format = '[󰔚 $duration]($style)'
 style = 'yellow'
-only_detached = true
-tag_disabled = true
-tag_max_candidates = 0
-tag_symbol = "🏷️ "
 
-[git_metrics]
-format = '([$added]($added_style))([$deleted]($deleted_style)) '
+[status]                    # exit status of the last command, one icon per kind
 disabled = false
-only_nonzero_diffs = false
-
-[golang]
-format = '[$symbol($version )]($style) '
-symbol = ""
-style = 'blue'
-
-[helm]
-format = '[$symbol($version )]($style) '
-style = 'blue'
-
-[kubernetes]
-format = '⋯ [$symbol ( $user on )$context\($namespace\)]($style) '
-style = 'sky'
-symbol = "⛵"
-disabled = false
-contexts = [
-    { context_pattern = "minikube", symbol = "🐳⛵" },
-]
-
-[lua]
-format = '[$symbol($version )]($style) '
-symbol = ""
-style = 'blue'
-
-[memory_usage]
-format = '[$symbol${ram}( | ${swap})]($style) '
-disabled = false
-threshold = 95
-symbol = '󰍛'
-style = 'pink'
-
-[meson]
-format = '[$symbol$project]($style) '
-
-[nodejs]
-format = '[$symbol($version)]($style) '
-style = 'green'
-
-[package]
-style = 'peach'
-symbol = "📦 "
-
-[rust]
-format = '[$symbol($version )]($style) '
-symbol = ""
+recognize_signal_code = true
+map_symbol = true
+pipestatus = false
+format = '[$symbol]($style)'
 style = 'red'
+symbol = '󰅙 $status'                                  # circle with cross: 1 → 󰅙 1
+not_found_symbol = '󰦀 $status $common_meaning'        # magnifier with cross: 127 NOTFOUND
+not_executable_symbol = '󰜺 $status $common_meaning'   # no-entry sign: 126 NOPERM
+signal_symbol = '󰚌 $status SIG$signal_name'           # skull: 137 SIGKILL, 143 SIGTERM
+sigint_symbol = '[󰙦 $status](overlay2)'              # stop sign, grey: Ctrl+C is not an error
 
-[terraform]
-format = '[$symbol$workspace]($style) '
-symbol = "󱁢"
-style = 'mauve'
+[jobs]
+format = '[$symbol$number]($style)'   # spacing comes from the group in `format`
+number_threshold = 1        # ✦1 from the first job on
+symbol = '✦'
+style = 'blue'
 
-# palette tables should be last in the config ⚓️
-# Catppucci theme
-[palettes.catppuccin_macchiato]
-rosewater = "#f4dbd6"
-flamingo = "#f0c6c6"
-pink = "#f5bde6"
-mauve = "#c6a0f6"
-red = "#ed8796"
-maroon = "#ee99a0"
-peach = "#f5a97f"
-yellow = "#eed49f"
-green = "#a6da95"
-teal = "#8bd5ca"
-sky = "#91d7e3"
-sapphire = "#7dc4e4"
-blue = "#8aadf4"
-lavender = "#b7bdf8"
-text = "#cad3f5"
-subtext1 = "#b8c0e0"
-subtext0 = "#a5adcb"
-overlay2 = "#939ab7"
-overlay1 = "#8087a2"
-overlay0 = "#6e738d"
-surface2 = "#5b6078"
-surface1 = "#494d64"
-surface0 = "#363a4f"
-base = "#24273a"
-mantle = "#1e2030"
-crust = "#181926"
-
-[palettes.catppuccin_frappe]
-rosewater = "#f2d5cf"
-flamingo = "#eebebe"
-pink = "#f4b8e4"
-mauve = "#ca9ee6"
-red = "#e78284"
-maroon = "#ea999c"
-peach = "#ef9f76"
-yellow = "#e5c890"
-green = "#a6d189"
-teal = "#81c8be"
-sky = "#99d1db"
-sapphire = "#85c1dc"
-blue = "#8caaee"
-lavender = "#babbf1"
-text = "#c6d0f5"
-subtext1 = "#b5bfe2"
-subtext0 = "#a5adce"
-overlay2 = "#949cbb"
-overlay1 = "#838ba7"
-overlay0 = "#737994"
-surface2 = "#626880"
-surface1 = "#51576d"
-surface0 = "#414559"
-base = "#303446"
-mantle = "#292c3c"
-crust = "#232634"
-
-[palettes.catppuccin_latte]
-rosewater = "#dc8a78"
-flamingo = "#dd7878"
-pink = "#ea76cb"
-mauve = "#8839ef"
-red = "#d20f39"
-maroon = "#e64553"
-peach = "#fe640b"
-yellow = "#df8e1d"
-green = "#40a02b"
-teal = "#179299"
-sky = "#04a5e5"
-sapphire = "#209fb5"
-blue = "#1e66f5"
-lavender = "#7287fd"
-text = "#4c4f69"
-subtext1 = "#5c5f77"
-subtext0 = "#6c6f85"
-overlay2 = "#7c7f93"
-overlay1 = "#8c8fa1"
-overlay0 = "#9ca0b0"
-surface2 = "#acb0be"
-surface1 = "#bcc0cc"
-surface0 = "#ccd0da"
-base = "#eff1f5"
-mantle = "#e6e9ef"
-crust = "#dce0e8"
+[character]
+success_symbol = '[❯](green)'
+error_symbol = '[❯](red)'
+vimcmd_symbol = '[❮](mauve)'
+vimcmd_replace_one_symbol = '[❮](lavender)'
+vimcmd_replace_symbol = '[❮](lavender)'
+vimcmd_visual_symbol = '[❮](yellow)'
 
 [palettes.catppuccin_mocha]
-rosewater = "#f5e0dc"
-flamingo = "#f2cdcd"
-pink = "#f5c2e7"
-mauve = "#cba6f7"
-red = "#f38ba8"
-maroon = "#eba0ac"
-peach = "#fab387"
-yellow = "#f9e2af"
-green = "#a6e3a1"
-teal = "#94e2d5"
-sky = "#89dceb"
-sapphire = "#74c7ec"
-blue = "#89b4fa"
-lavender = "#b4befe"
-text = "#cdd6f4"
-subtext1 = "#bac2de"
-subtext0 = "#a6adc8"
-overlay2 = "#9399b2"
-overlay1 = "#7f849c"
-overlay0 = "#6c7086"
-surface2 = "#585b70"
-surface1 = "#45475a"
-surface0 = "#313244"
-base = "#1e1e2e"
-mantle = "#181825"
-crust = "#11111b"
+rosewater = '#f5e0dc'
+flamingo = '#f2cdcd'
+pink = '#f5c2e7'
+mauve = '#cba6f7'
+red = '#f38ba8'
+maroon = '#eba0ac'
+peach = '#fab387'
+yellow = '#f9e2af'
+green = '#a6e3a1'
+teal = '#94e2d5'
+sky = '#89dceb'
+sapphire = '#74c7ec'
+blue = '#89b4fa'
+lavender = '#b4befe'
+text = '#cdd6f4'
+subtext1 = '#bac2de'
+subtext0 = '#a6adc8'
+overlay2 = '#9399b2'
+overlay1 = '#7f849c'
+overlay0 = '#6c7086'
+surface2 = '#585b70'
+surface1 = '#45475a'
+surface0 = '#313244'
+base = '#1e1e2e'
+mantle = '#181825'
+crust = '#11111b'

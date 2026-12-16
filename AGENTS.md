@@ -11,7 +11,7 @@ symlinks into `$HOME`. Run `stow <package>` from the repo root to install.
 ```
 brew/        → Brewfile (Homebrew packages)
 claude/      → Claude Code user config
-ghostty/     → Ghostty terminal
+rex/         → Rex terminal + multiplexer (Lua config)
 git/         → Git config + aliases
 k9s/         → Kubernetes TUI
 lazygit/     → Lazygit config

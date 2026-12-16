@@ -91,22 +91,6 @@
         "type": "github"
       }
     },
-    "homebrew-herdrctx": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1790581961,
-        "narHash": "sha256-WOdo3dSM6A9T7rSPNqdgtZnmlh/FSJEtutYvX18fVzM=",
-        "owner": "j0urneyk",
-        "repo": "homebrew-tap",
-        "rev": "1151caccffcb572c2c4fb37a9f77a77086e02f4e",
-        "type": "github"
-      },
-      "original": {
-        "owner": "j0urneyk",
-        "repo": "homebrew-tap",
-        "type": "github"
-      }
-    },
     "homebrew-holmesgpt": {
       "flake": false,
       "locked": {
@@ -237,7 +221,6 @@
         "home-manager-stable": "home-manager-stable",
         "homebrew-cask": "homebrew-cask",
         "homebrew-core": "homebrew-core",
-        "homebrew-herdrctx": "homebrew-herdrctx",
         "homebrew-holmesgpt": "homebrew-holmesgpt",
         "homebrew-webfonttools": "homebrew-webfonttools",
         "nix-darwin": "nix-darwin",

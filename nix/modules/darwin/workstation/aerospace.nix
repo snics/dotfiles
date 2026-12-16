@@ -4,8 +4,8 @@
 # (_docs/raycast-hyper-key.md). Cheatsheet: _docs/keybindings.md (AeroSpace) — keep it in sync.
 #
 # Every binding sits on Hyper (⌃⌥⇧⌘ = Caps Lock via Raycast). AeroSpace's alt defaults would
-# collide with NeoVim (Alt+j/k move line), herdr/NeoVim resize (Alt+Shift+hjkl), the zsh Alt
-# launchers and Ghostty's macos-option-as-alt; no app here binds all four modifiers. Never bind
+# collide with NeoVim (Alt+j/k move line), Rex/NeoVim resize (Alt+Shift+hjkl), the zsh Alt
+# launchers and Rex's left Option as Alt; no app here binds all four modifiers. Never bind
 # Hyper+. — it is macOS's sysdiagnose chord (man sysdiagnose).
 { lib, ... }:
 let
@@ -31,7 +31,7 @@ in
       };
 
       mode.main.binding = {
-        # hjkl focus, arrows move — like Ctrl+hjkl in herdr/NeoVim/Zed, one layer up.
+        # hjkl focus, arrows move — like Ctrl+hjkl in Rex/NeoVim/Zed, one layer up.
         ${hyper "h"} = "focus left";
         ${hyper "j"} = "focus down";
         ${hyper "k"} = "focus up";
@@ -41,7 +41,7 @@ in
         ${hyper "up"} = "move up";
         ${hyper "right"} = "move right";
 
-        # `\` side by side and `-` stacked, like the split keys in herdr/Ghostty;
+        # `\` side by side and `-` stacked, like the split keys in Rex/Ghostty;
         # a toggles accordion (keeps the orientation).
         ${hyper "backslash"} = "layout h_tiles";
         ${hyper "minus"} = "layout v_tiles";

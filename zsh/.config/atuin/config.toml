@@ -240,12 +240,12 @@ ignored_commands = [
   "dive",
   "tuicr",
   "hunk",
+  "tv",
   # AI agents (interactive sessions)
   "claude",
   "codex",
   "agy",
-  "herdr",
-  "herdrctx",
+  "rex",
   # System monitors
   "btop",
   "htop",

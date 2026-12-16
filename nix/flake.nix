@@ -43,10 +43,6 @@
       url = "github:bramstein/homebrew-webfonttools";
       flake = false;
     };
-    homebrew-herdrctx = {
-      url = "github:j0urneyk/homebrew-tap";
-      flake = false;
-    };
     homebrew-holmesgpt = {
       url = "github:robusta-dev/homebrew-holmesgpt";
       flake = false;

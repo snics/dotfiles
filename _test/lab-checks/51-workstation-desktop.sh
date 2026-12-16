@@ -77,7 +77,7 @@ check_user "every Nix font package is installed in /Library/Fonts/Nix Fonts" "
     test -d \"/Library/Fonts/Nix Fonts/\$name\" || exit 1
   done
 "
-check "Lilex Nerd Font (Ghostty, Zed, T3 Code) is installed" \
+check "Lilex Nerd Font (Rex, Zed, T3 Code) is installed" \
   'find "/Library/Fonts/Nix Fonts" -name LilexNerdFont-Regular.ttf | grep -q .'
 
 check_user "the aerospace CLI is on the login PATH" 'command -v aerospace'

@@ -74,6 +74,13 @@ Decisions and research: `_planning/nix-research/findings-2026-11-27.md`.
   the split `brew/Brewfile.*` are for Homebrew-only Macs. zsh, `update brew` and the just/make
   targets follow that (`_lib/nix-guard.sh`, `brew/AGENTS.md`). Before `onActivation.cleanup =
   "uninstall"`, see the cutover runbook (tart, hard-coded `/opt/homebrew` paths).
+- **Rex replaced Ghostty, herdr and clauth (2026-12-15).** Workstations get the `rex-app` cask
+  (no `ghostty`), Rex.app in the Dock and the `.config/rex` link (shared table — servers read it
+  too). Servers have no Homebrew, so the minis get Rex.app from `features/rex.nix`: a pinned DMG
+  (`fetchurl`) installed into `~/Applications` by a login agent, Sparkle updates off — bump
+  `version`/`build`/`hash` there to update. nixpkgs has no Rex; the vendor flake
+  (`pkgs.superlogical.com/rex/nix/<channel>.tar.gz`) is Linux-only. Details, imperative
+  follow-ups (`just rex-setup`, `just rex-settings`) and open ideas: `rex/AGENTS.md`.
 - **Agents never switch `pikachu`** (the daily-driver MacBook). Its owner runs the switches by
   hand, following `_docs/workstation-cutover.md`; everything else is tested in the lab.
 - Format with nixfmt (`just nix-fmt`). Commit scope `nix` (gitmoji + Conventional Commits).

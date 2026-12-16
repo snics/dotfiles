@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+#
+# rex-status — report a script's state to Rex (Program Status Protocol, OSC 7501),
+# so long runs show a spinner on their tab and a done/failed mark, Dock badge and
+# notification when they finish in the background. A no-op outside a Rex pane.
+#
+#   rex-status <idle|working|done|blocked|error|clear> [message]
+#   rex-status run [--app NAME] -- COMMAND [ARGS...]
+#       working while COMMAND runs, then done or error with its exit code;
+#       exits with COMMAND's status.
+#
+# REX_STATUS_APP names the reporting program (default: the calling script).
+# Spec: https://www.superlogical.com/rex/docs/build/program-status
+set -uo pipefail
+
+report() {  # <state> [message]
+    [[ -n "${REX_BLOCK:-}" ]] || return 0
+    local state=$1 msg=${2:-} app=${REX_STATUS_APP:-script} body
+    app=${app//[^A-Za-z0-9_.+-]/-}
+    body="state=$state:app=${app:0:32}"
+    if [[ -n "$msg" ]]; then
+        # Single-line text only (the protocol refuses control characters), max 2048 bytes.
+        msg=${msg//[$'\t\r\n']/ }
+        body+=":msg=$(printf '%s' "${msg:0:2000}" | base64 | tr -d '\n')"
+    fi
+    # The terminal, not stdout: callers often pipe or redirect their output.
+    # shellcheck disable=SC1003  # ESC \ (ST) ends the sequence; not a quote escape
+    { printf '\033]7501;%s\033\\' "$body" >/dev/tty; } 2>/dev/null || true
+}
+
+if [[ "${1:-}" == run ]]; then
+    shift
+    if [[ "${1:-}" == --app ]]; then
+        REX_STATUS_APP=$2
+        shift 2
+    fi
+    [[ "${1:-}" == -- ]] && shift
+    (( $# )) || { echo "usage: rex-status run [--app NAME] -- COMMAND [ARGS...]" >&2; exit 2; }
+    REX_STATUS_APP=${REX_STATUS_APP:-${1##*/}}
+    report working "$*"
+    "$@"
+    code=$?
+    if (( code == 0 )); then
+        report "done" "$* finished"
+    elif (( code == 130 )); then
+        report idle    # interrupted by the user
+    else
+        report error "$* failed (exit $code)"
+    fi
+    exit "$code"
+fi
+
+case "${1:-}" in
+    idle|working|done|blocked|error|clear) report "$@" ;;
+    *) sed -n '3,13p' "$0" >&2; exit 2 ;;
+esac

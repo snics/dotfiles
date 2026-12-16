@@ -60,7 +60,7 @@ in
       spacer
       "/Applications/Obsidian.app"
       "/Applications/Reader.app"
-      "/Applications/Ghostty.app"
+      "/Applications/Rex.app"
       "/Applications/T3 Code (Nightly).app"
       "/Applications/Zed.app"
       "/Applications/GitKraken.app"

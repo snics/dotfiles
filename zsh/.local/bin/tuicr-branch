@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 #
 # Open tuicr on the current branch: diff against the merge-base of the first
-# base ref that exists, plus uncommitted changes (-w) — the same worktree-centric
-# scope as reviewr's "branch" mode. Base list mirrors
-# herdr/.config/herdr/plugins/config/persiyanov.reviewr/config.toml.
+# base ref that exists, plus uncommitted changes (-w): a worktree-centric branch review.
+# Base list: the default-branch candidates below.
 #
-# Runs inside a herdr popup, which closes the moment the process exits — so
+# Runs inside a Rex popup (Cmd+Shift+R), which closes the moment the process exits — so
 # every error path pauses for a keypress to stay readable.
 
 set -uo pipefail

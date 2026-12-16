@@ -448,7 +448,7 @@ Insert Mode
 ├── , . ;      Self + undo breakpoint
 ├── Tab        Smart: completion → snippet → trigger
 ├── S-Tab      Smart: prev completion → jump back
-├── C-u / C-d  Scroll completion docs
+├── C-b / C-f  Scroll completion docs
 ├── C-e        Close completion menu
 └── C-l        Accept Windsurf completion
 ```
@@ -478,8 +478,8 @@ The keys you'll use every day. Print this page or keep it open as a tab.
 
 | Key | Action | Remember as... |
 |-----|--------|----------------|
-| `<C-h/j/k/l>` | Move to left/down/up/right window (crosses into herdr panes at split edges) | Like h/j/k/l but for windows |
-| `<M-S-h/j/k/l>` | Resize window (crosses the nvim/herdr boundary, herdr panes only) | Alt+Shift = adjust |
+| `<C-h/j/k/l>` | Move to left/down/up/right window (crosses into Rex panes at split edges, via smart-splits) | Like h/j/k/l but for windows |
+| `<M-S-h/j/k/l>` | Resize window — outside Rex only; inside Rex, Rex binds this chord itself and resizes Rex panes (`<C-Arrow>` resizes NeoVim windows everywhere) | Alt+Shift = adjust |
 | `<C-u>` / `<C-d>` | Smooth half-page up/down | |
 | `s` | Flash jump (type 2 chars, jump anywhere) | "Seek" |
 | `S` | Flash treesitter (select syntax node; in visual mode `S` adds a surround instead) | "Seek Syntax" |
@@ -559,7 +559,7 @@ Chat with AI, get code suggestions, and manage inline completions.
 | `<leader>ad` | n | Document | Generate docs for function at cursor |
 | `<leader>ax` | n | Chat with Codex (ACP) | Codex via codex-acp, ChatGPT subscription auth |
 
-**claudecode.nvim (Claude Code IDE bridge — agent runs in a herdr pane, connects via `/ide`):**
+**claudecode.nvim (Claude Code IDE bridge — agent runs in a Rex pane, connects via `/ide`):**
 
 | Key | Mode | Action | Example use case |
 |-----|------|--------|------------------|
@@ -568,14 +568,11 @@ Chat with AI, get code suggestions, and manage inline completions.
 | `<leader>ay` | n | Accept diff | Accept the change Claude proposes in the diff view |
 | `<leader>an` | n | Deny diff | Reject the proposed change |
 
-**herd.nvim (herdr agents from within NeoVim):**
+**Rex (config/rex.lua — only mapped inside Rex):**
 
 | Key | Mode | Action | Example use case |
 |-----|------|--------|------------------|
-| `<leader>\` | n | Toggle agent float | Open/hide this project's agent (Claude Code/Codex) |
-| `<leader>\` | v | Send selection | Push selected code to the active agent's input |
-| `<leader>ah` | n | Agent picker | Switch agents in this project or spawn a tool |
-| `<leader>aH` | n | Agent dashboard | All agents across projects, with live preview |
+| `<leader>\` | n | Claude Code in a Rex split | Start `claude` in a Rex split to the right (40%) in NeoVim's cwd |
 
 **Windsurf/Codeium (Inline Completions):**
 
@@ -1078,7 +1075,7 @@ These are native Vim keys — Snacks.scroll makes them animated.
 | Key | Action |
 |-----|--------|
 | `<C-u>` / `<C-d>` | Smooth half-page up / down |
-| `<C-f>` | Smooth full page down (`<C-b>` full-page-up is now the herdr leader — use `<C-u>` for up) |
+| `<C-f>` / `<C-b>` | Smooth full page down / up |
 | `<C-y>` / `<C-e>` | Smooth one line up / down |
 | `zt` / `zz` / `zb` | Scroll cursor to top / center / bottom |
 
@@ -1147,7 +1144,7 @@ Example: `daf` = delete around function, `cii` = change inside if-block.
 | `,` / `.` / `;` | Self + undo breakpoint | keymaps.lua |
 | `<Tab>` | Smart: next completion → jump snippet → trigger | nvim-cmp |
 | `<S-Tab>` | Smart: prev completion → jump back | nvim-cmp |
-| `<C-u>` / `<C-d>` | Scroll completion docs up/down | nvim-cmp |
+| `<C-b>` / `<C-f>` | Scroll completion docs up/down | nvim-cmp |
 | `<C-e>` | Close completion menu | nvim-cmp |
 
 UI toggle descriptions for `<leader>ua` and `<leader>uh` are registered dynamically by Snacks, including their current state.

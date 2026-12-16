@@ -10,7 +10,7 @@
 #
 #   <N>            GitLab issue number (repo derived from the git remote via glab)
 #   --agent        Agent to exec inside the worktree (default: claude)
-#   --no-agent     Only create/switch the worktree (humans, herdr quick actions)
+#   --no-agent     Only create/switch the worktree (humans, Rex actions)
 #   --branch-only  Print the derived branch name (<N>-<slug>) and exit —
 #                  used by the wt-issue agent skill so Claude Code can create
 #                  the worktree through its EnterWorktree tool instead
@@ -141,12 +141,12 @@ fi
 # Create/switch first, then move THIS process into the worktree and replace it
 # with the agent. Deliberately not `wt switch -x "$agent"`: that keeps wt alive
 # as the pane's foreground process, sitting in the directory it was invoked
-# from, and herdr reports *that* directory as the pane's cwd (it reads the
-# outermost foreground process, not the agent below it). Every cwd-based
-# reviewer in herdr — reviewr (cmd+r), tuicr (cmd+shift+r), hunk
-# (prefix+shift+h) — then opens on the main checkout and shows no changes.
+# from, and the multiplexer (Rex) reports *that* directory as the pane's cwd
+# (it reads the outermost foreground process, not the agent below it). Every
+# cwd-based popup — tuicr (Cmd+Shift+R), lazygit (Cmd+G), hunk
+# (Ctrl+B Shift+H) — then opens on the main checkout and shows no changes.
 # With cd + exec, the agent *is* the foreground process and its cwd is the
-# worktree, so herdr resolves it correctly.
+# worktree, so Rex resolves it correctly.
 wt "${wt_args[@]}" --no-cd
 path="$(wt list --format=json \
   | jq -r --arg b "$branch" '.items[] | select(.branch == $b) | .worktree.path // empty')"

@@ -18,12 +18,12 @@ zsh/
 │   ├── 30-fzf-tab.zsh       # fzf-tab format + directory preview
 │   ├── 40-fzf.zsh           # fzf Ctrl+T / Alt+C previews
 │   ├── 50-keybindings.zsh   # Emacs mode + macOS Alt+C fix
+│   ├── 55-rex.zsh           # Rex shell integration: OSC 133 prompt marks + OSC 7 cwd (only in Rex)
+│   ├── 56-k8s-prompt.zsh    # Sets STARSHIP_KUBE: k8s projects + sticky after the first k8s command
+│   ├── 57-prompt-variants.zsh # Picks a starship.toml variant (short path, worktree icon, k8s namespace warning), SSH pill, `present`
 │   ├── 60-atuin.zsh         # Atuin init + autosuggestions strategy
 │   ├── 65-worktrunk.zsh     # Worktrunk (wt) shell function + completions
-│   ├── 66-clauth.zsh        # Starts `clauth daemon` in herdr panes (pgrep guard, disowned,
-│   │                        #   skipped until an account is enrolled)
 │   ├── 70-functions.zsh     # Functions auto-loader
-│   ├── 75-herdr-claude-session.zsh # Unset inherited agent session markers
 │   ├── 80-gnu-generic.zsh  # _gnu_generic fallback for tools without completions
 │   └── 90-completions.zsh   # bashcompinit + gcloud
 ├── functions/                # Auto-loaded shell functions (one per file)
@@ -32,7 +32,7 @@ zsh/
     ├── atuin/config.toml     # Atuin shell history config
     ├── bat/                  # bat (cat replacement) config
     ├── btop/                 # btop system monitor config
-    ├── starship.toml         # Starship prompt config
+    ├── starship.toml         # Starship prompt (info line + ❯; Catppuccin Mocha; k8s via STARSHIP_KUBE)
     ├── yazi/                 # yazi file manager config
     ├── zim/.zimrc            # Zim module list (order matters)
     └── zim-modules/          # Local Zim modules: bat, eza, just, nix-homebrew
@@ -103,3 +103,17 @@ See `brew/AGENTS.md` for categorization rules and examples.
 
 The reverse also applies: if atuin config is updated with a new tool, verify
 that tool is present in the Brewfile.
+
+## Starship prompt
+
+Every state and icon of the prompt is rendered and explained in `_docs/prompt/README.md`.
+After changing `zsh/.config/starship.toml`, `56-k8s-prompt.zsh` or `57-prompt-variants.zsh`,
+regenerate it (`uv run _docs/prompt/render.py`) and look at the pictures before committing.
+
+### Icons
+
+`zsh/.config/starship.toml` uses Nerd Font icons from two ranges. Some agent edit tools silently drop
+characters in the Basic Multilingual Plane's Private Use Area (U+E000–U+F8FF: Apple logo, branch, Go,
+Node, Bun, Docker), leaving `symbol = ' '`. That happened once (2026-12-16) and showed as uneven gaps.
+Write such icons with escapes (e.g. Python `'\ue0a0'`) and check afterwards that no `= ' '` symbol
+is left: `grep -n "= ' '$" zsh/.config/starship.toml` must print nothing.

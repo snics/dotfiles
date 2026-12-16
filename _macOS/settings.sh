@@ -7,7 +7,7 @@
 # Usage: source macOS/settings.sh
 #        just macos  (via justfile)
 #
-# NOTE: Some settings require Full Disk Access for Terminal/Ghostty.
+# NOTE: Some settings require Full Disk Access for Terminal/Rex.
 #       System Settings > Privacy & Security > Full Disk Access
 #
 # NOTE: Some `systemsetup` commands may print "Error:-99" without sudo.
@@ -122,15 +122,6 @@ defaults write NSGlobalDomain NSAutomaticQuoteSubstitutionEnabled -bool false
 
 # Disable auto-correct
 defaults write NSGlobalDomain NSAutomaticSpellingCorrectionEnabled -bool false
-
-# Free Ctrl+Space (and Ctrl+Option+Space) for herdr's leader key. macOS binds
-# these system-wide to the input-source switcher (AppleSymbolicHotKeys 60/61),
-# which swallows the keystroke before Ghostty/herdr ever sees it. With a single
-# input source these shortcuts are dead weight, so disable both.
-defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add 60 \
-	'{ enabled = 0; value = { parameters = (32, 49, 262144); type = standard; }; }'
-defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add 61 \
-	'{ enabled = 0; value = { parameters = (32, 49, 786432); type = standard; }; }'
 
 ###############################################################################
 # Appearance / Dark Mode                                                      #

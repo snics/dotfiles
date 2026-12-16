@@ -1474,7 +1474,7 @@ case "${1:-}" in
     [ -z "${FAKE_BREW_OUTDATED_RC:-}" ] || exit "$FAKE_BREW_OUTDATED_RC"
     if [ -n "${FAKE_BREW_OUTDATED_JSON:-}" ]; then echo "$FAKE_BREW_OUTDATED_JSON"; exit 0; fi
     case "$*" in
-      *--formula*) echo '{"formulae":[{"name":"kimi-cli"},{"name":"git"},{"name":"j0urneyk/tap/herdrctx"}],"casks":[]}' ;;
+      *--formula*) echo '{"formulae":[{"name":"kimi-cli"},{"name":"git"},{"name":"bramstein/webfonttools/sfnt2woff"}],"casks":[]}' ;;
       *) echo '{"formulae":[],"casks":[{"name":"zed"},{"name":"battle-net"},{"name":"font-fira-code"}]}' ;;
     esac ;;
   info) echo '{"casks":[{"token":"zed","artifacts":[{"app":["Zed.app"]}]},{"token":"battle-net","artifacts":[{"installer":[{"manual":"Battle.net-Setup.app"}]}]}]}' ;;
@@ -1603,7 +1603,7 @@ rm -f "$starship_cache" "$FP/bin/starship"
 section "nix-homebrew Macs: no ~/.Brewfile in charge"
 init="$(sed "s#/opt/homebrew#$FP#g" "$REPO/zsh/conf.d/00-init.zsh")"
 nix_brewfile="$TMP/store/00000000000000000000000000000000-Brewfile"
-printf '%s\n' 'tap "homebrew/homebrew-core"' 'brew "j0urneyk/tap/herdrctx"' 'brew "kimi-cli"' 'brew "trash"' \
+printf '%s\n' 'tap "homebrew/homebrew-core"' 'brew "bramstein/webfonttools/sfnt2woff"' 'brew "kimi-cli"' 'brew "trash"' \
   'cask "zed"' 'cask "battle-net"' 'cask "keepingyouawake"' 'mas "Xcode", id: 497799835' >"$nix_brewfile"
 init_bundle_file() {
   env -i HOME="$ZH" PATH="$ZB:/usr/bin:/bin" HOMEBREW_BUNDLE_FILE="$nix_brewfile" TERM=dumb \
@@ -1628,7 +1628,7 @@ zrun "_nix_homebrew() { true }; $UPD; update brew" HOMEBREW_BUNDLE_FILE="$nix_br
 t_rc0 "update brew"
 t_true "no brew update (the taps are read-only)" test -z "$(grep -x 'update' "$LOGS/ubrew.log" || true)"
 t_true "no brew bundle (split Brewfiles)" test -z "$(grep '^bundle' "$LOGS/ubrew.log" || true)"
-t_grep "the outdated declared formulae are upgraded" "$LOGS/ubrew.log" "upgrade --formula j0urneyk/tap/herdrctx kimi-cli"
+t_grep "the outdated declared formulae are upgraded" "$LOGS/ubrew.log" "upgrade --formula bramstein/webfonttools/sfnt2woff kimi-cli"
 t_true "… and nothing else (git is Nix's now)" test -z "$(grep '^upgrade --formula.* git' "$LOGS/ubrew.log" || true)"
 t_grep "the outdated declared casks are upgraded, manual installers skipped" "$LOGS/ubrew.log" "upgrade --cask --greedy-auto-updates zed"
 t_out "it points at update nix for newer versions" "update nix"
