@@ -20,6 +20,7 @@ zsh/
 │   ├── 50-keybindings.zsh   # Emacs mode + macOS Alt+C fix
 │   ├── 55-rex.zsh           # Rex shell integration: OSC 133 prompt marks + OSC 7 cwd (only in Rex)
 │   ├── 56-k8s-prompt.zsh    # Sets STARSHIP_KUBE: k8s projects + sticky after the first k8s command
+│   ├── 57-prompt-short-path.zsh # Short prompt path (last 2 folders) in ~/Projects/{Talks,Workshop}; `present` = everywhere
 │   ├── 60-atuin.zsh         # Atuin init + autosuggestions strategy
 │   ├── 65-worktrunk.zsh     # Worktrunk (wt) shell function + completions
 │   ├── 70-functions.zsh     # Functions auto-loader
