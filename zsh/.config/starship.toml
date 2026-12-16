@@ -1,23 +1,22 @@
 "$schema" = 'https://starship.rs/config-schema.json'
 
-# Starship prompt (redesigned 2026-12-16 with Nico; research notes in the commit).
+# Starship prompt (redesigned 2026-12-16 with Nico, every state approved one by one).
 #
-#   ┌  ~/wt/dotfiles/feat-rex │  feat/rex !2 +1 ⇡1 │  v1.24.2 │ 󱃾 devninjas-oidc · prod
-#   └─ 󰔚 42s ✘ 127 NOTFOUND ❯ █
+#   ┌  …/DevNinjas/dn-k8s-infrastructure │  main │ 󱃾 devninjas-oidc (monitoring)
+#   └─ 󰔚 1m13s 󰅙 1 ❯ █
 #
-# Top: where you are — groups separated by a dim │ that only appears when the
-# group shows something; no fill dots. Bottom: the result of the last command
-# (duration from 10 s, exit status) right where you type next, tied to the top
-# by the ┌ / └─ frame (kept on purpose). Rules:
-# - Path: dimmed up to the repo / worktree root, the root name bold lavender.
-# - Git: branch (mauve) + status (dirty yellow, staged/ahead green, behind red),
-#   rebase/merge state in peach. No git_metrics (slow, noisy).
-# - Languages: symbol + version, only inside such a project. Rust's version goes
-#   through rustup and costs ~100-600 ms in Rust repos — accepted on purpose.
-# - Kubernetes: only where it matters. zsh/conf.d/56-k8s-prompt.zsh exports
-#   STARSHIP_KUBE in k8s projects and, for the rest of the shell, after the first
-#   k8s command (kubectl, k9s, helm, flux, …). Production contexts stand out.
-# - Battery (<30 %) and memory (>95 %) only when they say something.
+# Every state and icon, rendered, with what it means: _docs/prompt/README.md
+# (regenerate it with `python3 _docs/prompt/render.py` after changing this file).
+#
+# Top line: where you are; groups separated by a dim │ that only appears when the
+# group shows something. Bottom line: the last command's result (duration from
+# 10 s, exit status with one icon per kind) right before the input.
+# zsh picks a variant of this file through STARSHIP_CONFIG for what Starship
+# cannot tell by itself (zsh/conf.d/57-prompt-variants.zsh): short path in
+# training folders and `present`, the tree icon in linked worktrees, the warning
+# triangle on dangerous Kubernetes namespaces. It also sets STARSHIP_SSH (the
+# user@host pill) and, in 56-k8s-prompt.zsh, STARSHIP_KUBE.
+# Icons in U+E000-U+F8FF: write them as escapes, see zsh/AGENTS.md.
 # Palette: Catppuccin Mocha (same as Rex, nvim, lazygit, k9s, hunk, tuicr).
 
 palette = 'catppuccin_mocha'
@@ -27,7 +26,7 @@ scan_timeout = 30           # Starship default
 
 format = """
 [┌](surface1) $os\
-$username$hostname\
+$username${env_var.STARSHIP_SSH}\
 $directory\
 $git_branch$git_commit$git_state$git_status\
 $golang$rust$nodejs$bun\
@@ -53,15 +52,16 @@ Alpine = ' '
 NixOS = ' '
 Unknown = ' '
 
-[username]                  # Starship default: only for root or over SSH
-format = '[$user]($style)@'
-style_user = 'subtext0'
+[username]                  # only for root on this machine; over SSH the pill below names the user
+detect_env_vars = ['!SSH_CONNECTION']
+format = '[$user]($style) '
 style_root = 'bold red'
 
-[hostname]                  # Starship default: ssh_only = true
-format = '[$ssh_symbol$hostname]($style) '
-ssh_symbol = '󰣀 '
-style = 'subtext0'
+[hostname]
+disabled = true             # over SSH: env_var.STARSHIP_SSH (user@host pill, set by zsh)
+
+[env_var.STARSHIP_SSH]      # zsh/conf.d/57-prompt-variants.zsh exports it only in SSH sessions
+format = '[](peach)[󰒍 ](fg:crust bg:peach)[ $env_value](bold fg:peach bg:surface0)[](fg:surface0) [│ ](surface2)'
 
 [directory]
 format = '[$path]($style)[$read_only]($read_only_style) '
@@ -96,19 +96,19 @@ style = 'peach'
 format = '[$state( $progress_current/$progress_total)]($style) '
 style = 'bold peach'
 
-[git_status]
-format = '([$all_status$ahead_behind]($style) )'
+[git_status]                # every item ends in a space, so items never touch
+format = '([$all_status$ahead_behind]($style))'
 style = 'yellow'
-conflicted = '[=$count](bold red)'
-ahead = '[⇡$count](green)'
-behind = '[⇣$count](red)'
-diverged = '[⇡$ahead_count⇣$behind_count](maroon)'
-stashed = '[≡](overlay1)'     # the stash is shared by all worktrees: keep it quiet
-modified = '!$count'
-staged = '[+$count](green)'
-untracked = '?$count'
-renamed = '»'
-deleted = '✘$count'
+conflicted = '[=$count](bold red) '
+ahead = '[⇡$count](green) '
+behind = '[⇣$count](red) '
+diverged = '[⇡$ahead_count⇣$behind_count](maroon) '
+stashed = '[󰀼 $count](overlay1) '   # archive box; the stash is shared by all worktrees: keep it quiet
+modified = '󰏫 $count '          # pencil
+staged = '[󰄬 $count](green) '   # check mark
+untracked = '󰝒 $count '         # file with plus
+renamed = '» $count '
+deleted = '✘ $count '
 
 [golang]
 format = '[│ ](surface2)[$symbol($version )]($style)'
@@ -148,11 +148,10 @@ style = 'teal'
 # in zsh/conf.d/56-k8s-prompt.zsh.
 detect_env_vars = ['STARSHIP_KUBE']
 
-# Production clusters: bold red and tagged, so they are unmistakable (no alarm icon).
+# Production clusters: bold red, so they are unmistakable.
 # Contexts are matched in order — production first.
 [[kubernetes.contexts]]
 context_pattern = '^devninjas-oidc$'
-context_alias = 'devninjas-oidc · prod'
 style = 'bold red'
 
 [[kubernetes.contexts]]
@@ -208,21 +207,18 @@ min_time = 10000             # only runs that took a while (decided 2026-12-16)
 format = '[󰔚 $duration]($style)'
 style = 'yellow'
 
-[status]                    # exit status of the last command
+[status]                    # exit status of the last command, one icon per kind
 disabled = false
-# Decided with Codex (2026-12-16): red ✘ + code, a label only where it helps;
-# Ctrl-C is an interruption, not an error, so it stays grey. Spacing comes from
-# the conditional group in `format` (no outer spaces here).
 recognize_signal_code = true
 map_symbol = true
 pipestatus = false
 format = '[$symbol]($style)'
 style = 'red'
-symbol = '✘ $status'                                   # 1 → ✘ 1
-not_executable_symbol = '✘ $status $common_meaning'    # 126 → ✘ 126 NOPERM
-not_found_symbol = '✘ $status $common_meaning'         # 127 → ✘ 127 NOTFOUND
-sigint_symbol = '[^C $status](overlay2)'                # 130 → ^C 130 (grey)
-signal_symbol = '✘ $status SIG$signal_name'            # 137 → ✘ 137 SIGKILL
+symbol = '󰅙 $status'                                  # circle with cross: 1 → 󰅙 1
+not_found_symbol = '󰦀 $status $common_meaning'        # magnifier with cross: 127 NOTFOUND
+not_executable_symbol = '󰜺 $status $common_meaning'   # no-entry sign: 126 NOPERM
+signal_symbol = '󰚌 $status SIG$signal_name'           # skull: 137 SIGKILL, 143 SIGTERM
+sigint_symbol = '[󰙦 $status](overlay2)'              # stop sign, grey: Ctrl+C is not an error
 
 [jobs]
 format = '[$symbol$number]($style)'   # spacing comes from the group in `format`
