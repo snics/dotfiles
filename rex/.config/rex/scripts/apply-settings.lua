@@ -22,7 +22,7 @@ local settings = {
   -- Option still composes ö/ä/ü and { [ ] } | @ \ ~.
   { "client.setting.terminal.keyboard.option", { value = "left_sends_alt" } },
 
-  -- Show the keys that can follow Ctrl+B.
+  -- Show the keys that can follow Cmd+B.
   { "client.setting.terminal.keyboard.sequence_hints", { value = true } },
 
   -- Agent attention: system notifications + Dock badge for agents that wait
