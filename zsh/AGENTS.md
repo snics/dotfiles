@@ -20,7 +20,7 @@ zsh/
 │   ├── 50-keybindings.zsh   # Emacs mode + macOS Alt+C fix
 │   ├── 55-rex.zsh           # Rex shell integration: OSC 133 prompt marks + OSC 7 cwd (only in Rex)
 │   ├── 56-k8s-prompt.zsh    # Sets STARSHIP_KUBE: k8s projects + sticky after the first k8s command
-│   ├── 57-prompt-short-path.zsh # Short prompt path (last 2 folders) in ~/Projects/{Talks,Workshop}; `present` = everywhere
+│   ├── 57-prompt-variants.zsh # Picks a starship.toml variant (short path, worktree icon, k8s namespace warning), SSH pill, `present`
 │   ├── 60-atuin.zsh         # Atuin init + autosuggestions strategy
 │   ├── 65-worktrunk.zsh     # Worktrunk (wt) shell function + completions
 │   ├── 70-functions.zsh     # Functions auto-loader
@@ -104,7 +104,13 @@ See `brew/AGENTS.md` for categorization rules and examples.
 The reverse also applies: if atuin config is updated with a new tool, verify
 that tool is present in the Brewfile.
 
-## Starship icons
+## Starship prompt
+
+Every state and icon of the prompt is rendered and explained in `_docs/prompt/README.md`.
+After changing `zsh/.config/starship.toml`, `56-k8s-prompt.zsh` or `57-prompt-variants.zsh`,
+regenerate it (`uv run _docs/prompt/render.py`) and look at the pictures before committing.
+
+### Icons
 
 `zsh/.config/starship.toml` uses Nerd Font icons from two ranges. Some agent edit tools silently drop
 characters in the Basic Multilingual Plane's Private Use Area (U+E000–U+F8FF: Apple logo, branch, Go,
