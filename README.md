@@ -105,7 +105,7 @@ This setup works perfectly for developers and software architects who work with 
 - 🐳 [lazydocker](https://github.com/jesseduffield/lazydocker) - Simple Docker/container TUI
   - Container and image management
   - Real-time stats and logs
-- 🚀 [starship](https://starship.rs/) - Minimal, fast, customizable shell prompt
+- 🚀 [starship](https://starship.rs/) - Minimal, fast, customizable shell prompt ([every state and icon of this prompt](_docs/prompt/README.md))
   - Cross-shell compatibility
   - Rich status information
 - 🔎 [ripgrep](https://github.com/BurntSushi/ripgrep) - Ultra-fast recursive search tool
