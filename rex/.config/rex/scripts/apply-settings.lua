@@ -16,6 +16,8 @@ local settings = {
 
   { "client.setting.terminal.typography.font", { value = "Lilex Nerd Font" } },
   { "client.setting.terminal.typography.size", { value = 16 } },
+  -- +20 % line height: the two-line prompt and dense TUIs felt cramped at 0 (2026-12-16).
+  { "client.setting.terminal.typography.line_height", { value = 20 } },
   { "client.setting.terminal.cursor.style", { value = "underline" } },
 
   -- Left Option is Alt (Alt+Shift+hjkl resize, nvim Alt+j/k move-line); right
