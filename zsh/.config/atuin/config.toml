@@ -163,6 +163,7 @@ common_subcommands = [
   "rancher",
   "limactl",
   "vault",
+  "sops",
   # Dev tools
   "git",
   "gh",
@@ -231,6 +232,7 @@ ignored_commands = [
   "dive",
   "tuicr",
   "hunk",
+  "tv",
   # AI agents (interactive sessions)
   "claude",
   "codex",
