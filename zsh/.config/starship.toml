@@ -2,7 +2,7 @@
 
 # Starship prompt (redesigned 2026-12-16 with Nico; research notes in the commit).
 #
-#   ┌  ~/wt/dotfiles/feat-rex │  feat/rex !2 +1 ⇡1 │  v1.24.2 │ 󱃾 devninjas-oidc · prod
+#   ┌  ~/wt/dotfiles/feat-rex │  feat/rex !2 +1 ⇡1 │  v1.24.2 │ 󱃾 devninjas-oidc · prod
 #   └─ 󰔚 42s ✘ 127 NOTFOUND ❯ █
 #
 # Top: where you are — groups separated by a dim │ that only appears when the
@@ -35,7 +35,7 @@ $docker_context$kubernetes\
 $direnv$container\
 $memory_usage$battery\
 $line_break\
-[└─](surface1)(( $cmd_duration)( $status) )$jobs$character"""
+[└─](surface1)(( $cmd_duration)( $status)( $jobs) )$character"""
 
 continuation_prompt = '[∙](overlay1) '
 
@@ -45,13 +45,13 @@ format = '[$symbol]($style)'
 style = 'text'
 
 [os.symbols]
-Macos = ' '
-Linux = ' '
-Ubuntu = ' '
-Debian = ' '
-Alpine = ' '
-NixOS = ' '
-Unknown = ' '
+Macos = ' '
+Linux = ' '
+Ubuntu = ' '
+Debian = ' '
+Alpine = ' '
+NixOS = ' '
+Unknown = ' '
 
 [username]                  # Starship default: only for root or over SSH
 format = '[$user]($style)@'
@@ -79,14 +79,17 @@ read_only_style = 'red'
 'Projects/_worktrees' = 'wt'    # central worktrees (worktrunk), ~/Projects/_worktrees/<repo>/<branch>
 
 [git_branch]
+only_attached = true        # detached HEAD: git_commit shows @hash instead of "HEAD"
 format = '[│ ](surface2)[$symbol$branch(:$remote_branch)]($style) '
-symbol = ' '
+symbol = ' '
 style = 'mauve'
 truncation_length = 28      # worktree branches reach 41 characters
 truncation_symbol = '…'
 
 [git_commit]                # Starship default: only on a detached HEAD
 format = '[@$hash$tag]($style) '
+tag_disabled = false        # @3f2a9c1 󰓹 v1.4.0 when HEAD sits on a tag
+tag_symbol = ' 󰓹 '
 style = 'peach'
 
 [git_state]                 # REBASING 3/7, MERGING, BISECTING …
@@ -109,7 +112,7 @@ deleted = '✘$count'
 
 [golang]
 format = '[│ ](surface2)[$symbol($version )]($style)'
-symbol = ' '
+symbol = ' '
 style = 'sapphire'
 
 [rust]
@@ -119,17 +122,17 @@ style = 'peach'
 
 [nodejs]                    # default detect_files already skip Bun projects (!bun.lock)
 format = '[│ ](surface2)[$symbol($version )]($style)'
-symbol = ' '
+symbol = ' '
 style = 'green'
 
 [bun]
 format = '[│ ](surface2)[$symbol($version )]($style)'
-symbol = ' '
+symbol = ' '
 style = 'flamingo'
 
 [docker_context]            # Starship default: only with compose files / a Dockerfile
 format = '[│ ](surface2)[$symbol$context]($style) '
-symbol = ' '
+symbol = ' '
 style = 'sky'
 
 [helm]
@@ -168,7 +171,7 @@ style = 'overlay1'
 [direnv]
 disabled = false
 format = '[$symbol$loaded]($style) '
-symbol = ' '
+symbol = '󰒓 '
 style = 'overlay1'
 loaded_msg = ''
 unloaded_msg = '✗'
@@ -186,11 +189,11 @@ style = 'pink'
 
 [battery]                   # shown only below the thresholds
 format = '[│ ](surface2)[$symbol$percentage]($style) '
-full_symbol = ' '
-charging_symbol = ' '
+full_symbol = '󰁹 '
+charging_symbol = '󰂄 '
 discharging_symbol = '󰂃 '
-unknown_symbol = ' '
-empty_symbol = ' '
+unknown_symbol = '󰂑 '
+empty_symbol = '󰂎 '
 
 [[battery.display]]
 threshold = 10
@@ -222,7 +225,8 @@ sigint_symbol = '[^C $status](overlay2)'                # 130 → ^C 130 (grey)
 signal_symbol = '✘ $status SIG$signal_name'            # 137 → ✘ 137 SIGKILL
 
 [jobs]
-format = '[$symbol$number]($style) '
+format = '[$symbol$number]($style)'   # spacing comes from the group in `format`
+number_threshold = 1        # ✦1 from the first job on
 symbol = '✦'
 style = 'blue'
 

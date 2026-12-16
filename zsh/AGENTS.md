@@ -96,3 +96,11 @@ See `brew/AGENTS.md` for categorization rules and examples.
 
 The reverse also applies: if atuin config is updated with a new tool, verify
 that tool is present in the Brewfile.
+
+## Starship icons
+
+`zsh/.config/starship.toml` uses Nerd Font icons from two ranges. Some agent edit tools silently drop
+characters in the Basic Multilingual Plane's Private Use Area (U+E000–U+F8FF: Apple logo, branch, Go,
+Node, Bun, Docker), leaving `symbol = ' '`. That happened once (2026-12-16) and showed as uneven gaps.
+Write such icons with escapes (e.g. Python `'\ue0a0'`) and check afterwards that no `= ' '` symbol
+is left: `grep -n "= ' '$" zsh/.config/starship.toml` must print nothing.
