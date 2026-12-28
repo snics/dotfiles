@@ -41,7 +41,6 @@ Die `settings.json` aktiviert Plugins aus dem Claude-Marketplace:
 
 Die `mcp-servers.json` definiert globale MCP-Server, die beim Install in `~/.claude.json` gemergt werden:
 
-- **serena** — Semantische Code-Analyse via LSP (stdio/uvx)
 - **grep** — Code-Suche via [grep.app](https://grep.app) (http)
 - **context7** — Aktuelle Library-Dokumentation (http, Free-Tier ohne Key)
 
