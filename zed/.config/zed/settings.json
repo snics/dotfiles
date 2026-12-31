@@ -347,18 +347,6 @@
     "grep_app": {
       "settings": {},
       "url": "https://mcp.grep.app"
-    },
-    "serena": {
-      "command": "uvx",
-      "args": [
-        "--from",
-        "git+https://github.com/oraios/serena",
-        "serena",
-        "start-mcp-server",
-        "--context",
-        "ide"
-      ],
-      "env": {}
     }
   },
   // =====================================================================

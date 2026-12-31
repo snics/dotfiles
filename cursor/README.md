@@ -48,7 +48,6 @@ Die aktuellen Configs (Settings, Keybindings, MCP) sind bereits aus Cursor über
 | **exa** | Lokal (npx) | Braucht `EXA_API_KEY` — on-demand via 1Password (`op read`), falls genutzt. |
 | **grep_app** | Remote (HTTP) | Kein Auth. |
 | **context7** (remote) | Remote | Kein Auth (Free-Tier ohne Key). |
-| **serena** | Lokal (uvx) | Braucht `uv`/`uvx` (z. B. `pip install uv` oder Installer von astral.sh). |
 | **playwright** | Lokal (npx) | Ggf. `npx playwright install` für Browsers. |
 | **screencap** | Lokal (uv) | `SCREENCAP_PATH` = absoluter Pfad zum screencap-Projekt (inkl. `.venv`). |
 | **git** | Lokal (npx) | Kein Secret. |
@@ -65,7 +64,7 @@ Die aktuellen Configs (Settings, Keybindings, MCP) sind bereits aus Cursor über
 ### Tools (vor Nutzung der jeweiligen MCP-Server)
 
 - [ ] **Node/npx** — Für linear, exa, playwright, git. (z. B. über asdf, nvm, Homebrew.)
-- [ ] **uv / uvx** — Für serena (`uvx`), screencap (`uv`). Z. B. `curl -LsSf https://astral.sh/uv/install.sh | sh` oder `pip install uv`.
+- [ ] **uv / uvx** — Für screencap (`uv`). Z. B. `curl -LsSf https://astral.sh/uv/install.sh | sh` oder `pip install uv`.
 - [ ] **git** — Für git-MCP (üblicherweise schon installiert).
 - [ ] **playwright** — Ggf. nach Erststart: `npx playwright install` (Browser-Binaries).
 - [ ] **screencap** — Repo klonen, `uv sync` o. Ä., dann `SCREENCAP_PATH` auf dieses Verzeichnis setzen.
