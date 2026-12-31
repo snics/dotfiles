@@ -56,7 +56,8 @@ activation has exited.
    changes** (*"Home Manager would link through these GNU Stow links …"*) — report it, do not work
    around it.
    **Casks that are not installed yet wait for a second switch.** `my.homebrew.deferredCasks` in
-   `nix/hosts/pikachu.nix` lists them (tailscale-app and Dia, which Homebrew would adopt).
+   `nix/hosts/pikachu.nix` lists them (tailscale-app, and the apps installed
+   by hand that Homebrew would adopt: ChatGPT, Dia, Navigator, PDF Expert, Pen, Wispr Flow).
    A new cask runs its installer during activation — tailscale-app a privileged pkg — and a
    failure there would stop the first activation after Homebrew's migration, before Home Manager.
    After the first switch went through: empty that list, commit, `just nix-switch`. If one of

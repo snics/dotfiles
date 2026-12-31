@@ -34,6 +34,7 @@ with pkgs;
   kustomize
   # minikube bundles its own bin/kubectl; the standalone kubectl above wins.
   (lib.lowPrio minikube)
+  openbao # `bao`, the open-source Vault fork
   openshift # Homebrew: openshift-cli
   opentofu
   packer

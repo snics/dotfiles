@@ -163,6 +163,7 @@ common_subcommands = [
   "rancher",
   "limactl",
   "vault",
+  "bao",
   # Dev tools
   "git",
   "gh",

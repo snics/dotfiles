@@ -12,7 +12,13 @@
   # again once the first switch went through.
   my.homebrew.deferredCasks = [
     "tailscale-app"
-    "thebrowsercompany-dia" # installed outside Homebrew: bundle would adopt it
+    # Installed outside Homebrew: bundle would adopt them.
+    "chatgpt"
+    "navigator"
+    "pdf-expert"
+    "pen"
+    "thebrowsercompany-dia"
+    "wispr-flow"
   ];
 
   # App Store apps need the signed-in Apple ID that owns them (activation runs `mas install`), so
