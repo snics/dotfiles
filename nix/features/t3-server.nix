@@ -12,11 +12,11 @@
   ...
 }:
 let
-  version = "0.1.14-nightly.20261127.5345";
+  version = "0.1.19-nightly.20261231.7085";
   # GitHub publishes the standalone CLI and its SHA-256 for each nightly.
   archive = pkgs.fetchurl {
     url = "https://github.com/pingdotgg/t3code/releases/download/v${version}/t3-${version}-darwin-arm64.tar.gz";
-    hash = "sha256-erB92cGgyAts+31u9T02NSRMgUr4zIMAcKoKAQNJqC8=";
+    hash = "sha256-sLTvQEgxEkHm3KIhkd93qxtBbbnNTb3RR6jQkyLGKX4=";
   };
   install = pkgs.writeShellApplication {
     name = "t3-install";

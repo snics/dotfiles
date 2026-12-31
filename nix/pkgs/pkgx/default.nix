@@ -6,7 +6,7 @@
 }:
 let
   releaseCli = callPackage ../release-cli.nix { };
-  version = "2.11.1";
+  version = "2.11.2";
   platform = if stdenv.hostPlatform.isDarwin then "darwin" else "linux";
   cpu = lib.replaceStrings [ "_" ] [ "-" ] stdenv.hostPlatform.parsed.cpu.name;
   suffix = lib.optionalString stdenv.hostPlatform.isLinux "-musl";
@@ -20,10 +20,10 @@ releaseCli {
   pname = "pkgx";
   url = "https://github.com/pkgxdev/pkgx/releases/download/v${version}/pkgx-${version}%2B${platform}%2B${cpu}${suffix}.tar.gz";
   hashes = {
-    aarch64-darwin = "ec90a0ddb088c0895a63fcfc69a1c5c360304ad644012c366b8c2c72983ddf13";
-    aarch64-linux = "ad8da727d846cbb5f93fd44e37271eccdc8ec55c5d125e1ed2a292eeefe7a10d";
-    x86_64-darwin = "5bff2fa0ccffa81e7db560b634a4a4ea15df6b8262ecd6b1e3900a16b46e0e18";
-    x86_64-linux = "91fe77291b6e990a9b68e08efb03298683ef2c86f937cc4696707d88c6677fb5";
+    aarch64-darwin = "95f0a4e6cc0f198f006892801446eb4a3f8299d8534a40447220f371a8bfc2cd";
+    aarch64-linux = "d17a827f188705d5d2693240cda2bb09826ee4d72e8ff7fb7146bd0681fe096f";
+    x86_64-darwin = "982a4c0248f831ae779fdf1c74e479e72fae9c083347180c89db2a7f76c403ec";
+    x86_64-linux = "f32a4b5531a973dfa41112e85fc09a05e9b77741802233ff1eb621dd58f57849";
   };
   license = lib.licenses.asl20;
   postInstall = ''

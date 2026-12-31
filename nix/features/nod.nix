@@ -10,13 +10,13 @@
   ...
 }:
 let
-  nodVersion = "nod-v0.10.1";
-  nodRevision = "d40b2663ae28066f51baaecb4fff90b883c70bff";
+  nodVersion = "nod-v0.11.4";
+  nodRevision = "06ac45b156f514ab4f60ff5d8f19924de22c90ce";
   nodSource = pkgs.fetchFromGitHub {
     owner = "n8n-io";
     repo = "nod";
     tag = nodVersion;
-    hash = "sha256-K69jwkbtjtKA/AHuUHg2ncPNWILG+qR07xyl+scs1sY=";
+    hash = "sha256-SmyT1B5EJ82gzJgwb2278cHQi9yKcVhQDwBPoNjYevg=";
   };
 
   hasNodSecret = dotlib.hasSecret host "nod";

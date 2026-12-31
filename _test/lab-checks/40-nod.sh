@@ -47,7 +47,7 @@ check_user "Nod watchdog receives the pinned source and the Colima LaunchAgent l
   # Home Manager wraps the original arguments in a shell command that waits for the store.
   command=$(plutil -extract ProgramArguments.2 raw -expect string -o - "$plist") || exit 1
   case "$command" in
-    *"/nod-up.sh /nix/store/"*" nod-v0.10.1 d40b2663ae28066f51baaecb4fff90b883c70bff $label") ;;
+    *"/nod-up.sh /nix/store/"*" nod-v0.11.4 06ac45b156f514ab4f60ff5d8f19924de22c90ce $label") ;;
     *) exit 1 ;;
   esac
   source_tree=${command##*"/nod-up.sh "}

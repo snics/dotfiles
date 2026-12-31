@@ -12,11 +12,11 @@
   ...
 }:
 let
-  version = "1.0.0";
-  build = "2275";
+  version = "1.0.2";
+  build = "2522";
   dmg = pkgs.fetchurl {
     url = "https://blob.superlogical.com/public/rex-app/stable-arm64/Rex-${version}-${build}.dmg";
-    hash = "sha256-w0t06YzNvrMYlFU08jy0kzDZpFo+xNfl1x9dsSR5q2I=";
+    hash = "sha256-zwgoOQORv2MeWzYkrB+Oejk2p0EWSqjVutqROpzsNtQ=";
   };
   install = pkgs.writeShellApplication {
     name = "rex-install";

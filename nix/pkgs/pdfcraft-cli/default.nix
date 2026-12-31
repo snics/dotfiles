@@ -5,13 +5,13 @@
 }:
 let
   releaseCli = callPackage ../release-cli.nix { };
-  version = "0.22.0";
+  version = "0.23.2";
   inherit (stdenv.hostPlatform) isDarwin;
   cpu = stdenv.hostPlatform.parsed.cpu.name;
   platform = if isDarwin then "macos-universal" else "linux-${cpu}";
   directory = "pdfcraft-cli-${version}-${platform}";
   extension = if isDarwin then "zip" else "tar.gz";
-  darwinHash = "d9b8a88070895e6d5ccf3cc53d1de353622b60bd8af993e1c3959b4be1caf0da";
+  darwinHash = "f071830bfe1db6511787296131abba08a6ba450a1871da2c10fe7b6377141bf4";
 in
 releaseCli {
   inherit version;
@@ -19,9 +19,9 @@ releaseCli {
   url = "https://github.com/storytold/pdfcraft/releases/download/v${version}/${directory}.${extension}";
   hashes = {
     aarch64-darwin = darwinHash;
-    aarch64-linux = "88bb4d5a08d112a54fb01713c0fafd2f746afd8c5ec92c30bc4d35bad63bfaa4";
+    aarch64-linux = "ded1d375cf279804524f76d2f1b5f5efd9303d5829231a01e54e5e57517d6ed6";
     x86_64-darwin = darwinHash;
-    x86_64-linux = "c9420654f839b9fb7a84923bf0fcf2fb13d2aa847dba39c305d9138c6961fcfb";
+    x86_64-linux = "39a39bffa0509b3579639c6588024a7bc3b5e749d7701a41ec41ddcc95b7e4d1";
   };
   binary = "${directory}/pdfcraft-cli";
   license = with lib.licenses; [
