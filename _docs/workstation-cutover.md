@@ -170,9 +170,9 @@ and run the dry run again. The plan also names the record it will write and the 
   every dotfile link — the guard refuses that switch before it changes anything (*"This generation
   has my.dotfiles.manageLinks = false, but these dotfiles are Home Manager's links"*). Commit the
   opt-in and rebase the worktree, or switch from `~/.dotfiles`.
-- Updates: `update nix` resolves pikachu in `~/.dotfiles/nix` before it touches `nix/flake.lock`,
-  then switches with `sudo /run/current-system/sw/bin/darwin-rebuild`; a failure makes `update`
-  exit non-zero (`git -C ~/.dotfiles restore nix/flake.lock` drops a lock that did not switch).
+- Updates: `update nix` builds with a copy of the lock, shows the package changes and asks before
+  it writes `nix/flake.lock` and switches with `sudo /run/current-system/sw/bin/darwin-rebuild`; a
+  failure restores the lock and makes `update` exit non-zero (see [update](update-command.md)).
   `update brew` upgrades only what nix-darwin declares (below).
 
 ### Homebrew after the switch

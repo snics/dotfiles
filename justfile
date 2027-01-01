@@ -630,7 +630,7 @@ tailscale-authkey host:
 fleet-key:
     @bash {{ REPO }}/_install/fleet.sh fleet-key
 
-# Deploy a host over SSH via fleet-apply (pushed + signed commits only)
+# Deploy a host over SSH via fleet-apply (pushed + signed commits that follow the running one)
 deploy host address="":
     @{{ REPO }}/zsh/.local/bin/rex-status run --app deploy -- bash {{ REPO }}/_install/fleet.sh deploy {{ quote(host) }} {{ if address == "" { "" } else { quote(address) } }}
 
@@ -642,8 +642,12 @@ fleet-test:
 cutover-test:
     @{{ REPO }}/zsh/.local/bin/rex-status run --app cutover-test -- bash {{ REPO }}/_test/cutover-test.sh
 
-# All offline fleet tests: fleet tooling, cutover, server agent scripts, Dock list sync (Nix via the eval VM)
-nix-test: fleet-test cutover-test
+# Offline tests for the update command (throwaway home, fake tools)
+update-test:
+    @bash {{ REPO }}/_test/update-test.sh
+
+# All offline fleet tests: fleet tooling, cutover, update command, server agent scripts, Dock list sync (Nix via the eval VM)
+nix-test: fleet-test cutover-test update-test
     @bash {{ REPO }}/_test/server-agents-test.sh
     @bash {{ REPO }}/_test/dock-sync-test.sh
 

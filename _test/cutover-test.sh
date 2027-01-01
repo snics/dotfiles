@@ -1325,13 +1325,24 @@ ZB="$TMP/zbin" ZH="$TMP/zhome"
 mkdir -p "$ZB" "$ZH/.dotfiles/nix"
 cp "$TMP/bin/scutil" "$ZB/scutil"
 ln -s "$(command -v jq)" "$ZB/jq"
+ln -s "$PY" "$ZB/python3"
+cp "$REPO/update-rules.conf" "$ZH/.dotfiles/"
+printf '%s\n' '{}' >"$ZH/.dotfiles/nix/flake.nix"
+printf '%s\n' '{"root":"root","nodes":{"root":{"inputs":{"nixpkgs":"nixpkgs"}},"nixpkgs":{"locked":{"rev":"old"}}}}' >"$TMP/update-lock.orig"
+cp "$TMP/update-lock.orig" "$ZH/.dotfiles/nix/flake.lock"
 cat >"$ZB/nix" <<'EOF2'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$FAKE_LOG/unix.log"
 case "$*" in
-  *"flake update --flake"*) [ -z "${FAKE_LOCK_FAIL:-}" ] ;;
-  *"#darwinConfigurations"*hasAttr*)
+  *"flake update --flake path:"*)
+    [ -z "${FAKE_LOCK_FAIL:-}" ] || exit 7
+    lock="${6#path:}/flake.lock"
+    [ "$lock" != "$HOME/.dotfiles/nix/flake.lock" ] || exit 8
+    jq '.nodes.nixpkgs.locked.rev = "new"' "$lock" >"$lock.tmp" && mv "$lock.tmp" "$lock" ;;
+  *hasAttr*"#darwinConfigurations"*)
     case "$*" in *"hasAttr \"$FAKE_FLAKE_HOST\""*) printf yes ;; *) printf no ;; esac ;;
+  *"build --no-link"*) echo "$NIX_STORE_DIR/11111111111111111111111111111111-darwin-system-testhost" ;;
+  *"store diff-closures"*) echo "example: 1.0 -> 2.0" ;;
   *) echo "fake nix (update): unsupported: $*" >&2; exit 1 ;;
 esac
 EOF2
@@ -1354,39 +1365,41 @@ zrun() { # <zsh code> [VAR=value…] — in zsh -f, HOME=$ZH, only fakes on PATH
   : >"$LOGS/urebuild.log"
   : >"$LOGS/usudo.log"
   set +e
-  OUT="$(cd "$ZH" && env -i HOME="$ZH" PATH="$ZB:/usr/bin:/bin" TERM=dumb FAKE_LOG="$LOGS" "$@" zsh -f -c "$code" 2>&1 </dev/null)"
+  OUT="$(cd "$ZH" && env -i HOME="$ZH" PATH="$ZB:/usr/bin:/bin" TERM=dumb FAKE_LOG="$LOGS" NIX_STORE_DIR="$TMP/store" "$@" zsh -f -c "setopt noclobber; $code" 2>&1 </dev/null)"
   RC=$?
   set -e
 }
 UPD="source '$REPO/zsh/functions/update.zsh'; _UPDATE_DARWIN_REBUILD='$ZB/darwin-rebuild'"
 
 section "update nix: the host is resolved before flake.lock changes"
-zrun "$UPD; update nix" FAKE_LOCALHOSTNAME=testhost FAKE_FLAKE_HOST=other
+zrun "$UPD; update -y nix" FAKE_LOCALHOSTNAME=testhost FAKE_FLAKE_HOST=other
 t_rc1 "an unknown host fails"
 t_out "… naming the flake" "testhost is no host of $ZH/.dotfiles/nix"
 t_true "… before nix flake update" test -z "$(grep 'flake update' "$LOGS/unix.log" || true)"
 t_true "… and switches nothing" test ! -s "$LOGS/urebuild.log"
-zrun "$UPD; update nix" FAKE_LOCALHOSTNAME="Not A Host" FAKE_FLAKE_HOST=testhost
+zrun "$UPD; update -y nix" FAKE_LOCALHOSTNAME="Not A Host" FAKE_FLAKE_HOST=testhost
 t_rc1 "an invalid LocalHostName fails"
 mkdir -p "$ZH/.local/state/stow-to-hm" && : >"$ZH/.local/state/stow-to-hm/testhost.journal"
-zrun "$UPD; update nix" FAKE_LOCALHOSTNAME=testhost FAKE_FLAKE_HOST=testhost
+zrun "$UPD; update -y nix" FAKE_LOCALHOSTNAME=testhost FAKE_FLAKE_HOST=testhost
 t_rc1 "an unfinished Stow ↔ Home Manager handover blocks it"
 t_true "… before nix flake update" test -z "$(grep 'flake update' "$LOGS/unix.log" || true)"
 rm "$ZH/.local/state/stow-to-hm/testhost.journal"
 
 section "update nix: switch through sudo and nix-darwin's darwin-rebuild; failures propagate"
-zrun "$UPD; update nix" FAKE_LOCALHOSTNAME=testhost FAKE_FLAKE_HOST=testhost FAKE_REBUILD_RC=1
+zrun "$UPD; update -y nix" FAKE_LOCALHOSTNAME=testhost FAKE_FLAKE_HOST=testhost FAKE_REBUILD_RC=1
 t_rc1 "a failed switch fails update"
-t_out "… and says the lock is not active" "the new nix/flake.lock is not active"
-t_grep "the lock of ~/.dotfiles is updated" "$LOGS/unix.log" "flake update --flake $ZH/.dotfiles/nix"
+t_out "… and reports that it restored the original lock" "The original nix/flake.lock was restored"
+t_true "the original lock is byte-identical after failure" cmp -s "$TMP/update-lock.orig" "$ZH/.dotfiles/nix/flake.lock"
+t_grep "Nix updates the lock in a temporary flake" "$LOGS/unix.log" "flake update --flake path:"
+t_grep "Nix builds against the temporary lock" "$LOGS/unix.log" "--reference-lock-file"
 t_grep "sudo -H runs the absolute darwin-rebuild" "$LOGS/usudo.log" "-H $ZB/darwin-rebuild switch --flake $ZH/.dotfiles/nix#testhost"
-zrun "$UPD; update nix" FAKE_LOCALHOSTNAME=testhost FAKE_FLAKE_HOST=testhost FAKE_LOCK_FAIL=1
+zrun "$UPD; update -y nix" FAKE_LOCALHOSTNAME=testhost FAKE_FLAKE_HOST=testhost FAKE_LOCK_FAIL=1
 t_rc1 "a failed nix flake update fails update"
 t_true "… and switches nothing" test ! -s "$LOGS/urebuild.log"
-zrun "$UPD; update nix" FAKE_LOCALHOSTNAME=testhost FAKE_FLAKE_HOST=testhost
+zrun "$UPD; update -y nix" FAKE_LOCALHOSTNAME=testhost FAKE_FLAKE_HOST=testhost
 t_rc0 "update nix"
-t_out "… reminds to commit the lock" "commit nix/flake.lock"
-zrun "source '$REPO/zsh/functions/update.zsh'; _UPDATE_DARWIN_REBUILD=/nonexistent; update nix" FAKE_LOCALHOSTNAME=testhost
+t_out "… reminds to commit the lock" "Commit nix/flake.lock"
+zrun "source '$REPO/zsh/functions/update.zsh'; _UPDATE_DARWIN_REBUILD=/nonexistent; update -y nix" FAKE_LOCALHOSTNAME=testhost
 t_rc0 "without nix-darwin the target is skipped"
 t_out "… as not installed" "(not installed)"
 zrun "$UPD; update no-such-target"
@@ -1474,13 +1487,13 @@ case "${1:-}" in
     [ -z "${FAKE_BREW_OUTDATED_RC:-}" ] || exit "$FAKE_BREW_OUTDATED_RC"
     if [ -n "${FAKE_BREW_OUTDATED_JSON:-}" ]; then echo "$FAKE_BREW_OUTDATED_JSON"; exit 0; fi
     case "$*" in
-      *--formula*) echo '{"formulae":[{"name":"kimi-cli"},{"name":"git"},{"name":"bramstein/webfonttools/sfnt2woff"}],"casks":[]}' ;;
-      *) echo '{"formulae":[],"casks":[{"name":"zed"},{"name":"battle-net"},{"name":"font-fira-code"}]}' ;;
+      *--formula*) echo '{"formulae":[{"name":"kimi-cli","installed_versions":["1"],"current_version":"2"},{"name":"git","installed_versions":["1"],"current_version":"2"},{"name":"bramstein/webfonttools/sfnt2woff","installed_versions":["1"],"current_version":"2"}],"casks":[]}' ;;
+      *) echo '{"formulae":[],"casks":[{"name":"zed","installed_versions":["1"],"current_version":"2"},{"name":"battle-net","installed_versions":["1"],"current_version":"2"},{"name":"font-fira-code","installed_versions":["1"],"current_version":"latest"}]}' ;;
     esac ;;
   info) echo '{"casks":[{"token":"zed","artifacts":[{"app":["Zed.app"]}]},{"token":"battle-net","artifacts":[{"installer":[{"manual":"Battle.net-Setup.app"}]}]}]}' ;;
   --version) echo "Homebrew 6.0.0 (fake)" ;;
   list) [ "$*" != "list --cask -1" ] || printf '%s\n' ${FAKE_BREW_CASKS:-} ;;
-  update | upgrade | cleanup | bundle | tap | trust | uninstall) ;;
+  update | upgrade | deps | cleanup | bundle | tap | trust | uninstall) ;;
   *) echo "fake brew: unsupported: $*" >&2; exit 1 ;;
 esac
 EOF2
@@ -1624,15 +1637,17 @@ t_grep "… and still does elsewhere" "$ZH/.Brewfile" 'brew "jq"'
 
 section "update brew on nix-homebrew Macs: only what nix-darwin declares"
 : >"$LOGS/ubrew.log"
-zrun "_nix_homebrew() { true }; $UPD; update brew" HOMEBREW_BUNDLE_FILE="$nix_brewfile" NIX_STORE_DIR="$TMP/store" FAKE_BREW_PREFIX="$FP"
+zrun "_nix_homebrew() { true }; $UPD; update -y brew" HOMEBREW_BUNDLE_FILE="$nix_brewfile" NIX_STORE_DIR="$TMP/store" FAKE_BREW_PREFIX="$FP"
 t_rc0 "update brew"
 t_true "no brew update (the taps are read-only)" test -z "$(grep -x 'update' "$LOGS/ubrew.log" || true)"
 t_true "no brew bundle (split Brewfiles)" test -z "$(grep '^bundle' "$LOGS/ubrew.log" || true)"
-t_grep "the outdated declared formulae are upgraded" "$LOGS/ubrew.log" "upgrade --formula bramstein/webfonttools/sfnt2woff kimi-cli"
-t_true "… and nothing else (git is Nix's now)" test -z "$(grep '^upgrade --formula.* git' "$LOGS/ubrew.log" || true)"
-t_grep "the outdated declared casks are upgraded, manual installers skipped" "$LOGS/ubrew.log" "upgrade --cask --greedy-auto-updates zed"
+t_grep "the declared formula is upgraded using its tap" "$LOGS/ubrew.log" "upgrade --no-ask --formula -- bramstein/webfonttools/sfnt2woff"
+t_grep "the other declared formula is also upgraded" "$LOGS/ubrew.log" "upgrade --no-ask --formula -- kimi-cli"
+t_true "… and nothing else (git is Nix's now)" test -z "$(grep '^upgrade .*--formula.* git' "$LOGS/ubrew.log" || true)"
+t_grep "the outdated declared casks are upgraded, manual installers skipped" "$LOGS/ubrew.log" "upgrade --no-ask --cask --greedy-auto-updates -- zed"
+t_true "no manual installer runs" test -z "$(grep '^upgrade .*battle-net' "$LOGS/ubrew.log" || true)"
 t_out "it points at update nix for newer versions" "update nix"
-zrun "_nix_homebrew() { true }; $UPD; update brew" HOMEBREW_BUNDLE_FILE="$ZH/.Brewfile" NIX_STORE_DIR="$TMP/store" FAKE_BREW_PREFIX="$FP"
+zrun "_nix_homebrew() { true }; $UPD; update -y brew" HOMEBREW_BUNDLE_FILE="$ZH/.Brewfile" NIX_STORE_DIR="$TMP/store" FAKE_BREW_PREFIX="$FP"
 t_rc1 "without nix-darwin's Brewfile it fails instead of using ~/.Brewfile"
 
 section "update brew: a failing brew outdated, or JSON it cannot read, fails the target"
@@ -1643,21 +1658,21 @@ for mac in nix-homebrew homebrew-only; do
     brew_env="_nix_homebrew() { false }" bundle="$ZH/.Brewfile" current="All casks up to date"
   fi
   : >"$LOGS/ubrew.log"
-  zrun "$brew_env; $UPD; update brew" HOMEBREW_BUNDLE_FILE="$bundle" NIX_STORE_DIR="$TMP/store" FAKE_BREW_PREFIX="$FP" FAKE_BREW_OUTDATED_RC=7
+  zrun "$brew_env; $UPD; update -y brew" HOMEBREW_BUNDLE_FILE="$bundle" NIX_STORE_DIR="$TMP/store" FAKE_BREW_PREFIX="$FP" FAKE_BREW_OUTDATED_RC=7
   t_rc1 "$mac: brew outdated exits 7 → update brew fails"
   t_no_out "… instead of reporting everything current" "$current"
-  t_out "… naming the failure" "brew outdated --cask --greedy-auto-updates exit 7"
-  t_true "… and upgrades no cask" test -z "$(grep '^upgrade --cask' "$LOGS/ubrew.log" || true)"
-  zrun "$brew_env; $UPD; update brew" HOMEBREW_BUNDLE_FILE="$bundle" NIX_STORE_DIR="$TMP/store" FAKE_BREW_PREFIX="$FP" FAKE_BREW_OUTDATED_JSON='<html>rate limited</html>'
+  t_out "… naming the failure" "brew outdated --cask exited 7"
+  t_true "… and upgrades no cask" test -z "$(grep '^upgrade .*--cask' "$LOGS/ubrew.log" || true)"
+  zrun "$brew_env; $UPD; update -y brew" HOMEBREW_BUNDLE_FILE="$bundle" NIX_STORE_DIR="$TMP/store" FAKE_BREW_PREFIX="$FP" FAKE_BREW_OUTDATED_JSON='<html>rate limited</html>'
   t_rc1 "$mac: JSON jq cannot read → update brew fails"
   t_no_out "… instead of reporting everything current" "$current"
   t_out "… naming it" "unreadable JSON"
 done
 : >"$LOGS/ubrew.log"
-zrun "_nix_homebrew() { false }; $UPD; update brew" HOMEBREW_BUNDLE_FILE="$ZH/.Brewfile" FAKE_BREW_PREFIX="$FP"
+zrun "_nix_homebrew() { false }; $UPD; update -y brew" HOMEBREW_BUNDLE_FILE="$ZH/.Brewfile" FAKE_BREW_PREFIX="$FP"
 t_rc0 "update brew on a Homebrew-only Mac"
-t_true "… runs brew update and brew bundle as before" grep -qx 'update' "$LOGS/ubrew.log"
-t_grep "… with the split Brewfiles" "$LOGS/ubrew.log" "bundle"
+t_grep "… includes outdated packages absent from the Brewfile" "$LOGS/ubrew.log" "upgrade --no-ask --formula -- git"
+t_true "… upgrades named items only" test -z "$(grep -x 'bundle' "$LOGS/ubrew.log" || true)"
 
 section "nix-guard: Homebrew and Stow steps stop where nix-darwin owns them"
 GH="$TMP/guardhome" GB="$TMP/guardbin" HMF="$TMP/store/11111111111111111111111111111111-home-manager-files"

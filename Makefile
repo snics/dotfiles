@@ -32,7 +32,7 @@ ALL_PACKAGES := $(CLI_PACKAGES) $(GUI_PACKAGES)
         lab-up lab-snapshot lab-reset lab-switch lab-bootstrap lab-verify lab-ssh lab-stop \
         stow-to-hm hm-to-stow retire-font-casks \
         host-add host-register sops-config secrets-init secrets-edit nod-secrets tailscale-authkey \
-        fleet-key deploy fleet-test cutover-test nix-test
+        fleet-key deploy fleet-test cutover-test update-test nix-test
 
 # ── Full Setup ──────────────────────────────────────────
 
@@ -550,7 +550,10 @@ fleet-test: ## Offline tests for the fleet tooling (temporary registry copy, fak
 cutover-test: ## Offline tests for the Stow ↔ Home Manager cutover and its guards (throwaway homes, fake switch)
 	@$(REPO)/zsh/.local/bin/rex-status run --app cutover-test -- bash $(REPO)/_test/cutover-test.sh
 
-nix-test: fleet-test cutover-test ## All offline fleet tests: fleet tooling, cutover, server agent scripts, Dock list sync
+update-test: ## Offline tests for the update command (throwaway home, fake tools)
+	@bash $(REPO)/_test/update-test.sh
+
+nix-test: fleet-test cutover-test update-test ## All offline fleet tests: fleet tooling, cutover, update command, server agent scripts, Dock list sync
 	@bash $(REPO)/_test/server-agents-test.sh
 	@bash $(REPO)/_test/dock-sync-test.sh
 

@@ -121,6 +121,9 @@ jobs:
       - name: Server agent tests
         run: bash _test/server-agents-test.sh
 
+      - name: Update command tests
+        run: bash _test/update-test.sh
+
   # Evaluation is platform independent: a Linux runner instantiates every darwinConfiguration.
   test-nix:
     name: Nix (flake check, format)
@@ -128,6 +131,9 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+
+      - name: Update command tests (Linux)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq zsh && bash _test/update-test.sh
 
       - uses: cachix/install-nix-action@v31
         with:
