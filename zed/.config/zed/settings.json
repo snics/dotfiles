@@ -323,8 +323,11 @@
   // External Agents (ACP)
   // =====================================================================
   "agent_servers": {
-    "gemini": {
-      "type": "registry"
+    // Google's successor of Gemini CLI; `agy` is the Antigravity CLI.
+    "antigravity": {
+      "type": "custom",
+      "command": "agy",
+      "args": ["acp"]
     },
     "cursor": {
       "type": "registry"

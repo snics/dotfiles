@@ -11,14 +11,15 @@ with pkgs;
   awscli2 # Homebrew: awscli
   cmctl
   coder
-  devspace
   flux9s
   fluxcd # Homebrew: flux
+  # Homebrew: gcloud-cli. The plugin is how kubectl signs in to GKE.
+  (google-cloud-sdk.withExtraComponents [ google-cloud-sdk.components.gke-gcloud-auth-plugin ])
+  gws # Homebrew: googleworkspace-cli
   hcloud
   istioctl
   k9s
   kind
-  kompose
   krew
   krr
   kube-bench
@@ -40,9 +41,7 @@ with pkgs;
   packer
   polaris
   popeye
-  rancher # Homebrew: rancher-cli
   rosa # Homebrew: rosa-cli
-  s3cmd
   stern
   terraform
   vault

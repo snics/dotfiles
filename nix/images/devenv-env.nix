@@ -88,8 +88,6 @@ let
       # in their own store paths via DOCKER_CLI_PLUGIN_DIRS.
       docker = pkgs.docker-client;
 
-      bfg-repo-cleaner = pkgs.bfg-repo-cleaner.override { jre = pkgs.jre_headless; };
-      dex2jar = pkgs.dex2jar.override { jre = pkgs.jre_headless; };
       ghostscript = pkgs.ghostscript_headless;
       # Keep search, text, archive, PDF, and SVG support without video thumbnails
       # or ImageMagick-backed previews.
@@ -139,9 +137,6 @@ pkgs.buildEnv {
     ) sharedPackages
     ++ (with pkgs; [
       direnv # Enabled by a Home Manager module on workstations.
-      freetds # Keg-only on workstations.
-      krb5 # Keg-only on workstations.
-      ucspi-tcp # Nixpkgs only supports Linux.
       glibcLocalesUtf8
       cacert
     ]);

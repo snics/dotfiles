@@ -91,38 +91,6 @@
         "type": "github"
       }
     },
-    "homebrew-holmesgpt": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1797682585,
-        "narHash": "sha256-5tqsvXYOOW1GGfNsiXmZ50x+nXEL9tntj83fgYdFGUs=",
-        "owner": "robusta-dev",
-        "repo": "homebrew-holmesgpt",
-        "rev": "db463ff3237a4a6afa22753e21887a192d852f16",
-        "type": "github"
-      },
-      "original": {
-        "owner": "robusta-dev",
-        "repo": "homebrew-holmesgpt",
-        "type": "github"
-      }
-    },
-    "homebrew-webfonttools": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1629306937,
-        "narHash": "sha256-LT7IOO5FMKb0qCCs9n4CZCNrKUQFaEtrrWf/yUTiMzM=",
-        "owner": "bramstein",
-        "repo": "homebrew-webfonttools",
-        "rev": "850c18b5b3d0aa0cd19b26f3d0b213c50757f93a",
-        "type": "github"
-      },
-      "original": {
-        "owner": "bramstein",
-        "repo": "homebrew-webfonttools",
-        "type": "github"
-      }
-    },
     "nix-darwin": {
       "inputs": {
         "nixpkgs": [
@@ -221,8 +189,6 @@
         "home-manager-stable": "home-manager-stable",
         "homebrew-cask": "homebrew-cask",
         "homebrew-core": "homebrew-core",
-        "homebrew-holmesgpt": "homebrew-holmesgpt",
-        "homebrew-webfonttools": "homebrew-webfonttools",
         "nix-darwin": "nix-darwin",
         "nix-darwin-stable": "nix-darwin-stable",
         "nix-homebrew": "nix-homebrew",

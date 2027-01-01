@@ -13,14 +13,11 @@
   "container"
   "dockutil"
   "krunkit"
-  "mackup"
   "mas"
-  "swift"
 
   # Host infrastructure, wireless hardware, and heavyweight desktop tools.
-  "aircrack-ng"
-  "clair"
   "ffmpeg"
+  "google-cloud-sdk"
   "imagemagick"
   "kind"
   "krr"

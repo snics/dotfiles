@@ -27,8 +27,7 @@ rustup component add \
     --toolchain nightly
 
 # Cargo tools are NOT installed here.
-#   - Everything available as a formula (cargo-watch, cargo-edit, cargo-nextest,
-#     cargo-zigbuild, cargo-binstall) lives in brew/Brewfile.20-dev-tools, so
+#   - Everything available as a formula (cargo-nextest, cargo-binstall) lives in brew/Brewfile.20-dev-tools, so
 #     `brew bundle cleanup` can account for it.
 #   - Crates with no formula are declared in _install/cargo-tools.list and
 #     installed by _install/cargo-tools.sh (`just cargo-tools`).

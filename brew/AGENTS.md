@@ -83,12 +83,12 @@ Run `<tool> --help` or `<tool> help` to check if it uses subcommands.
 Place new entries in the correct category comment block:
 
 ```
-# Package managers:  brew, npm, yarn, pnpm, pip, cargo, go, rustup, uv, mas
-# Container tools:   docker, docker-compose, podman, podman-compose, skopeo, trivy, reg
-# Kubernetes:        kubectl, k, helm, minikube, kind, istioctl, cmctl, kompose,
+# Package managers:  brew, npm, yarn, pnpm, pip, cargo, go, rustup, uv, mise, mas
+# Container tools:   docker, docker-compose, podman, podman-compose, skopeo, trivy
+# Kubernetes:        kubectl, k, helm, minikube, kind, istioctl, cmctl,
 #                    kubescape, kubeshark, polaris
-# Cloud & Infra:     aws, gcloud, hcloud, coder, oc, rancher, limactl
-# Dev tools:         git, gh, glab, dlv, op, mc
+# Cloud & Infra:     aws, gcloud, gws, hcloud, coder, oc, limactl
+# Dev tools:         git, gh, glab, dlv, op
 # IaC:               terraform, tofu
 ```
 

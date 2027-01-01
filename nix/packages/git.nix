@@ -5,7 +5,6 @@
 }:
 with pkgs;
 [
-  bfg-repo-cleaner
   delta
   gh
   git

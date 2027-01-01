@@ -46,26 +46,21 @@ To add a CLI shared with Home Manager, edit its list in [`nix/packages/`](../nix
 workstation lists, adds a few Linux tools, and filters by architecture and
 [`container-exclude.nix`](../nix/images/container-exclude.nix).
 
-Debian supplies `/bin/zsh`, `knock`, `knockd`, and `sfnt2woff`. The shared
-[`nix/pkgs/`](../nix/pkgs/) overlay builds Cifer from pinned source and uses
-checksummed Linux and macOS releases for `pkgx`, `pdfcraft-cli`, and
-`photocraft-cli`. The image uses the upstream Worktrunk 0.82.0 Linux binaries
+Debian supplies `/bin/zsh`. The shared [`nix/pkgs/`](../nix/pkgs/) overlay uses
+checksummed Linux and macOS releases for `pdfcraft-cli` and `photocraft-cli`. The image uses the upstream Worktrunk 0.82.0 Linux binaries
 to avoid the uncached Rust build's memory demand.
 
 The public image excludes Claude Code, Antigravity CLI and Zapp (licences forbid redistribution). Its unfree allowlist covers
 only Packer, Terraform, and Vault, packaged from checksummed HashiCorp BSL
-releases. Use `aws s3` or `s3cmd` for S3-compatible storage after the upstream
+releases. Use `aws s3` for S3-compatible storage after the upstream
 MinIO client was archived. Workstations replaced Gemini CLI with
 Antigravity CLI; Kimi CLI was dropped.
 
 The default `python3` is 3.13 with NumPy, and `python3.12` is also available.
-GNU binutils use the `g` prefix so Debian's toolchain can find its own linker.
 `docker compose` and `docker buildx` work through the Nix Docker client.
 Global npm installs for `developer` use `~/.local`, with executables on PATH.
-The image uses headless Ghostscript and a headless Java runtime for BFG and
-dex2jar. Yazi retains text, archive, PDF, and SVG previews and omits video
-thumbnails and ImageMagick-backed previews. Fastfetch still uses ImageMagick
-internally to render image logos.
+The image uses headless Ghostscript. Yazi retains text, archive, PDF, and SVG previews and omits video
+thumbnails and ImageMagick-backed previews.
 
 ```bash
 # Interactive shell with workspace mounted

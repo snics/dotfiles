@@ -10,10 +10,7 @@ with pkgs;
 [
   bun
   cargo-binstall
-  cargo-edit
   cargo-nextest
-  cargo-zigbuild
-  cloc
   delve
   dprint # used by git/hooks/format-staged
   go

@@ -4,7 +4,6 @@
 
 # macOS-only tools (no Linux equivalent)
 mas
-mackup
 trash
 lotyp/formulae/dockutil
 
@@ -13,7 +12,6 @@ cirruslabs/cli/tart
 libkrun/krun/krunkit
 
 # Requires hardware, VM hypervisor, or Docker daemon on host
-aircrack-ng
 lima
 qemu
 minikube
@@ -21,11 +19,9 @@ kind
 
 # No Linux bottle / build fails on Linux
 rename
-robusta-dev/holmesgpt/holmesgpt
 robusta-dev/krr/krr
 
 # Too large for standard installs (install on demand if needed)
-swift
 numpy
 imagemagick
 ffmpeg

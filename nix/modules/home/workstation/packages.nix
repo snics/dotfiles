@@ -14,7 +14,7 @@ in
     ++ import ../../../packages/ai.nix packageArgs
     ++ import ../../../packages/security.nix packageArgs;
 
-  # Homebrew installs the workstation's GUI apps.
+  # GUI apps are Homebrew casks or system packages (modules/darwin/workstation/apps.nix).
   targets.darwin = {
     copyApps.enable = false;
     linkApps.enable = false;

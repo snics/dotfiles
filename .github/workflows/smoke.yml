@@ -219,10 +219,8 @@ jobs:
             python3.12 --version
             python3 -c "import sys, numpy; assert sys.version_info[:2] == (3, 13)"
             test ! -e /opt/devenv/bin/ld
-            gld --version
             docker compose version
             docker buildx version
-            pkgx --version
             npm_probe=$(mktemp -d)
             printf "%s\n" "{\"name\":\"devenv-npm-probe\",\"version\":\"1.0.0\",\"bin\":\"cli.js\"}" > "$npm_probe/package.json"
             printf "%s\n" "#!/usr/bin/env node" "console.log(process.version)" > "$npm_probe/cli.js"

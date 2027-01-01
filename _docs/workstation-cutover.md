@@ -57,7 +57,11 @@ activation has exited.
    around it.
    **Casks that are not installed yet wait for a second switch.** `my.homebrew.deferredCasks` in
    `nix/hosts/pikachu.nix` lists them (tailscale-app, and the apps installed
-   by hand that Homebrew would adopt: ChatGPT, Dia, Navigator, PDF Expert, Pen, Wispr Flow).
+   by hand that Homebrew would adopt: ChatGPT, Dia, Insta360 Link Controller, Navigator,
+   OpenAudible, PDF Expert, Pen, WiFiman, Wispr Flow).
+   Freelens, KeepingYouAwake and Podman Desktop come from Nix and land in
+   `/Applications/Nix Apps`; gcloud comes from Nix too. The Homebrew copies stay installed until
+   they are removed by hand. Speechify has no cask and no Nix package: install it from its website.
    A new cask runs its installer during activation — tailscale-app a privileged pkg — and a
    failure there would stop the first activation after Homebrew's migration, before Home Manager.
    After the first switch went through: empty that list, commit, `just nix-switch`. If one of

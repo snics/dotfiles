@@ -1,5 +1,4 @@
 # Tap repositories for additional Homebrew formulas
-tap "bramstein/webfonttools" # Tools for working with web fonts. [Webfonttools](https://github.com/bramstein/homebrew-webfonttools)
 # NOTE: cirruslabs/cli is abandoned (Cirrus Labs joined OpenAI 2026-04; tart moved
 # to openai/tools). Kept tapped so the installed tart 2.32.1 + softnet kegs stay
 # attributable, but its tart formula no longer loads under Homebrew 7 — see the
@@ -9,12 +8,10 @@ tap "coder/coder" # Developer tools from Coder. [Coder](https://github.com/coder
 tap "derailed/popeye" # A Kubernetes cluster resource sanitizer. [Popeye](https://github.com/derailed/popeye)
 tap "dgunzy/tap" # flux9s: K9s-inspired terminal UI for Flux. [flux9s](https://github.com/dgunzy/flux9s)
 tap "fluxcd/tap" # FluxCD CLI for GitOps on Kubernetes. [Flux](https://fluxcd.io/)
-tap "goodwithtech/r" # Dockle container image linter. [Dockle](https://github.com/goodwithtech/dockle)
 tap "hashicorp/tap" # HashiCorp tools. [HashiCorp](https://developer.hashicorp.com/terraform)
 tap "kubeshark/kubeshark" # API traffic viewer for Kubernetes. [Kubeshark](https://github.com/kubeshark/homebrew-tap)
 tap "libkrun/krun" # libkrun VM stack; provides krunkit for podman on Apple Silicon. [libkrun](https://github.com/containers/libkrun)
 tap "lotyp/formulae" # Various useful Homebrew formulas. [Lotyp Formulae](https://github.com/lotyp/homebrew-formulae)
 tap "molovo/revolver" # Revolver: A simple command-line tool for rotating text. [Revolver](https://github.com/molovo/revolver)
 tap "oven-sh/bun" # Bun JavaScript runtime. [Bun](https://bun.sh/)
-tap "robusta-dev/homebrew-holmesgpt" # AI-powered Kubernetes troubleshooting. [HolmesGPT](https://github.com/robusta-dev/holmesgpt)
 tap "robusta-dev/homebrew-krr" # Kubernetes Resource Reporter. [KRR](https://github.com/robusta-dev/krr)

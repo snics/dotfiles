@@ -14,20 +14,21 @@
     "tailscale-app"
     # Installed outside Homebrew: bundle would adopt them.
     "chatgpt"
+    "insta360-link-controller"
     "navigator"
+    "openaudible"
     "pdf-expert"
     "pen"
     "thebrowsercompany-dia"
+    "wifiman"
     "wispr-flow"
   ];
 
   # App Store apps need the signed-in Apple ID that owns them (activation runs `mas install`), so
   # they are this host's, not the workstation role's.
   homebrew.masApps = {
-    Compressor = 424390742;
     "Final Cut Pro" = 424389933;
     "HP Smart" = 1474276998;
-    "Logic Pro" = 634148309;
     Loxone = 1159613409;
     Xcode = 497799835;
   };

@@ -11,6 +11,20 @@ check_user "workstation tools resolve to Nix on the login PATH" '
   done
 '
 
+check_user "apps from Nix are copied to /Applications/Nix Apps and pass the signature check" '
+  for app in Freelens KeepingYouAwake "Podman Desktop"; do
+    path="/Applications/Nix Apps/$app.app"
+    test -d "$path" && test ! -L "$path" && codesign --verify --deep "$path" || exit 1
+  done
+'
+
+check_user "gcloud, its GKE plugin, gws and mise come from Nix" '
+  for tool in gcloud gke-gcloud-auth-plugin gws mise; do
+    case "$(realpath "$(command -v "$tool")")" in /nix/store/*) ;; *) exit 1 ;; esac
+  done
+  gcloud --version && gke-gcloud-auth-plugin --version && gws --version && mise --version
+'
+
 # A fresh login, as launchd services (T3) get it: an SSH session has already run nix-darwin's
 # set-environment, so a nested `sh -l` only reorders that PATH through path_helper.
 check_fresh_login() {
@@ -48,15 +62,15 @@ check_user "zim-starship calls Nix's starship, not Homebrew's" '
 '
 
 if [[ "$HOST" == lab-workstation ]]; then
-  check_user "Homebrew installed KeepingYouAwake" '
-    brew list --cask keepingyouawake >/dev/null &&
-      test -d /Applications/KeepingYouAwake.app
+  check_user "Homebrew installed Stats" '
+    brew list --cask stats >/dev/null &&
+      test -d /Applications/Stats.app
   '
 
   check "the active Homebrew manifest has no App Store installs" '
     brewfile=$(grep -Eo "/nix/store/[a-z0-9]+-Brewfile" /run/current-system/activate | sort -u)
     test -r "$brewfile" &&
-      grep -q "^cask \"keepingyouawake\"" "$brewfile" &&
+      grep -q "^cask \"stats\"" "$brewfile" &&
       ! grep -Eq "^[[:space:]]*mas[[:space:]]" "$brewfile"
   '
 fi

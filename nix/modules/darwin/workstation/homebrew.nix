@@ -31,8 +31,6 @@ in
     taps = {
       "homebrew/homebrew-core" = inputs.homebrew-core;
       "homebrew/homebrew-cask" = inputs.homebrew-cask;
-      "bramstein/homebrew-webfonttools" = inputs.homebrew-webfonttools;
-      "robusta-dev/homebrew-holmesgpt" = inputs.homebrew-holmesgpt;
     };
 
     # Keep Homebrew after the Nix profiles in the login PATH.
@@ -70,57 +68,43 @@ in
     ];
 
     # The shared Nix list provides Claude Code and Codex. Fonts are managed
-    # through fonts.packages.
+    # through fonts.packages; a few apps come from Nix (packages/workstation-apps.nix).
     casks = lib.subtractLists config.my.homebrew.deferredCasks [
       "1password"
       "1password-cli"
       "bartender"
-      "basictex"
       "battle-net"
       "bitwarden"
-      "cardhop"
       "chatgpt"
       "cleanshot"
-      "discord"
       "docker-desktop"
       "elgato-stream-deck"
       "elgato-wave-link"
       "etcher"
       "figcraft"
       "figma"
-      "flutter"
-      "freelens"
-      "gitbutler"
       "gitkraken"
       "google-chrome"
-      "gcloud-cli"
       "gpg-suite"
-      "imageoptim"
       "kaleidoscope"
-      "keepingyouawake"
       "keka"
       "kekaexternalhelper"
       "keymapp"
-      "lens"
-      "linear"
-      "linearmouse"
       "macfuse"
       "microsoft-teams"
-      "mission-control-plus"
       "morgen"
+      "insta360-link-controller"
       "navigator"
       "obs"
       "obsidian"
       "onekey"
+      "openaudible"
       "parallels"
       "pdf-expert"
       "pdfcraft"
       "pen"
       "photocraft"
-      "podman-desktop"
       "proxyman"
-      "qmk-toolbox"
-      "rapidapi"
       "raycast"
       "reader"
       "rex-app"
@@ -134,14 +118,9 @@ in
       "t3-code@nightly"
       # The GUI variant: only it can use an exit node (decisions log "Remote access").
       "tailscale-app"
-      "the-unarchiver"
       "thebrowsercompany-dia"
-      "todoist-app"
-      "tor-browser"
       "transmit"
-      "tyme"
-      "vagrant"
-      "vlc"
+      "wifiman"
       "wispr-flow"
       "yubico-authenticator"
       "zed"

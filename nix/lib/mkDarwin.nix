@@ -16,12 +16,6 @@ let
   allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) unfree;
   overlay = import ../pkgs;
 
-  # Packages that do not build on unstable right now, taken from the stable channel instead.
-  # thc-hydra: its samba 4.25.4 fails on macOS (NixOS/nixpkgs#608367).
-  stableFallbacks = _final: _prev: {
-    inherit (inputs.nixpkgs-stable.legacyPackages.${host.system}) thc-hydra;
-  };
-
   # Fast-moving tools (AI CLIs, agent-browser) come from unstable even on stable servers.
   pkgsUnstable = import inputs.nixpkgs {
     inherit (host) system;
@@ -54,10 +48,7 @@ ch.nix-darwin.lib.darwinSystem {
     (../roles + "/${host.role}.nix")
     {
       nixpkgs.hostPlatform = host.system;
-      nixpkgs.overlays = [
-        overlay
-        stableFallbacks
-      ];
+      nixpkgs.overlays = [ overlay ];
       nixpkgs.config = { inherit allowUnfreePredicate; };
       home-manager.extraSpecialArgs = specialArgs;
     }

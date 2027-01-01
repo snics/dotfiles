@@ -309,7 +309,7 @@ Leader: **`Space`** (Vim mode)
 | `Space a t` | Cycle mode selector |
 | `Space a i` | Inline assist |
 | `Space a c` | New Claude Code thread |
-| `Space a g` | New Gemini CLI thread |
+| `Space a g` | New Antigravity thread |
 | `Space a x` | New Codex thread |
 
 ### Agent Panel
@@ -405,7 +405,6 @@ Leader: **`Space`** (Vim mode)
 | `Shift+T` | Stern multi-pod logs |
 | `v` | Helm values |
 | `Shift+K` | KRR recommendations |
-| `Shift+H` | HolmesGPT troubleshoot |
 
 ### Flux (GitOps) Plugin Shortcuts
 
@@ -417,7 +416,7 @@ Scoped to Flux resources ([derailed/k9s flux.yaml](https://github.com/derailed/k
 | `Shift+R` | GitRepository, HelmRelease, Kustomization, ImageRepository, ImageUpdateAutomation, ResourceSet, InputProvider, FluxInstance | Flux reconcile |
 | `Shift+Z` | HelmRepository, OCIRepository | Flux reconcile source |
 | `Shift+S` | HelmRelease, Kustomization | List suspended resources |
-| `Shift+F` | all | Flux trace (remapped from upstream `Shift+Q` to avoid clash with HolmesGPT) |
+| `Shift+F` | all | Flux trace (upstream uses `Shift+Q`) |
 
 ---
 

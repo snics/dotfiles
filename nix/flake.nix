@@ -39,14 +39,6 @@
       url = "github:Homebrew/homebrew-cask";
       flake = false;
     };
-    homebrew-webfonttools = {
-      url = "github:bramstein/homebrew-webfonttools";
-      flake = false;
-    };
-    homebrew-holmesgpt = {
-      url = "github:robusta-dev/homebrew-holmesgpt";
-      flake = false;
-    };
   };
 
   outputs =

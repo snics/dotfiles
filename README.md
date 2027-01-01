@@ -62,7 +62,7 @@ This setup works perfectly for developers and software architects who work with 
 - 🐳 [Docker](https://www.docker.com/) - Container management
   - Docker Compose integration
   - Lazydocker for easy management
-  - Container security tools (Trivy, Dockle)
+  - Container security tools (Trivy)
 - 🦭 [Podman](https://podman.io/) - Daemonless container engine
   - Drop-in replacement for Docker
   - Rootless containers
@@ -155,7 +155,6 @@ This setup works perfectly for developers and software architects who work with 
   - Community-driven infrastructure as code
 - 📜 [Ansible](https://www.ansible.com/) - Automation and configuration management
 - 🔒 [Trivy](https://github.com/aquasecurity/trivy) - Container security scanner
-- 🐶 [Dockle](https://github.com/goodwithtech/dockle) - Container image linter
 - 🔍 [Dive](https://github.com/wagoodman/dive) - Docker image exploration tool
   - Layer content analysis
   - Image size optimization
@@ -167,7 +166,6 @@ This setup works perfectly for developers and software architects who work with 
   - Registry management
 
 ### Productivity & Apps
-- 💾 [Mackup](https://github.com/lra/mackup) - Application settings backup and sync
 - 📓 [Obsidian](https://obsidian.md/) - Powerful knowledge base
   - Markdown-based note-taking
   - Second Brain / PARA methodology
@@ -178,17 +176,16 @@ This setup works perfectly for developers and software architects who work with 
 - 🎨 [Cursor](https://www.cursor.com/) - AI-powered code editor
 - 🌐 [Arc Browser](https://arc.net/) - Modern, feature-rich browser
 - 💬 [Raycast](https://www.raycast.com/) - Extendable launcher and productivity tool
-- 📊 [Linear](https://linear.app/) - Project management for software teams
 - 🎬 [CleanShot](https://cleanshot.com/) - Advanced screenshot and recording tool
 
 ### Additional Tools & Utilities
 The [`brew/Brewfile`](brew/Brewfile) contains 270+ additional packages including:
-- 🔒 Security tools (nmap, hydra, wireshark, gpg)
+- 🔒 Security tools (nmap, gitleaks, gpg)
 - 🎥 Media tools (ffmpeg, imagemagick, obs)
-- 🗂️ File utilities (p7zip, unarchiver, tree)
+- 🗂️ File utilities (p7zip, Keka, tree)
 - 🌐 Network tools (wget, curl, ssh)
-- 📝 Documentation tools (pandoc, texlive)
-- ⌨️ Custom keyboard firmware (QMK, Vial)
+- 📝 Documentation tools (pandoc)
+- ⌨️ Custom keyboard firmware (ZSA Keymapp and zapp)
 - And many more specialized tools...
 
 ## 🚀 Quick Start

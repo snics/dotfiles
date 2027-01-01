@@ -9,11 +9,9 @@ with pkgs;
   age
   dockutil
   gnupg
-  mackup
   mas
   openssh # Also provides ssh-copy-id.
   pass
-  pwgen
   revolver
   socat
   sops

@@ -11,9 +11,7 @@ with pkgs;
   bats
   btop
   coreutils
-  entr
   eza
-  fastfetch
   fd
   glow
   gnugrep
@@ -27,11 +25,9 @@ with pkgs;
   moreutils
   neovim
   p7zip
-  pigz
   pv
   rename
   ripgrep
-  rlwrap
   stow
   tlrc
   tree

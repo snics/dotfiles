@@ -4,6 +4,6 @@
   # are per host (nix/hosts/pikachu.nix), the role declares none.
   homebrew = {
     brews = lib.mkForce [ ];
-    casks = lib.mkForce [ "keepingyouawake" ];
+    casks = lib.mkForce [ "stats" ];
   };
 }
