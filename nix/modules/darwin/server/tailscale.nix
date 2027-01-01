@@ -39,7 +39,9 @@ let
         lib.escapeShellArg (if hasAuthKey then config.sops.secrets."tailscale/authkey".path else "")
       }
       state_dir=/var/db/dotfiles-tailscale
-      server_user=${lib.escapeShellArg host.user}
+      # Quoted by hand: ShellCheck reads a bare `admin` as a command (SC2209). The registry
+      # validates the name.
+      server_user="${host.user}"
       fleet_keys=${lib.escapeShellArg fleetKeys}
       application_firewall=/usr/libexec/ApplicationFirewall/socketfilterfw
       pfctl=/sbin/pfctl
