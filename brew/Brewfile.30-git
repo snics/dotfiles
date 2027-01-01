@@ -1,5 +1,4 @@
 # Git and version control
-brew "bfg" # BFG Repo-Cleaner: Remove large files or passwords from Git history. [BFG Repo-Cleaner](https://rtyley.github.io/bfg-repo-cleaner/)
 brew "gh" # GitHub's official command line tool. [GitHub CLI](https://cli.github.com/)
 brew "git" # Distributed revision control system. [Git](https://git-scm.com/)
 brew "git-delta" # A syntax-highlighting pager for git and diff output. [Git Delta](https://github.com/dandavison/delta)

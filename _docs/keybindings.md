@@ -8,10 +8,65 @@ Unified keyboard shortcut reference across all tools in this dotfiles setup.
 
 | Layer | Modifier | Why |
 |-------|----------|-----|
+| AeroSpace (window manager) | `Hyper+` (`Ctrl+Option+Shift+Cmd`, Caps Lock via Raycast) | No app binds all four modifiers; AeroSpace's `Alt` defaults would collide with NeoVim, Rex resize and the zsh launchers |
 | Rex (terminal + multiplexer) | `Cmd+` defaults, `Cmd+B` launcher prefix | Cmd never reaches the terminal, so nothing is taken from NeoVim, the shell or tmux |
 | Rex navigation | `Ctrl+hjkl` (no prefix) | Seamless with NeoVim via smart-splits.nvim |
 | NeoVim (editor) | `Space` leader | Standard in LazyVim/AstroNvim |
 | macOS / Raycast | `Super+` (Cmd) | Kept free, no conflicts |
+
+---
+
+## AeroSpace
+
+Tiling window manager on Nix workstations (`services.aerospace`,
+`nix/modules/darwin/workstation/aerospace.nix`). Every main-mode binding uses **Hyper** = `Ctrl+Option+Shift+Cmd`:
+Caps Lock through Raycast's Hyper Key, and a tap on its own is `Escape`. Setup and Secure Input
+caveats: `_docs/raycast-hyper-key.md`. `Hyper+.` stays unbound (macOS sysdiagnose).
+
+### Windows & Workspaces
+
+| Shortcut | Action |
+|----------|--------|
+| `Hyper+h/j/k/l` | Focus window left/down/up/right |
+| `Hyper+Arrow` | Move window left/down/up/right |
+| `Hyper+1..9` | Switch to workspace 1–9 |
+| `Hyper+Tab` | Back to the previous workspace |
+| `Hyper+m` | Move mode (below) |
+| `Hyper+;` | Service mode (below) |
+
+### Layout
+
+| Shortcut | Action |
+|----------|--------|
+| `Hyper+\` | Tile side by side (`h_tiles`) — like the `\` split elsewhere |
+| `Hyper+-` | Tile stacked (`v_tiles`) — like the `-` split elsewhere |
+| `Hyper+a` | Toggle accordion ↔ tiles (keeps the orientation) |
+| `Hyper+[` / `]` | Shrink / grow the window (`resize smart ∓50`) |
+| `Hyper+=` | Balance window sizes |
+| `Hyper+z` | Zoom: AeroSpace fullscreen toggle (not native macOS fullscreen) |
+
+### Move mode (`Hyper+m`)
+
+| Key | Action |
+|-----|--------|
+| `1..9` | Send the window to workspace 1–9, back to main mode |
+| `Shift+1..9` | Send the window and follow it, back to main mode |
+| `h/j/k/l` | Move the window (stays in move mode) |
+| `Tab` | Send the workspace to the next monitor, back to main mode |
+| `Esc` / `Enter` | Back to main mode (a Caps Lock tap is `Esc`) |
+
+### Service mode (`Hyper+;`)
+
+| Key | Action |
+|-----|--------|
+| `Esc` | Reload the config, back to main mode |
+| `r` | Reset the layout (flatten the workspace tree) |
+| `f` | Toggle floating / tiling |
+| `Backspace` | Close all other windows on the focused workspace |
+| `h/j/k/l` | Join with the neighbour left/down/up/right (nested container) |
+
+While a mode is active, its plain keys are captured system-wide — leave it with `Esc`. Hyper
+bindings pause while macOS Secure Input is on (password fields, Secure Keyboard Entry).
 
 ---
 
@@ -254,7 +309,7 @@ Leader: **`Space`** (Vim mode)
 | `Space a t` | Cycle mode selector |
 | `Space a i` | Inline assist |
 | `Space a c` | New Claude Code thread |
-| `Space a g` | New Gemini CLI thread |
+| `Space a g` | New Antigravity thread |
 | `Space a x` | New Codex thread |
 
 ### Agent Panel
@@ -350,7 +405,6 @@ Leader: **`Space`** (Vim mode)
 | `Shift+T` | Stern multi-pod logs |
 | `v` | Helm values |
 | `Shift+K` | KRR recommendations |
-| `Shift+H` | HolmesGPT troubleshoot |
 
 ### Flux (GitOps) Plugin Shortcuts
 
@@ -362,7 +416,7 @@ Scoped to Flux resources ([derailed/k9s flux.yaml](https://github.com/derailed/k
 | `Shift+R` | GitRepository, HelmRelease, Kustomization, ImageRepository, ImageUpdateAutomation, ResourceSet, InputProvider, FluxInstance | Flux reconcile |
 | `Shift+Z` | HelmRepository, OCIRepository | Flux reconcile source |
 | `Shift+S` | HelmRelease, Kustomization | List suspended resources |
-| `Shift+F` | all | Flux trace (remapped from upstream `Shift+Q` to avoid clash with HolmesGPT) |
+| `Shift+F` | all | Flux trace (upstream uses `Shift+Q`) |
 
 ---
 
@@ -490,12 +544,12 @@ Defaults plus three custom bindings; remappable via `[keybindings]` in
 These bindings use the same key across all layers. Letters map to **function**,
 not tool name (`f` = files, `g` = git, `s` = system, `k` = kubernetes).
 
-| Key | Shell (Zsh) | Rex | NeoVim | Zed |
-|-----|-------------|-------|--------|-----|
-| `hjkl` | — | `Ctrl+hjkl` navigate | `Ctrl+hjkl` navigate | `Ctrl+hjkl` navigate |
-| `\|` / `-` | — | `Cmd+D` / `Cmd+Shift+D` split | — | — |
-| `z` | — | `Cmd+Shift+Enter` zoom | `Space z` zen | `Space z` zen |
-| `f` | — | `Cmd+B f` yazi | `Space ff` find files | `Space Space` file finder |
-| `g` | `Alt+G` lazygit | `Cmd+B g` lazygit popup | `Space gg` lazygit | `Space gs` git panel |
-| `s` | `Alt+S` btop | `Cmd+B s` btop | — | — |
-| `k` | `Alt+K` k9s | `Cmd+B k` k9s | — | — |
+| Key | Shell (Zsh) | Rex | NeoVim | Zed | AeroSpace |
+|-----|-------------|-------|--------|-----|-----------|
+| `hjkl` | — | `Ctrl+hjkl` navigate | `Ctrl+hjkl` navigate | `Ctrl+hjkl` navigate | `Hyper+hjkl` focus window |
+| `\|` / `-` | — | `Cmd+D` / `Cmd+Shift+D` split | — | — | `Hyper+\` / `-` side by side / stacked |
+| `z` | — | `Cmd+Shift+Enter` zoom | `Space z` zen | `Space z` zen | `Hyper+z` fullscreen |
+| `f` | — | `Cmd+B f` yazi | `Space ff` find files | `Space Space` file finder | — |
+| `g` | `Alt+G` lazygit | `Cmd+B g` lazygit popup | `Space gg` lazygit | `Space gs` git panel | — |
+| `s` | `Alt+S` btop | `Cmd+B s` btop | — | — | — |
+| `k` | `Alt+K` k9s | `Cmd+B k` k9s | — | — | — |

@@ -1,13 +1,9 @@
 # Formulae to exclude from Linux installations (VM tests, containers).
 # One formula name per line (exact match against brew formula name in Brewfile.*).
 # Lines starting with # are comments.
-#
-# See also: docker-exclude
 
 # macOS-only tools (no Linux equivalent)
 mas
-mackup
-reattach-to-user-namespace
 trash
 lotyp/formulae/dockutil
 
@@ -16,7 +12,6 @@ cirruslabs/cli/tart
 libkrun/krun/krunkit
 
 # Requires hardware, VM hypervisor, or Docker daemon on host
-aircrack-ng
 lima
 qemu
 minikube
@@ -24,11 +19,9 @@ kind
 
 # No Linux bottle / build fails on Linux
 rename
-robusta-dev/holmesgpt/holmesgpt
 robusta-dev/krr/krr
 
 # Too large for standard installs (install on demand if needed)
-swift
 numpy
 imagemagick
 ffmpeg

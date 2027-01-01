@@ -1,4 +1,6 @@
 _mkdock() {
+  # nix-darwin Macs: the Dock is declarative (nix/modules/darwin/workstation/dock.nix).
+  bash "$HOME/.dotfiles/_lib/nix-guard.sh" macos "mkdock" || return 1
     # Start spinner
     revolver --style 'dots3' start "💻 Configuring dock..."
 

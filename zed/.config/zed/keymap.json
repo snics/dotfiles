@@ -85,7 +85,7 @@
       ],
       "space a g": [
         "agent::NewExternalAgentThread",
-        { "agent": { "custom": { "name": "gemini" } } }
+        { "agent": { "custom": { "name": "antigravity" } } }
       ],
       "space a x": [
         "agent::NewExternalAgentThread",

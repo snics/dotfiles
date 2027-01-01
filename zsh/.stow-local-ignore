@@ -1,5 +1,6 @@
-# Zsh internals (sourced by .zshrc, not symlinked)
-themes/*
-conf.d/*
-functions/*
+# Zsh internals (sourced by .zshrc, not symlinked). Anchored to the package root: a bare
+# `themes/*` also matched .config/btop/themes, so Stow skipped btop's theme links.
+^/themes
+^/conf\.d
+^/functions
 AGENTS\.md

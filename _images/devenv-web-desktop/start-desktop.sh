@@ -10,14 +10,13 @@ chmod 700 /tmp/developer-run
 mkdir -p /tmp/.ICE-unix /tmp/.X11-unix
 chmod 1777 /tmp/.ICE-unix /tmp/.X11-unix
 
-# Start system D-Bus — explicitly use /usr/bin/ to avoid Homebrew's dbus-daemon
-# which places the socket under /home/linuxbrew/... instead of /run/dbus/.
+# Start Debian's system D-Bus daemon with its socket under /run/dbus/.
 mkdir -p /run/dbus
 rm -f /run/dbus/pid
 /usr/bin/dbus-daemon --system --nofork &
 
 # Wait for system bus socket
-for i in $(seq 1 30); do
+for ((attempt = 0; attempt < 30; attempt++)); do
     [ -S /run/dbus/system_bus_socket ] && break
     sleep 0.2
 done

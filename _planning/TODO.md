@@ -61,32 +61,36 @@
 > Erst starten wenn alle obigen Items erledigt oder bewusst deferred sind.
 > Plan refined 2026-05-27: 3 sequentielle Specs statt tier-based.
 
-### Spec 1 — Foundation [DESIGN COMPLETE — Codex-reviewed]
-Spec: `docs/superpowers/specs/2026-05-27-nix-darwin-foundation-design.md`
-- [ ] Nix installieren (Determinate Systems Installer, `--determinate` flag)
-- [ ] `nix/` Skelett: `flake.nix`, `lib/mkDarwin.nix`, `hosts/{pikachu,vm-test}.nix`, `users/nico.nix`
-- [ ] `modules/darwin/{touchid,system-defaults}.nix` (homebrew DEFERRED zu Spec 2)
-- [ ] `modules/home/symlinks.nix` + tier-stubs (alle leer)
-- [ ] `modules/shared/.gitkeep` (Cross-OS Vorbereitung)
-- [ ] `formatter.aarch64-darwin` = nixfmt-rfc-style
-- [ ] Host setzt `nix.enable = false` (Determinate ownt nix.conf)
-- [ ] `just nix-{build,switch,rollback,list}` Targets in Justfile + Makefile
-- [ ] `_install/nix.sh` thin wrapper für Determinate-Installer
-- [ ] VM-Test (Tart) gegen `#vm-test` Host (headless-safe Touch-ID-Check)
-- [ ] Lokales Apply auf `#pikachu`
-- [ ] Post-Checks: Stow + Brewfile + Homebrew unangetastet
-- [ ] 24-48h Smoke-Test
+### Spec 1 — Foundation → superseded by the fleet design [IMPLEMENTED 2026-11-27, branch `feat/nix-server-migration`]
+Spec: `docs/superpowers/specs/2026-11-27-nix-fleet-mac-mini-server-design.md` ·
+Plan: `docs/superpowers/plans/2026-11-27-nix-fleet-mac-mini-server.md` ·
+Decisions: `_planning/nix-research/findings-2026-11-27.md` · Runbook: `_docs/mac-mini-server.md`
+- [x] Official NixOS installer (replaces Determinate); nix-darwin manages Nix
+- [x] Host registry `nix/hosts/hosts.toml`, roles (base/server/workstation), features, per-host overrides
+- [x] Channels: servers on 26.05 (stable), workstations on unstable; AI/config-coupled tools from unstable
+- [x] Server role: power, updates, SSH (fleet keys), login window, deploy sudo rule, Tailscale, packages, HM dotfile links, zsh without Homebrew
+- [x] Features: `t3-server` (T3 nightly service + Tailscale Serve 443), `nod` (Colima + Nod self-host, watchdog, backups), `ai-browser`
+- [x] Fleet tooling: `host-add`, `host-register`, `secrets-*`, `nod-secrets`, `tailscale-authkey`, `fleet-key`, `deploy`, `bootstrap-nix.sh`
+- [x] Lab: `_test/nix-lab.sh` (Tart, real switch over SSH + checks), `_test/nix-eval.sh` (Lima, eval + nixfmt)
+- [x] Once per fleet: fleet SSH key (`nico-macbook-5-fleet`), sops admin key (`nix/keys/admins.age`)
+- [x] `mini-m5pro-24g-01` (Mac mini M5 Pro, 24 GB, user `admin`) registered in `hosts.toml`
+- [ ] Tailscale admin console: MagicDNS, HTTPS certificates, `tag:server`, auth key (`_docs/mac-mini-server.md` §0)
+- [ ] Back up the sops admin key and the fleet key passphrase in 1Password, and verify both
+- [ ] First real Mac mini: bootstrap + sign-ins + hardware acceptance tests (`_docs/mac-mini-server.md` §6)
+- [ ] Bump the stable channel to 26.11 once nixpkgs/nix-darwin/home-manager branches exist
 
-### Spec 2 — Package Migration [PLANNED]
-- [ ] Inventur-Skript: jedes Brew gegen `nix search` prüfen
-- [ ] Nix-first Policy: nixpkgs → `home.packages`, Rest → `homebrew.{brews,casks,masApps}`
+### Spec 2 — Package Migration [IMPLEMENTED on feat/nix-server-migration, pikachu pending]
+- [x] Inventory: every Brewfile formula mapped to nixpkgs or `homebrew.brews` (W3)
+- [x] Nix-first policy: nixpkgs → `home.packages`, rest → `homebrew.{brews,casks,masApps}` (CLAUDE.md, brew/AGENTS.md)
+- [ ] pikachu: first switch (`_docs/workstation-cutover.md` §0), then the deferred casks
 - [ ] `brew/Brewfile.*` löschen, `zsh/conf.d/15-brew.zsh` Generator löschen
 - [ ] `homebrew.onActivation.cleanup` schrittweise eskalieren ("none" → "uninstall" → "zap")
 - [ ] VM-Test + lokales Apply
 
-### Spec 3 — Home Manager / Config Migration [PLANNED]
-- [ ] Configs tool-by-tool: `programs.*` wo nativ, `mkOutOfStoreSymlink` für Repo-Configs
-- [ ] macOS Settings → `system.defaults` Vollmigration (`_macOS/settings.sh` ablösen)
+### Spec 3 — Home Manager / Config Migration [IMPLEMENTED on feat/nix-server-migration, pikachu pending]
+- [x] Dotfile links via Home Manager (`my.dotfiles.links`, out-of-store links into the checkout)
+- [x] macOS settings → `system.defaults` (W1/W2); `_macOS/*.sh` refuse to run on nix-darwin Macs
+- [ ] pikachu: `just stow-to-hm` (`_docs/workstation-cutover.md`), rehearsed in the lab
 - [ ] Stow am Ende: `stow -D */` + Stow-Package aus Brewfile (bzw. Nix nach Spec 2)
 - [ ] VM-Test zwischen jeder Tool-Migration
 

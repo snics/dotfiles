@@ -1,4 +1,4 @@
 # AI coding agents and tools
-brew "gemini-cli" # Google's AI coding agent for the terminal. [Gemini CLI](https://github.com/google-gemini/gemini-cli)
+cask "antigravity-cli" # Google's terminal agent (`agy`), successor of Gemini CLI. [Antigravity CLI](https://antigravity.google)
 cask "rex-app" # Rex: terminal + multiplexer for agent work (libghostty core, persistent sessions, agent status, session restore); ships the `rex` CLI. Replaced herdr. [Rex](https://www.superlogical.com/rex)
 brew "tuicr" # GitHub-style code-review TUI for (AI-generated) diffs; migrated agavra/tap → homebrew/core. [tuicr](https://github.com/agavra/tuicr)

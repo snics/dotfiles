@@ -34,6 +34,13 @@ auth       sufficient     pam_tid.so
 EOF
 )"
 
+# nix-darwin makes it a link into /etc/static (the Nix store): writing through it would change
+# a store file behind nix-darwin's back.
+if [[ -L "$TARGET" ]]; then
+  echo "$TARGET is managed by nix-darwin (a symlink) — change nix/modules/darwin/workstation/touchid.nix instead." >&2
+  exit 1
+fi
+
 if [[ -f "$TARGET" ]] && [[ "$(cat "$TARGET")" == "$content" ]]; then
   echo "Touch ID for sudo already configured ($TARGET)."
   exit 0
