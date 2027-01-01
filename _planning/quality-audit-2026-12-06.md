@@ -44,6 +44,9 @@ uncommitted master work still conflicts in the same ten files as before.
 
 ## Needs a decision
 
+> Decisions 1–6 were answered on 2027-01-01 and are implemented (see the decisions log in
+> `nix-research/findings-2026-11-27.md`). Table 7 is still open.
+
 Ordered by how much is at stake.
 
 ### 1. `fleet-apply` accepts any old signed commit (security)
