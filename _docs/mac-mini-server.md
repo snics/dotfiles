@@ -10,9 +10,9 @@ commands marked **mini** run on the Mac mini.
 
 ## 0. Once per fleet (MacBook)
 
-1. **Tailscale admin console:** enable MagicDNS and HTTPS certificates. Prefer **tagged** minis
-   (e.g. `tag:server`): tagged devices never hit node-key expiry, and you add an `ssh` ACL rule for
-   them (the default `autogroup:self` rule does not cover tagged devices). Create a reusable,
+1. Enable MagicDNS and HTTPS certificates in the **Tailscale admin console**. Prefer tagged minis
+   (for example `tag:server`) so node keys do not expire. Give your admin devices network access
+   to TCP port 22 on that tag. OpenSSH handles login with the fleet key. Create a reusable,
    pre-approved auth key with that tag for `just tailscale-authkey`. If you enroll a mini
    interactively instead, **disable key expiry** for it in the admin console — otherwise it drops
    off the tailnet (SSH, T3, Nod) when the key expires.
@@ -31,9 +31,9 @@ commands marked **mini** run on the Mac mini.
 5. Commit and push (`git push`) — the minis pull the configuration from GitHub. Until this branch
    is merged, bootstrap and deploy track `feat/nix-server-migration`.
 
-Deploys only apply commits that are **pushed and signed** by a key in
-`nix/keys/gpg/deploy-signers.asc` (your MacBook's commit-signing key; every commit made there is
-signed). Merges done in the GitHub web UI are signed by GitHub and are refused — merge locally.
+Deploys apply **pushed, signed** commits from a key in `nix/keys/gpg/deploy-signers.asc` (your
+MacBook's commit-signing key). Merge locally because GitHub signs web UI merges with its own key.
+Once a commit is active, you can deploy that commit again or one of its descendants.
 
 ## 1. Register the host (MacBook)
 
@@ -78,11 +78,19 @@ git add -A nix .sops.yaml && git commit -m "🔒 chore(nix): secrets for <host>"
 just deploy <host> <host>.local              # first deploy over the LAN (Bonjour name or IP)
 ```
 
-`deploy` refuses unpushed commits and offers `~/.ssh/id_ed25519_fleet`. On the mini it
-fast-forwards `~/.dotfiles` (the configs it links), then runs `sudo fleet-apply <your HEAD>` — the
-only passwordless root command — in a detached tmux session (a Tailscale restart cannot kill it)
-and streams `~/Library/Logs/fleet-deploy.log`. Once the mini is on the tailnet, plain
-`just deploy <host>` works (or set `sshHost` in the registry).
+`just deploy` refuses unpushed commits and offers `~/.ssh/id_ed25519_fleet`. On the mini it
+fast-forwards `~/.dotfiles` for the linked configs. It then runs the passwordless
+`sudo fleet-apply <your HEAD>` in tmux, where the switch can finish if SSH drops.
+It streams `~/Library/Logs/fleet-deploy.log`.
+
+`fleet-apply` checks the revision in the running system's `darwin-version.json` against the
+complete history fetched from origin. A bootstrap built with a path flake has no revision.
+Its first deploy must contain the ancestry guard. After a failed switch, the next attempt
+checks the generation that actually became active. Repeating the active revision skips the
+switch when the boot profile already agrees with it.
+
+Once OpenSSH works over the tailnet, run `just deploy <host>` or set `sshHost` to the mini's
+MagicDNS name in the registry.
 
 ## 5. Sign-ins (mini, via `ssh <user>@<host>` or Screen Sharing)
 
@@ -92,7 +100,7 @@ back to a credentials file instead).
 
 | What | How |
 |---|---|
-| Tailscale (if no auth key was stored) | `sudo tailscale up` → open the URL. SSH, exit node and routes are applied automatically afterwards |
+| Tailscale (if no auth key was stored) | Run `sudo tailscale up` and open the URL. The daemon applies the exit node and routes after login. |
 | Claude Code inside T3 Code | T3 keeps one Claude home per account, each with its own login: `CLAUDE_CONFIG_DIR=~/.t3/userdata/providers/claudeAgent/<id>/home claude auth login` for each provider (`claudeAgent`, `claudeWork`; see `t3/AGENTS.md`) |
 | Codex | `codex login --device-auth` |
 | Claude Code settings / MCP servers | `bash ~/.dotfiles/_install/claude.sh` |
@@ -114,6 +122,34 @@ dns_name=$(tailscale status --json --peers=false | jq -er '.Self.DNSName | rtrim
 The first Nod start builds its images inside Colima (long, one-off); watch
 `~/Library/Logs/nod-up.log`.
 
+### OpenSSH over Tailscale
+
+The recovery daemon switches off the built-in Tailscale SSH server once port 22 on the mini's
+tailnet IPv4 address presents the macOS SSH host key. It checks sshd's listener and allowed user.
+It defers the switch if the application firewall is on, PF has block or redirect rules, or the
+checks fail. If you use custom filtering, keep access to the console or LAN until you have tested
+an OpenSSH login from an allowed tailnet peer.
+
+Read the fingerprint from the mini's console or a trusted LAN SSH session.
+
+```bash
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+```
+
+On the MacBook, an old Tailscale SSH host key may cause a host-key mismatch. After confirming
+the new fingerprint by LAN or console, remove the old entry for the name or address reported
+by SSH and reconnect.
+
+```bash
+ssh-keygen -R <name-or-address>
+ssh -o HostKeyAlgorithms=ssh-ed25519 -i ~/.ssh/id_ed25519_fleet <user>@<name-or-address>
+```
+
+Compare the displayed fingerprint with the mini before accepting it. Use the same name or
+address that `just deploy` uses.
+
+Screen access from a browser is optional and installed by hand: [UniFi Remote](unifi-remote.md).
+
 ## 6. Acceptance tests (mini)
 
 - [ ] Reboot twice (`sudo reboot`): auto-login happens, `tailscale status` online, T3 reachable from
@@ -124,7 +160,8 @@ The first Nod start builds its images inside Colima (long, one-off); watch
 - [ ] Sleep/wake (`pmset sleepnow` via SSH, wake via Wake-on-LAN or keyboard): services recover.
 - [ ] Nod sandbox: from Nod's workspace no access to LAN addresses / 169.254.169.254, internet OK.
 - [ ] Measure Colima memory under real use; lower `memory` in `nix/features/nod.nix` if possible.
-- [ ] `just deploy <host>` round trip from the MacBook over Tailscale.
+- [ ] An OpenSSH login and `just deploy <host>` over the tailnet from the MacBook. Check the
+      host key against the console and use a peer allowed to reach TCP port 22.
 - [ ] macOS minor update installed by hand: everything comes back.
 
 ## Day 2
@@ -137,18 +174,46 @@ The first Nod start builds its images inside Colima (long, one-off); watch
 | Update all inputs | `just nix-update` (MacBook: runs in the lab VM), check with `just nix-check`, then build what evaluation cannot prove: `_test/nix-lab.sh build pikachu` and `_test/nix-lab.sh switch lab-mini` + `verify`; commit, deploy |
 | Bump Nod | `nodVersion`/`nodRevision`/`hash` at the top of `nix/features/nod.nix`; `nod-up` backs up, then builds; downgrades are refused |
 | Bump T3 Code | the pin at the top of `nix/features/t3-server.nix` |
-| Roll back | on the mini: `sudo darwin-rebuild --rollback` (Nod refuses to start an older version on migrated data — restore a backup instead) |
+| Roll back | On the mini run `sudo -k /run/current-system/sw/bin/darwin-rebuild --rollback`. It prompts for the admin password. Nod refuses to start an older version on migrated data. Restore a backup to roll Nod back. |
 | Stable channel bump | when `nixpkgs-26.11-darwin`, `nix-darwin-26.11` and `release-26.11` exist: change the three `*-stable` inputs in `nix/flake.nix` |
 
 ## Troubleshooting
 
+After a rollback, run `darwin-version --configuration-revision` on the mini. The next deploy
+uses the restored commit as its base. If the restored generation predates the ancestry guard,
+use a password-protected switch to reinstall the guard before resuming automated deploys.
+If a branch rewrite removed the active commit from origin, restore that history or use a
+password-protected switch to a trusted pushed commit.
+
+```bash
+sudo -k /run/current-system/sw/bin/darwin-rebuild switch \
+  --flake 'github:snics/dotfiles/<trusted-commit>?dir=nix#<host>'
+```
+
+The Tailscale recovery job runs every minute. It resumes a stopped, logged-in node with
+its saved settings and gives a failing enrollment key 15 minutes between attempts.
+Replacing the key allows the next run to try it straight away.
+
+The Nod watchdog gives Docker up to ten minutes per run. It restarts Colima after two failed
+or timed-out VM status checks against the same LaunchAgent process. With the five-minute
+schedule, recovery starts about 25 minutes after the first watchdog run that finds Docker down.
+Allow up to five minutes for that first run, plus up to about 90 seconds to stop and restart
+Colima. If the graceful stop hangs, the watchdog force-stops the VM through Lima.
+Recovery attempts are at least 30 minutes apart. The VM and Nod still need time to start.
+
+Run `nod-backup-status` on the mini or `ssh <user>@<host> nod-backup-status` from the MacBook.
+Interactive SSH logins also warn about missing or stale backups and failed runs. Backups are due
+within 48 hours of the first activation with Nod secrets. Existing deployments with no usable
+backup and failed or interrupted runs warn immediately. The backups are under `~/Backups/nod`.
+
 | Symptom | Look at / do |
 |---|---|
 | Deploy fails at sudo | the host has not applied the server role yet — run bootstrap on it |
-| `fleet-apply` refuses the commit | push it, and make sure it is signed by a key in `nix/keys/gpg/deploy-signers.asc` (`git log --show-signature -1`) |
-| SSH over the tailnet refused | Tailscale ACL `ssh` rule for tagged devices; LAN SSH still works |
+| `fleet-apply` refuses the commit | Check the active revision, push a descendant, and verify its deploy signature with `git log --show-signature -1`. |
+| SSH over the tailnet refused | Use LAN or console access to check Remote Login, the sshd listen address, `AllowUsers`, and firewall rules. Check TCP port 22 access for the client in the tailnet's network policy. |
 | tailscaled not running after a switch | the `com.dotfiles.tailscale-prefs` daemon reloads it within a minute; `sudo launchctl bootstrap system /Library/LaunchDaemons/com.tailscale.tailscaled.plist` |
-| Nod down | `~/Library/Logs/nod-up.log`, `colima status`, `~/Library/Logs/colima-default.log`; stuck VM after a macOS update: `colima stop -f && colima start` |
+| Nod down | Check `~/Library/Logs/nod-up.log`, `colima status`, and `~/Library/Logs/colima-default.log`. |
+| Nod backup warning | Run `nod-backup-status` and read `~/Library/Logs/nod-backup.log`. Fix the failed run and confirm that the next backup finishes. |
 | T3 not reachable | `~/.local/bin/t3 service status`, `~/.t3/userdata/logs/boot-service.log`, `tailscale serve status`, `~/Library/Logs/t3-tailscale-serve.log` (the agent that publishes T3 on 443) |
 | First switch: "Unexpected files in /etc" | move the listed files to `*.before-nix-darwin` and re-run bootstrap |
 

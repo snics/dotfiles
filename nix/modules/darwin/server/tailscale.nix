@@ -10,16 +10,15 @@ let
   prefsLabel = "com.dotfiles.tailscale-prefs";
   recoverTailscaled = builtins.readFile ./tailscale-recover.sh;
   hasAuthKey = dotlib.hasSecret host "tailscale";
+  fleetKeys =
+    if config.my.server.authorizedKeys == [ ] then
+      ""
+    else
+      "/etc/ssh/nix_authorized_keys.d/${host.user}";
   runtimeInputs = [
     config.services.tailscale.package
     pkgs.coreutils
     pkgs.jq
-  ];
-  prefs = lib.escapeShellArgs [
-    "--ssh"
-    "--advertise-exit-node"
-    "--advertise-routes=${lib.concatStringsSep "," host.tailscaleRoutes}"
-    "--hostname=${host.name}"
   ];
   ready = pkgs.writeShellApplication {
     name = "tailscale-ready";
@@ -34,18 +33,20 @@ let
     inherit runtimeInputs;
     text = ''
       ${recoverTailscaled}
-      state="$(timeout 5s tailscale status --json --peers=false 2>/dev/null | jq -er .BackendState)" || exit 0
-      case "$state" in
-        Running) exec timeout 15s tailscale set ${prefs} ;;
-        ${lib.optionalString hasAuthKey ''
-          NeedsLogin)
-            authkey=${lib.escapeShellArg config.sops.secrets."tailscale/authkey".path}
-            if [[ -s "$authkey" ]]; then
-              exec timeout 30s tailscale up --timeout=20s --auth-key="file:$authkey" ${prefs}
-            fi
-            ;;
-        ''}
-      esac
+      server_name=${lib.escapeShellArg host.name}
+      server_routes=${lib.escapeShellArg (lib.concatStringsSep "," host.tailscaleRoutes)}
+      authkey=${
+        lib.escapeShellArg (if hasAuthKey then config.sops.secrets."tailscale/authkey".path else "")
+      }
+      state_dir=/var/db/dotfiles-tailscale
+      server_user=${lib.escapeShellArg host.user}
+      fleet_keys=${lib.escapeShellArg fleetKeys}
+      application_firewall=/usr/libexec/ApplicationFirewall/socketfilterfw
+      pfctl=/sbin/pfctl
+      sshd=/usr/sbin/sshd
+      ssh_keyscan=/usr/bin/ssh-keyscan
+      ssh_host_key=/etc/ssh/ssh_host_ed25519_key.pub
+      ${builtins.readFile ./tailscale-reconcile.sh}
     '';
   };
 in
@@ -62,7 +63,7 @@ in
     };
   };
 
-  # This root job survives an interrupted switch over Tailscale SSH and
+  # This root job survives an interrupted remote switch and
   # restores access even when postActivation never runs (nix-darwin #1688).
   # `command` (not ProgramArguments): nix-darwin then waits for /nix/store (wait4path). At boot
   # launchd loads daemons before the Nix volume is mounted; a raw store path fails with

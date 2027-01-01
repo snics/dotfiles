@@ -24,6 +24,11 @@ nod_backup_before_sync() {
     return 1
   fi
   nod_log "taking a pre-update backup of Nod $source_version"
+  nod_track_backup nod_backup_before_update
+}
+
+nod_backup_before_update() {
+  nod_start_tracked_backup
   nod_backup
 }
 

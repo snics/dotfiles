@@ -54,14 +54,15 @@ check_user "Nod watchdog receives the pinned source and the Colima LaunchAgent l
   source_tree=${source_tree%% *}
   test "$(shasum -a 256 "$source_tree/deployment/self-host/compose.yaml" | cut -d " " -f 1)" = 0ad6af9afef0bce74e92db654025c3f191c624819b6e7320fbf26a82086687a0
 '
-check_user "Nod watchdog can resolve Colima with its LaunchAgent PATH" '
+check_user "Nod watchdog can resolve Colima and Lima with its LaunchAgent PATH" '
   agents="$HOME/Library/LaunchAgents"
   colima_job="$agents/org.nix-community.home.colima-default.plist"
   watchdog="$agents/com.dotfiles.nod-up.plist"
   colima_path=$(plutil -extract EnvironmentVariables.PATH raw -expect string -o - "$colima_job") || exit 1
   watchdog_path=$(plutil -extract EnvironmentVariables.PATH raw -expect string -o - "$watchdog") || exit 1
   colima=$(PATH="$colima_path" command -v colima) &&
-    test "$colima" = "$(PATH="$watchdog_path" command -v colima)"
+    test "$colima" = "$(PATH="$watchdog_path" command -v colima)" &&
+    PATH="$watchdog_path" command -v limactl
 '
 check_user "Nod watchdog and backup LaunchAgents are loaded" '
   domain="gui/$(id -u)"
@@ -85,4 +86,10 @@ check_user "Lab has no Nod .env or dangling secret link" '
   done
 '
 
+check_user "Nod backup status is quiet at SSH login before secrets are configured" '
+  command -v nod-backup-status &&
+    [ "$(nod-backup-status)" = "Nod backup is waiting for configuration." ] &&
+    [ -z "$(nod-backup-status --warn-only 2>&1)" ] &&
+    grep -q "nod-backup-status --warn-only" /etc/zshrc
+'
 skip "Nod source sync, build, Colima and service recovery, Tailscale Serve and backups" "The lab has no Nod secrets and Tart lacks nested virtualization"

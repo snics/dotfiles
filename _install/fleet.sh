@@ -445,8 +445,8 @@ if [ "$(git rev-parse HEAD)" != "$3" ]; then
   echo "WARNING: $1 is at $(git rev-parse --short HEAD), not $(echo "$3" | cut -c1-12) ($4) — the system is switched to $3 regardless" >&2
 fi
 # fleet-apply (root, the only passwordless sudo command) switches to exactly this signed,
-# pushed commit from a root-owned clone. It may restart tailscaled, and with Tailscale SSH
-# this very session lives inside it: run it in a detached tmux session so a dropped
+# pushed commit from a root-owned clone. It may restart tailscaled, which
+# can drop this session: run it in a detached tmux session so a dropped
 # connection cannot kill it, and stream its log. Log: ~/Library/Logs/fleet-deploy.log.
 log="$HOME/Library/Logs/fleet-deploy.log"
 status="$log.status"
@@ -511,7 +511,8 @@ cmd_deploy() {
   set -e
   [ "$rc" -eq 0 ] || die "deploy of $host failed (exit $rc). If the connection dropped, the switch keeps" \
     "running on $host — see ~/Library/Logs/fleet-deploy.log there. fleet-apply refuses commits that are" \
-    "not pushed or not signed by a key in nix/keys/gpg/deploy-signers.asc. If sudo wanted a password," \
+    "not pushed, not signed by a key in nix/keys/gpg/deploy-signers.asc, or not a descendant of the commit" \
+    "that runs there (roll back on the host: sudo darwin-rebuild --rollback). If sudo wanted a password," \
     "the host has not applied the server role yet — run bootstrap-nix.sh on it first."
 }
 

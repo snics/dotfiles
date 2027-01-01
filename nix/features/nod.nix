@@ -25,7 +25,17 @@ let
   nodDir = ".local/share/nod";
   composeDir = "${nodDir}/src/deployment/self-host";
   logDir = "${homeDirectory}/Library/Logs";
+  backupWatch = "${homeDirectory}/${nodDir}/backup-watch-since";
+  deployedMarker = "${homeDirectory}/${nodDir}/build-version";
   scripts = ./nod;
+
+  backupStatus = pkgs.writeShellApplication {
+    name = "nod-backup-status";
+    runtimeInputs = [ pkgs.coreutils ];
+    text = ''
+      exec ${lib.getExe pkgs.bash} "${scripts}/nod-backup-status.sh" "$@"
+    '';
+  };
 
   colima = pkgsUnstable.colima;
   # The nixpkgs Docker CLI wrapper discovers these plugins even outside a login shell.
@@ -38,6 +48,8 @@ let
       pkgs.bash
       pkgs.coreutils
       colima
+      # Use the same Lima as Colima's wrapper when the guest will not shut down.
+      pkgsUnstable.lima-full
       docker
       pkgs.flock
       pkgs.curl
@@ -63,6 +75,13 @@ let
   };
 in
 {
+  environment.systemPackages = [ backupStatus ];
+  programs.zsh.interactiveShellInit = ''
+    if [[ -o login && -n "''${SSH_TTY:-}" && "$USER" == ${lib.escapeShellArg host.user} ]]; then
+      ${lib.getExe backupStatus} --warn-only || true
+    fi
+  '';
+
   sops.secrets.nod-env = lib.mkIf hasNodSecret {
     sopsFile = dotlib.secretFile host "nod";
     key = "env";
@@ -137,6 +156,11 @@ in
                 ]
               )
             }
+            ${lib.optionalString hasNodSecret ''
+              if [[ ! -e ${lib.escapeShellArg backupWatch} && ! -s ${lib.escapeShellArg deployedMarker} ]]; then
+                run touch ${lib.escapeShellArg backupWatch}
+              fi
+            ''}
           )
         '';
 

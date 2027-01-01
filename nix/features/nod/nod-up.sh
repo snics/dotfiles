@@ -20,8 +20,21 @@ claim_recovery() {
   nod_write_marker "$marker" "$now"
 }
 
+colima_instance() {
+  local job
+  job=$(timeout --kill-after=1s 5s launchctl print "gui/$UID/$1" 2>/dev/null) || return 1
+  awk '/^[[:blank:]]*pid = [0-9]+$/ { pid = $3; exit } END { print (pid ? pid : "idle") }' <<<"$job"
+}
+
 recover_colima() {
-  local label=$1 status code=0
+  local label=$1 before=$2 instance status code=0
+  instance=$(colima_instance "$label") || instance=""
+  if [[ -z "$instance" || "$instance" != "$before" ]]; then
+    rm -f -- "$colima_failure"
+    nod_log "Colima's LaunchAgent changed during the Docker wait; checking again on the next run"
+    return
+  fi
+
   status=$(COLIMA_HOME="$HOME/.colima" timeout --kill-after=1s 15s colima status default 2>&1) || code=$?
   case "$code" in
     0)
@@ -30,6 +43,7 @@ recover_colima() {
       return
       ;;
     1) nod_log "Colima VM status failed: $status" >&2 ;;
+    124|137) nod_log "Colima VM status timed out" >&2 ;;
     *)
       rm -f -- "$colima_failure"
       nod_log "could not determine Colima's VM status (exit $code): $status" >&2
@@ -37,23 +51,45 @@ recover_colima() {
       ;;
   esac
 
-  if [[ ! -f "$colima_failure" ]]; then
-    touch "$colima_failure"
+  if [[ ! -f "$colima_failure" || $(<"$colima_failure") != "$instance" ]]; then
+    nod_write_marker "$colima_failure" "$instance"
     nod_log "will restart Colima if its VM is still unhealthy on the next watchdog run"
+    return
+  fi
+  if [[ $(colima_instance "$label") != "$instance" ]]; then
+    rm -f -- "$colima_failure"
     return
   fi
   claim_recovery "$nod_dir/last-colima-restart" 1800 "Colima agent restart" || return
   rm -f -- "$colima_failure"
   nod_log "restarting Colima's LaunchAgent after two consecutive failed VM status checks"
-  if ! timeout --kill-after=1s 30s launchctl kickstart -k "gui/$UID/$label"; then
+  if ! COLIMA_HOME="$HOME/.colima" timeout --kill-after=1s 30s colima stop default; then
+    nod_log "Colima did not stop gracefully; forcing the VM to stop" >&2
+    # Colima 0.10.3 still queries the guest before reaching Lima even with --force.
+    if ! LIMA_HOME="$HOME/.colima/_lima" timeout --kill-after=1s 30s limactl stop --force colima; then
+      nod_log "could not force Colima to stop" >&2
+    fi
+  fi
+  local -a kickstart=(kickstart)
+  local after_stop
+  after_stop=$(colima_instance "$label") || after_stop=""
+  if [[ "$after_stop" == "$instance" && "$instance" != idle ]]; then
+    kickstart+=(-k)
+  elif [[ -n "$after_stop" && "$after_stop" != idle ]]; then
+    nod_log "launchd already started a new Colima process"
+    return
+  fi
+  if ! timeout --kill-after=1s 30s launchctl "${kickstart[@]}" "gui/$UID/$label"; then
     nod_log "could not kickstart Colima's LaunchAgent ($label)" >&2
   fi
 }
 
+nod_require_secrets
 nod_begin -n
 colima_failure="$nod_dir/colima-status-failed"
+starting_instance=$(colima_instance "$4") || starting_instance=""
 if ! nod_wait_for_docker; then
-  recover_colima "$4"
+  recover_colima "$4" "$starting_instance"
   exit 1
 fi
 rm -f -- "$colima_failure"

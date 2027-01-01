@@ -22,6 +22,12 @@ if [[ "$HOST" == lab-mini ]]; then
         jq -e ".BackendState == \"NeedsLogin\"" >/dev/null &&
       ! tailscale-ready
   '
+  check_user "Tailscale SSH is disabled in the lab profile" '
+    set -o pipefail
+    sudo /run/current-system/sw/bin/tailscale debug prefs |
+      jq -e "type == \"object\" and .RunSSH != true" >/dev/null
+  '
+  skip "OpenSSH login from a tailnet peer and recovery from Stopped" "The lab is logged out of Tailscale"
   check "tailscale-prefs exits successfully while logged out" '
     set -o pipefail
     for attempt in $(seq 1 15); do

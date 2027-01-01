@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 nod_dir="$HOME/.local/share/nod"
 compose_dir="$nod_dir/src/deployment/self-host"
+backup_root="$HOME/Backups/nod"
 # The launch agents use these paths for their shared deployment state.
 # shellcheck disable=SC2034
 readonly source_marker="$nod_dir/source-version" \
@@ -11,13 +12,15 @@ nod_log() {
   printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*"
 }
 
-nod_begin() {
+nod_require_secrets() {
   umask 077
   if [[ ! -f "$nod_dir/env/.env" || ! -r "$nod_dir/env/.env" ]]; then
     nod_log "waiting for secrets"
     exit 0
   fi
+}
 
+nod_begin() {
   # Holding this descriptor prevents a backup, source sync, and watchdog run from overlapping.
   exec 9>>"$nod_dir/.lock"
   local status=0
@@ -68,10 +71,55 @@ nod_write_marker() {
   mv -T -- "$path.tmp" "$path"
 }
 
+nod_usable_backup() {
+  local backup=$1 file size
+  [[ -d "$backup" && ! -L "$backup" ]] || return 1
+  for file in complete .env source-commit postgres.dump server-data.tar.gz \
+    workspace-data.tar.gz workspace-tools.tar.gz browser-data.tar.gz; do
+    [[ -f "$backup/$file" && -s "$backup/$file" && ! -L "$backup/$file" ]] || return 1
+  done
+  [[ $(<"$backup/complete") == nod-self-host-backup-v1 &&
+    $(<"$backup/source-commit") =~ ^[0-9a-f]{40}$ &&
+    $(head -c 5 -- "$backup/postgres.dump") == PGDMP ]] || return 1
+  size=$(stat -c %s -- "$backup/postgres.dump") && ((size > 5)) || return 1
+  # Older snapshots have the upstream completion marker but no recorded size.
+  [[ ! -e "$backup/dump-size" || $(<"$backup/dump-size") == "$size" ]]
+}
+
+# Track nightly and pre-update attempts, including failures before Docker is available.
+nod_track_backup() (
+  local backup_started=false
+  trap 'nod_finish_backup "$?"' EXIT
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  "$@"
+)
+
+nod_start_tracked_backup() {
+  # The caller holds the Nod lock. A dead PID leaves evidence of an interrupted run.
+  nod_write_marker "$nod_dir/backup-running" "${BASHPID:-$$}"
+  backup_started=true
+}
+
+nod_finish_backup() {
+  local result=failed tmp
+  if [[ "$1" == 0 ]]; then
+    result=ok
+  fi
+  # A nightly run can time out on the lock while a pre-update backup is still running.
+  tmp=$(mktemp "$nod_dir/.backup-result.XXXXXX")
+  printf '%s\n' "$result" >"$tmp"
+  mv -T -- "$tmp" "$nod_dir/backup-last-result"
+  if [[ "$backup_started" == true ]]; then
+    rm -f -- "$nod_dir/backup-running"
+  fi
+}
+
 # Run under the caller's lock. The subshell keeps staging cleanup local to the backup.
 nod_backup() (
   export LC_ALL=C
-  local backup_root="$HOME/Backups/nod" destination staging path usage size available required index=0
+  local destination staging path usage size available required index=0
   local -a backups=()
   mkdir -p "$backup_root"
 
@@ -91,8 +139,7 @@ nod_backup() (
 
   # Timestamp names sort oldest first. Count only successfully published backups.
   for path in "$backup_root"/*; do
-    if [[ -d "$path" && ! -L "$path" && ${path##*/} =~ ^[0-9]{8}T[0-9]{6}Z$ &&
-      -f "$path/complete" && $(<"$path/complete") == nod-self-host-backup-v1 ]]; then
+    if [[ ${path##*/} =~ ^[0-9]{8}T[0-9]{6}Z$ ]] && nod_usable_backup "$path"; then
       backups+=("$path")
     fi
   done
@@ -135,10 +182,18 @@ nod_backup() (
   trap 'exit 143' TERM
   nod_log "backing up Nod to $destination"
   if ! timeout --verbose --kill-after=2m 4h /bin/sh backup.sh "$staging/backup" ||
-    [[ ! -f "$staging/backup/complete" || $(<"$staging/backup/complete") != nod-self-host-backup-v1 ]]; then
+    ! nod_usable_backup "$staging/backup"; then
     nod_log "backup failed before completion" >&2
     return 1
   fi
+  # Read the entire custom-format dump using the same PostgreSQL version that wrote it.
+  if ! timeout --kill-after=5s 15m docker compose --file compose.yaml --env-file .env \
+    exec -T postgres pg_restore --file=/dev/null <"$staging/backup/postgres.dump"; then
+    nod_log "could not read the completed PostgreSQL dump" >&2
+    return 1
+  fi
+  size=$(stat -c %s -- "$staging/backup/postgres.dump")
+  nod_write_marker "$staging/backup/dump-size" "$size"
   mv -T -- "$staging/backup" "$destination"
 
   # Keep the new backup and the six newest remaining snapshots, even if the clock moved back.

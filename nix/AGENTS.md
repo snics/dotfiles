@@ -32,9 +32,11 @@ Decisions and research: `_planning/nix-research/findings-2026-11-27.md`.
   master-only options there. (`packages/workstation-*.nix` and the workstation features only
   ever evaluate on unstable.)
 - **Servers only run pushed, signed commits.** `just deploy` runs `sudo fleet-apply <commit>`,
-  which refuses a commit that is not on a remote branch or not signed by a key in
-  `keys/gpg/deploy-signers.asc`. Merge locally: a merge made in the GitHub UI is signed by
-  GitHub and refused.
+  which checks for a commit on origin signed by a key in `keys/gpg/deploy-signers.asc`. It
+  accepts the running generation's revision or a descendant. Keep
+  `modules/darwin/server/fleet-apply.sh` in the source tree so new path-flake installs can
+  recognize a guarded first deploy. Merge locally because GitHub signs web UI merges with
+  its own key. Rollbacks require password-protected `sudo darwin-rebuild --rollback`.
 - **Nix never reads outside `nix/`.** Path flakes copy only this directory. Point at the checkout at
   runtime with `config.my.dotfiles.path` (absolute string, default `~/.dotfiles`).
 - **Add, don't register.** New module → new file in the role directory. New feature → new

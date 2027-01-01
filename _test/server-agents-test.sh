@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Offline tests for the server agent scripts on macOS. Requires GNU coreutils
-# (on Homebrew, timeout and gmv) and uses disposable homes and a fake T3 archive.
+# and jq. Uses disposable homes and local command stubs.
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -16,8 +16,10 @@ write_stub() {
 
 coreutilsDir="$testDir/coreutils"
 mkdir "$coreutilsDir"
-mvExe="$(command -v gmv || command -v mv)"
-ln -s "$mvExe" "$coreutilsDir/mv"
+for utility in mv date sha256sum stat touch; do
+  utilityPath="$(command -v "g$utility" || command -v "$utility")"
+  ln -s "$utilityPath" "$coreutilsDir/$utility"
+done
 testPath="$coreutilsDir:$PATH"
 
 test_recovery() (
@@ -71,6 +73,133 @@ test_recovery() (
   responses=(unloaded unloaded unloaded unloaded unloaded running)
   run_recovery 2>"$testDir/recovery-error"
   [[ ! -s "$testDir/recovery-error" ]] || fail 'concurrent bootstrap reports a spurious error'
+)
+
+setup_tailscale_prefs() {
+  testHome="$testDir/tailscale $1"
+  stubs="$testHome/bin"
+  export TEST_TS_STATE=Running TEST_TS_SSH=true TEST_TS_LOG="$testHome/calls" TEST_NOW=1700000000
+  mkdir -p "$stubs"
+  : >"$TEST_TS_LOG"
+  printf 'ssh-ed25519 test-host-key\n' >"$testHome/host-key"
+  printf 'ssh-ed25519 test-fleet-key\n' >"$testHome/fleet-key"
+  write_stub "$stubs/tailscale" <<'EOF'
+case "$*" in
+  'status --json --peers=false')
+    printf '{"BackendState":"%s","TailscaleIPs":["100.64.0.12"]}\n' "$TEST_TS_STATE" ;;
+  'debug prefs') printf '{"RunSSH":%s}\n' "$TEST_TS_SSH" ;;
+  *)
+    printf '%s\n' "$*" >>"$TEST_TS_LOG"
+    case "$1" in
+      set) ;;
+      up) exit "${TEST_TS_UP_EXIT:-0}" ;;
+      *) exit 99 ;;
+    esac
+    ;;
+esac
+EOF
+  write_stub "$stubs/application-firewall" <<'EOF'
+[[ "$*" == --getglobalstate ]]
+printf 'Firewall state (State = %s)\n' "${TEST_APPLICATION_FIREWALL:-0}"
+EOF
+  write_stub "$stubs/pfctl" <<'EOF'
+case "$*" in
+  -si) printf 'Status: %s\n' "${TEST_PF_STATE:-Disabled}" ;;
+  -sr | '-a * -sr') printf '%s\n' "${TEST_PF_RULE:-}" ;;
+  -sn | '-a * -sn') printf '%s\n' "${TEST_PF_REDIRECT:-}" ;;
+  *) exit 99 ;;
+esac
+EOF
+  write_stub "$stubs/sshd" <<'EOF'
+[[ "$*" == '-T -C user=admin,host=100.64.0.12,addr=100.64.0.12,laddr=100.64.0.12,lport=22' ]]
+printf 'ListenAddress %s:22\n' "${TEST_LISTEN_ADDR:-0.0.0.0}"
+printf 'AllowUsers %s\n' "${TEST_SSH_USER:-admin}"
+printf '%s\n' 'permitrootlogin no' 'pubkeyauthentication yes' 'kbdinteractiveauthentication no'
+printf 'passwordauthentication %s\n' "${TEST_PASSWORD_AUTH:-no}"
+printf 'AuthorizedKeysCommand %s\n' "${TEST_KEY_COMMAND:-/bin/cat /etc/ssh/nix_authorized_keys.d/%u}"
+if [[ -n "${TEST_DENY_USER:-}" ]]; then printf 'DenyUsers %s\n' "$TEST_DENY_USER"; fi
+EOF
+  write_stub "$stubs/ssh-keyscan" <<'EOF'
+[[ "$*" == '-4 -T 4 -t ed25519 100.64.0.12' ]]
+printf '100.64.0.12 ssh-ed25519 %s\n' "${TEST_SSH_HOST_KEY:-test-host-key}"
+exit "${TEST_KEYSCAN_EXIT:-0}"
+EOF
+  write_stub "$stubs/timeout" <<'EOF'
+while [[ "$1" == --* ]]; do shift; done
+shift
+exec "$@"
+EOF
+  write_stub "$stubs/date" <<'EOF'
+[[ "$*" == +%s ]]
+printf '%s\n' "$TEST_NOW"
+EOF
+}
+
+run_reconcile() {
+  PATH="$stubs:$testPath" server_name=lab-mini server_routes="" server_user=admin \
+    fleet_keys="${TEST_FLEET_KEYS-$testHome/fleet-key}" authkey="$testHome/authkey" state_dir="$testHome/state" \
+    application_firewall="$stubs/application-firewall" \
+    pfctl="$stubs/pfctl" sshd="$stubs/sshd" ssh_keyscan="$stubs/ssh-keyscan" ssh_host_key="$testHome/host-key" \
+    "$BASH" -euo pipefail "$repo/nix/modules/darwin/server/tailscale-reconcile.sh" 2>"$testHome/error"
+}
+
+test_tailscale_ssh() (
+  setup_tailscale_prefs ssh
+  managed='set --advertise-exit-node --advertise-routes= --hostname=lab-mini'
+  run_reconcile
+  expect "$managed"$'\nset --ssh=false' "$(<"$TEST_TS_LOG")" 'disable interception after seeing the OpenSSH key on the tailnet IP'
+
+  : >"$TEST_TS_LOG"
+  TEST_TS_SSH=false run_reconcile
+  expect "$managed" "$(<"$TEST_TS_LOG")" 'ordinary SSH needs no further change'
+
+  # Never disable interception when the route could hit a filter or the wrong SSH listener.
+  check_deferred() {
+    : >"$TEST_TS_LOG"
+    "$@" || fail 'deferring the cutover should not fail reconciliation'
+    expect "$managed" "$(<"$TEST_TS_LOG")" 'unsafe cutover leaves the SSH preference intact'
+    grep -q 'Keeping Tailscale SSH enabled' "$testHome/error" || fail 'deferring the cutover gives a reason'
+  }
+  TEST_PF_STATE=Enabled TEST_PF_RULE='block drop in on utun4' check_deferred run_reconcile
+  TEST_PF_STATE=Enabled TEST_PF_REDIRECT='rdr on utun4 inet proto tcp to any port 22' check_deferred run_reconcile
+  TEST_APPLICATION_FIREWALL=1 check_deferred run_reconcile
+  TEST_LISTEN_ADDR=192.168.1.12 check_deferred run_reconcile
+  TEST_SSH_USER=other check_deferred run_reconcile
+  TEST_DENY_USER="admin" check_deferred run_reconcile
+  TEST_KEY_COMMAND="/bin/false" check_deferred run_reconcile
+  TEST_SSH_HOST_KEY=other-key check_deferred run_reconcile
+  TEST_KEYSCAN_EXIT=1 check_deferred run_reconcile
+  TEST_FLEET_KEYS="$testHome/missing-key" check_deferred run_reconcile
+  TEST_FLEET_KEYS="" check_deferred run_reconcile
+  : >"$TEST_TS_LOG"
+  TEST_FLEET_KEYS="" TEST_PASSWORD_AUTH=yes run_reconcile
+  expect "$managed"$'\nset --ssh=false' "$(<"$TEST_TS_LOG")" 'unprovisioned fleet keys can use the existing password login'
+)
+
+test_tailscale_stopped() (
+  setup_tailscale_prefs stopped
+  TEST_TS_STATE=Stopped run_reconcile
+  expect up "$(<"$TEST_TS_LOG")" 'resuming a stopped node uses flagless up to retain preferences'
+)
+
+test_tailscale_join() (
+  setup_tailscale_prefs join
+  export TEST_TS_STATE=NeedsLogin TEST_TS_UP_EXIT=1
+  run_reconcile
+  expect '' "$(<"$TEST_TS_LOG")" 'a host with no key waits for interactive login'
+  printf 'test-key-1\n' >"$testHome/authkey"
+  if run_reconcile; then fail 'the failed enrollment should reach launchd'; fi
+  expect "up --timeout=20s --auth-key=file:$testHome/authkey --advertise-exit-node --advertise-routes= --hostname=lab-mini" \
+    "$(<"$TEST_TS_LOG")" 'a new join advertises routes without enabling Tailscale SSH'
+  TEST_NOW=$((TEST_NOW + 899))
+  run_reconcile
+  expect 1 "$(awk 'END {print NR}' "$TEST_TS_LOG")" 'the same failing key is not retried during backoff'
+  TEST_NOW=$((TEST_NOW + 1))
+  if run_reconcile; then fail 'enrollment should retry when backoff expires'; fi
+  expect 2 "$(awk 'END {print NR}' "$TEST_TS_LOG")" 'enrollment retries after 15 minutes'
+  printf 'test-key-2\n' >"$testHome/authkey"
+  TEST_TS_UP_EXIT=0 run_reconcile
+  expect 3 "$(awk 'END {print NR}' "$TEST_TS_LOG")" 'a replaced key is tried immediately'
 )
 
 test_t3() (
@@ -258,20 +387,26 @@ setup_nod() {
   printf '%s\n' "$tag" >"$nod/build-version"
 
   write_stub "$stubs/flock" <<'EOF'
-case "$*" in '-E 75 -n 9'|'-E 75 -w 600 9') exit 0 ;; *) exit 99 ;; esac
+case "$*" in
+  '-E 75 -n 9') ;;
+  '-E 75 -w 600 9') exit "${TEST_BACKUP_LOCK_EXIT:-0}" ;;
+  *) exit 99 ;;
+esac
 EOF
   write_stub "$stubs/timeout" <<'EOF'
 while [[ "$1" == --* ]]; do shift; done
+if [[ -n "${TEST_TIMEOUTS:-}" ]]; then printf '%s\n' "$*" >>"$TEST_TIMEOUTS"; fi
 # Simulate the whole bounded Docker wait without sleeping or touching the host.
 [[ "$1 $2" != '594s bash' ]] || exit 124
 shift
 exec "$@"
 EOF
+  export TEST_DATE="$coreutilsDir/date"
   write_stub "$stubs/date" <<'EOF'
 case "$*" in
   '+%s') printf '%s\n' "$TEST_NOW" ;;
   '-u +%Y%m%dT%H%M%SZ') printf '%s\n' "$TEST_BACKUP_STAMP" ;;
-  *) exec /bin/date "$@" ;;
+  *) exec "$TEST_DATE" "$@" ;;
 esac
 EOF
 }
@@ -280,27 +415,54 @@ test_nod_up() (
   setup_nod watchdog
   log="$testHome/nod-up.log"
   export TEST_NOW=1700000000 TEST_DOCKER_STATE=down TEST_COLIMA_STATE=down TEST_KICKSTART_EXIT=1
+  export TEST_COLIMA_PID="$testHome/colima-pid" TEST_TIMEOUTS="$testHome/timeouts"
+  export TEST_STOP_EXIT=124 TEST_FORCE_STOP_EXIT=1
   export TEST_UP_MODE=healthy TEST_PS="$testHome/ps.json" TEST_RESTARTED="$testHome/restarted"
   export TEST_DOCKER_CALLS="$testHome/docker-calls" TEST_LAUNCH_CALLS="$testHome/launchctl-calls"
-  touch "$TEST_DOCKER_CALLS" "$TEST_LAUNCH_CALLS" "$TEST_PS"
+  touch "$TEST_DOCKER_CALLS" "$TEST_LAUNCH_CALLS" "$TEST_PS" "$TEST_TIMEOUTS"
+  printf '42\n' >"$TEST_COLIMA_PID"
   write_stub "$stubs/colima" <<'EOF'
-[[ "$*" == 'status default' && "$COLIMA_HOME" == "$HOME/.colima" ]]
-case "$TEST_COLIMA_STATE" in
-  up) exit 0 ;;
-  down) echo 'colima is not running' >&2; exit 1 ;;
-  unknown) exit 124 ;;
+[[ "$COLIMA_HOME" == "$HOME/.colima" ]]
+case "$*" in
+  'status default')
+    case "$TEST_COLIMA_STATE" in
+      up) exit 0 ;;
+      down) echo 'colima is not running' >&2; exit 1 ;;
+      timeout) exit 124 ;;
+      kill-timeout) exit 137 ;;
+      unknown) exit 125 ;;
+      *) exit 99 ;;
+    esac
+    ;;
+  'stop default')
+    if [[ -n "${TEST_PID_AFTER_STOP:-}" ]]; then printf '%s\n' "$TEST_PID_AFTER_STOP" >"$TEST_COLIMA_PID"; fi
+    exit "$TEST_STOP_EXIT"
+    ;;
   *) exit 99 ;;
 esac
 EOF
+  write_stub "$stubs/limactl" <<'EOF'
+[[ "$*" == 'stop --force colima' && "$LIMA_HOME" == "$HOME/.colima/_lima" ]]
+exit "$TEST_FORCE_STOP_EXIT"
+EOF
   write_stub "$stubs/launchctl" <<'EOF'
-[[ "$*" == "kickstart -k gui/$UID/org.nix-community.home.colima-default" ]]
-printf '%s\n' "$*" >>"$TEST_LAUNCH_CALLS"
-exit "$TEST_KICKSTART_EXIT"
+case "$*" in
+  "print gui/$UID/org.nix-community.home.colima-default")
+    printf '    pid = %s\n' "$(<"$TEST_COLIMA_PID")" ;;
+  "kickstart -k gui/$UID/org.nix-community.home.colima-default")
+    printf '%s\n' "$*" >>"$TEST_LAUNCH_CALLS"
+    exit "$TEST_KICKSTART_EXIT"
+    ;;
+  *) exit 99 ;;
+esac
 EOF
   write_stub "$stubs/docker" <<'EOF'
 [[ "$DOCKER_HOST" == "unix://$HOME/.colima/default/docker.sock" ]]
 case "$*" in
-  info) [[ "$TEST_DOCKER_STATE" == up ]] ;;
+  info)
+    if [[ -n "${TEST_PID_DURING_WAIT:-}" ]]; then printf '%s\n' "$TEST_PID_DURING_WAIT" >"$TEST_COLIMA_PID"; fi
+    [[ "$TEST_DOCKER_STATE" == up ]]
+    ;;
   'image inspect nod-server:local') ;;
   'image prune -f'|'builder prune -f --filter until=168h') ;;
   'compose --file compose.yaml --env-file .env --env-file '*)
@@ -340,13 +502,23 @@ EOF
   TEST_COLIMA_STATE=up expect_up_failure 'Docker still unavailable with Colima running'
   [[ ! -f "$nod/colima-status-failed" ]] || fail 'running Colima clears the failure streak'
   expect_up_failure 'one failed Colima status after a running status must stand alone'
-  TEST_COLIMA_STATE=unknown expect_up_failure 'Colima status timeout with Docker down'
+  TEST_COLIMA_STATE=unknown expect_up_failure 'unexpected failure in Colima status'
   [[ ! -f "$nod/colima-status-failed" ]] || fail 'an inconclusive Colima status clears the failure streak'
-  expect_up_failure 'first confirmed unhealthy status after the timeout'
-  expect '' "$(<"$TEST_LAUNCH_CALLS")" 'only consecutive unhealthy Colima statuses trigger a restart'
+  TEST_COLIMA_STATE="timeout" expect_up_failure 'Colima status timeout with Docker down'
+  [[ -f "$nod/colima-status-failed" ]] || fail 'a timed-out Colima status counts as a failure'
+  expect 42 "$(<"$nod/colima-status-failed")" 'a timed-out Colima status counts as a failure'
+  TEST_PID_DURING_WAIT=84 TEST_COLIMA_STATE="timeout" expect_up_failure 'Colima restarted during the Docker wait'
+  [[ ! -f "$nod/colima-status-failed" ]] || fail 'a new process gets a fresh Docker startup wait'
+  TEST_COLIMA_STATE="timeout" expect_up_failure 'first timeout for the new process'
+  printf '85\n' >"$TEST_COLIMA_PID"
+  TEST_COLIMA_STATE="timeout" expect_up_failure 'first timeout for another replacement process'
+  expect '' "$(<"$TEST_LAUNCH_CALLS")" 'failures across different VM starts do not trigger recovery'
 
-  expect_up_failure 'Docker down after the restart has been requested'
-  expect "kickstart -k gui/$UID/$label" "$(<"$TEST_LAUNCH_CALLS")" 'Colima is restarted after two failed VM status checks'
+  TEST_COLIMA_STATE=kill-timeout expect_up_failure 'a second timeout should trigger forced recovery'
+  expect "kickstart -k gui/$UID/$label" "$(<"$TEST_LAUNCH_CALLS")" 'Colima restarts after two VM status timeouts'
+  expect $'30s colima stop default\n30s limactl stop --force colima' \
+    "$(grep -E ' (colima|limactl) stop ' "$TEST_TIMEOUTS")" 'graceful and forced stops are both bounded'
+  grep -q 'could not force Colima to stop' "$log" || fail 'forced-stop failure is logged before kickstart'
   expect "$TEST_NOW" "$(<"$nod/last-colima-restart")" 'a failed kickstart still sets the recovery cooldown'
   grep -q 'could not kickstart' "$log" || fail 'kickstart failure is logged'
   expect_up_failure 'first unhealthy status after the kickstart'
@@ -354,8 +526,13 @@ EOF
   expect_up_failure 'repeated failure within 30 minutes'
   expect 1 "$(awk 'END {print NR}' "$TEST_LAUNCH_CALLS")" 'Colima restart is rate limited'
   TEST_NOW=$((TEST_NOW + 1)) TEST_KICKSTART_EXIT=0
-  expect_up_failure 'watchdog leaves Docker reprobe to the next run'
+  TEST_STOP_EXIT=0 expect_up_failure 'watchdog leaves Docker reprobe to the next run'
   expect 2 "$(awk 'END {print NR}' "$TEST_LAUNCH_CALLS")" 'Colima restart is allowed after 30 minutes'
+  expect 1 "$(grep -c 'limactl stop --force' "$TEST_TIMEOUTS")" 'a graceful stop needs no forced stop'
+  TEST_NOW=$((TEST_NOW + 1800))
+  expect_up_failure 'first bad status after retry'
+  TEST_STOP_EXIT=0 TEST_PID_AFTER_STOP=86 expect_up_failure 'launchd started a replacement during the stop'
+  expect 2 "$(awk 'END {print NR}' "$TEST_LAUNCH_CALLS")" 'a fresh Colima process needs no kickstart'
   expect_up_failure 'record an unhealthy Colima status before Docker returns'
   TEST_DOCKER_STATE=up
   run_up || { cat "$log"; fail 'healthy Docker starts Nod'; }
@@ -386,23 +563,46 @@ EOF
   run_up || { cat "$log"; fail 'Nod health recovery may retry after one hour'; }
 )
 
+make_backup_fixture() {
+  local destination=$1 archive
+  mkdir -p "$destination"
+  printf '%s\n' nod-self-host-backup-v1 >"$destination/complete"
+  printf '%s\n' 'fixture env' >"$destination/.env"
+  printf '%s\n' "$revision" >"$destination/source-commit"
+  printf '%s\n' 'PGDMP fixture archive' >"$destination/postgres.dump"
+  for archive in server-data workspace-data workspace-tools browser-data; do
+    printf '%s\n' 'fixture archive' >"$destination/$archive.tar.gz"
+  done
+}
+
 test_nod_backup() (
   setup_nod backup
   backup_root="$testHome/Backups/nod"
   log="$testHome/nod-backup.log"
-  export TEST_BACKUP_STAMP=20240108T000000Z TEST_BACKUP_SPACE=ample
+  export TEST_BACKUP_STAMP=20240108T000000Z TEST_BACKUP_SPACE=ample TEST_BACKUP_MODE=complete
+  export TEST_SNAPSHOT_FIXTURE="$testHome/snapshot"
   export TEST_BACKUP_CALLS="$testHome/backup-calls" TEST_DU_CALLS="$testHome/du-calls"
   touch "$TEST_BACKUP_CALLS" "$TEST_DU_CALLS"
   for day in 01 02 03 04 05 06 07; do
     backup="$backup_root/202401${day}T000000Z"
-    mkdir -p "$backup"
-    printf '%s\n' nod-self-host-backup-v1 >"$backup/complete"
+    make_backup_fixture "$backup"
   done
+  make_backup_fixture "$TEST_SNAPSHOT_FIXTURE"
   mkdir -p "$backup_root/20990101T000000Z" "$backup_root/.pending.interrupted"
   ln -s "$backup_root/20240107T000000Z" "$backup_root/20990102T000000Z"
 
   write_stub "$stubs/docker" <<'EOF'
-[[ "$*" == info ]]
+case "$*" in
+  info) [[ "${TEST_BACKUP_DOCKER:-up}" == up ]] ;;
+  'compose --file compose.yaml --env-file .env exec -T postgres pg_restore --file=/dev/null')
+    [[ $(cat) == 'PGDMP fixture archive' ]]
+    ;;
+  'compose --file compose.yaml --env-file .env config --no-env-resolution --format json')
+    printf '%s\n' '{"name":"nod"}' ;;
+  'volume ls --quiet --filter label=com.docker.compose.project=nod')
+    printf '%s\n' nod_postgres ;;
+  *) exit 99 ;;
+esac
 EOF
   write_stub "$stubs/du" <<'EOF'
 [[ "$1 $2" == '-sk --' ]]
@@ -424,8 +624,14 @@ if [ "$TEST_BACKUP_SPACE" = low ]; then
   test ! -e "$HOME/Backups/nod/20240103T000000Z"
 fi
 printf '%s\n' "$TEST_BACKUP_STAMP" >>"$TEST_BACKUP_CALLS"
-mkdir "$1"
-printf '%s\n' nod-self-host-backup-v1 >"$1/complete"
+cp -R "$TEST_SNAPSHOT_FIXTURE" "$1"
+case "$TEST_BACKUP_MODE" in
+  complete) ;;
+  partial) rm "$1/workspace-data.tar.gz" ;;
+  empty) : >"$1/postgres.dump" ;;
+  truncated) printf 'PGDMP partial\n' >"$1/postgres.dump" ;;
+  *) exit 99 ;;
+esac
 EOF
   run_backup() {
     HOME="$testHome" PATH="$stubs:$testPath" "$BASH" "$repo/nix/features/nod/nod-backup.sh" >"$log" 2>&1
@@ -450,6 +656,91 @@ EOF
     fail 'pruning skips incomplete and symlinked snapshots'
   expect $'20240107T000000Z\n20240108T000000Z\n20240109T000000Z' "$(<"$TEST_DU_CALLS")" 'estimates space using the newest complete snapshot'
   expect $'20240108T000000Z\n20240109T000000Z' "$(<"$TEST_BACKUP_CALLS")" 'failed space check skips staging'
+  expect failed "$(<"$nod/backup-last-result")" 'a failed space check is recorded for backup status'
+
+  TEST_BACKUP_SPACE=ample
+  for mode in partial empty truncated; do
+    TEST_BACKUP_MODE=$mode
+    if run_backup; then fail "the $mode backup must fail despite an upstream completion marker"; fi
+    [[ ! -e "$backup_root/20240110T000000Z" ]] || fail "the $mode backup must not be published"
+    expect failed "$(<"$nod/backup-last-result")" "the $mode backup is recorded as a failure"
+  done
+  grep -q 'could not read the completed PostgreSQL dump' "$log" || fail 'a truncated dump fails the full read'
+
+  TEST_BACKUP_MODE=complete
+  run_backup || { cat "$log"; fail 'a successful retry publishes the replacement backup'; }
+  expect ok "$(<"$nod/backup-last-result")" 'a successful retry clears the previous failure'
+  [[ -s "$backup_root/20240110T000000Z/dump-size" ]] || fail 'successful publication records the validated dump size'
+  [[ ! -e "$nod/backup-running" ]] || fail 'the active-attempt marker is cleared after completion'
+  if TEST_BACKUP_DOCKER=down run_backup; then fail 'Docker down must fail the nightly job'; fi
+  expect failed "$(<"$nod/backup-last-result")" 'a failure before producing a dump is recorded'
+  if TEST_BACKUP_LOCK_EXIT=75 run_backup; then fail 'a lock timeout must fail the nightly job'; fi
+  expect failed "$(<"$nod/backup-last-result")" 'a lock timeout is recorded as a failed night'
+
+  printf 'ok\n' >"$nod/backup-last-result"
+  # shellcheck disable=SC2016 # code for the child shell
+  if HOME="$testHome" PATH="$stubs:$testPath" TEST_BACKUP_MODE=empty TEST_BACKUP_STAMP=20240111T000000Z \
+    "$BASH" -euo pipefail -c '
+      source "$1/common.sh"
+      source "$1/sync-source.sh"
+      nod_require_secrets
+      nod_begin -n
+      nod_prepare_source "$2" nod-v0.11.4 "$3"
+    ' _ "$repo/nix/features/nod" "$testHome/new-source" "$revision" >"$log" 2>&1; then
+    fail 'an invalid pre-update backup must block the source sync'
+  fi
+  [[ ! -e "$nod/pending-source-version" ]] || fail 'source sync must wait for a usable pre-update backup'
+  expect failed "$(<"$nod/backup-last-result")" 'a pre-update backup failure is visible in the same status'
+)
+
+test_nod_backup_status() (
+  setup_nod status
+  export TEST_NOW=1704672000
+  log="$testHome/status"
+  root="$testHome/Backups/nod"
+  run_status() {
+    HOME="$testHome" PATH="$stubs:$testPath" "$BASH" "$repo/nix/features/nod/nod-backup-status.sh" "$@" >"$log" 2>&1
+  }
+  status_failure() {
+    if run_status --warn-only; then fail "$1"; fi
+    grep -qF "$2" "$log" || { cat "$log"; fail "$1"; }
+  }
+  status_failure 'an existing installation with no backup warns immediately' 'No usable Nod backup'
+  rm "$nod/build-version"
+  "$coreutilsDir/touch" -d "@$TEST_NOW" "$nod/backup-watch-since"
+  run_status --warn-only || fail 'fresh install can wait for its first backup'
+  expect '' "$(<"$log")" 'fresh SSH login has no backup warning'
+  TEST_NOW=$((TEST_NOW + 48 * 3600))
+  run_status --warn-only || fail 'first backup is not overdue at exactly 48 hours'
+  TEST_NOW=$((TEST_NOW + 1))
+  status_failure 'the first backup is overdue after 48 hours' 'No usable Nod backup'
+
+  TEST_NOW=1704672000
+  make_backup_fixture "$root/20240105T000000Z"
+  make_backup_fixture "$root/20240107T000000Z"
+  : >"$root/20240107T000000Z/postgres.dump"
+  make_backup_fixture "$root/20990101T000000Z"
+  status_failure 'an empty or future backup cannot hide a stale one' '20240105T000000Z) is older than 48 hours'
+  make_backup_fixture "$root/20240106T000000Z"
+  run_status || fail 'a usable backup exactly 48 hours old is healthy'
+  expect 'Newest usable Nod backup is 20240106T000000Z.' "$(<"$log")" 'explicit status shows the latest usable backup'
+  TEST_NOW=$((TEST_NOW + 1))
+  status_failure 'the previous backup is stale one second after the deadline' 'older than 48 hours'
+
+  latest="$root/20240108T000000Z"
+  make_backup_fixture "$latest"
+  "$coreutilsDir/stat" -c %s "$latest/postgres.dump" >"$latest/dump-size"
+  printf 'failed\n' >"$nod/backup-last-result"
+  status_failure 'a failed attempt is visible even with a fresh backup' 'The last Nod backup failed'
+  printf 'ok\n' >"$nod/backup-last-result"
+  printf '%s\n' "$$" >"$nod/backup-running"
+  run_status --warn-only || fail 'a live backup is not interrupted'
+  expect '' "$(<"$log")" 'healthy SSH login prints nothing while a backup runs'
+  printf '2147483647\n' >"$nod/backup-running"
+  status_failure 'a killed backup leaves an operator-visible warning' 'A Nod backup was interrupted'
+  rm "$nod/backup-running"
+  printf 'PGDMP short\n' >"$latest/postgres.dump"
+  status_failure 'a shortened dump is ignored even with a completion marker' '20240106T000000Z) is older than 48 hours'
 )
 
 test_browser() (
@@ -499,6 +790,12 @@ EOF
 
 test_recovery
 echo 'PASS: tailscaled recovery'
+test_tailscale_ssh
+echo 'PASS: OpenSSH cutover on the tailnet'
+test_tailscale_stopped
+echo 'PASS: Tailscale resumes without changing preferences'
+test_tailscale_join
+echo 'PASS: headless enrollment without Tailscale SSH and with retry backoff'
 test_t3
 echo 'PASS: T3 archive, service PATH and rollback'
 test_t3_serve
@@ -506,6 +803,8 @@ echo 'PASS: T3 persistent Tailscale Serve reconciliation'
 test_nod_up
 echo 'PASS: Colima and Nod watchdog recovery'
 test_nod_backup
-echo 'PASS: Nod backup space checks and retention'
+echo 'PASS: Nod backup validation, failures and retention'
+test_nod_backup_status
+echo 'PASS: Nod backup status, freshness and SSH warnings'
 test_browser
 echo 'PASS: agent-browser Chrome version marker'

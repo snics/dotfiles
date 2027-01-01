@@ -23,6 +23,14 @@ check "security configuration data installs automatically" "test \"\$(defaults r
 # OpenSSH 10.5 (macOS 27): compare them case-insensitively.
 check "SSH rejects root login" "sudo -n /usr/sbin/sshd -T | grep -Fixq 'permitrootlogin no'"
 check "SSH allows only $HOST_USER" "test \"\$(sudo -n /usr/sbin/sshd -T | awk 'tolower(\$1) == \"allowusers\" { \$1 = \"allowusers\"; print }')\" = 'allowusers $HOST_USER'"
+check "OpenSSH allows an IPv4 listener on port 22" \
+  "sudo -n /usr/sbin/sshd -T | grep -Eiq '^listenaddress 0[.]0[.]0[.]0:22$'"
+check "OpenSSH presents the macOS ed25519 host key" '
+  set -o pipefail
+  key=$(awk "{print \$1, \$2}" /etc/ssh/ssh_host_ed25519_key.pub) &&
+    /usr/bin/ssh-keyscan -4 -T 5 -t ed25519 127.0.0.1 2>/dev/null |
+      awk -v key="$key" '\''$2 " " $3 == key { found = 1 } END { exit !found }'\''
+'
 # Password SSH stays on only until the host's user has a fleet key (nix/keys/ssh/<user>/*.pub).
 srv_fleet_keys=no
 for srv_pub in "$REPO/nix/keys/ssh/$HOST_USER"/*.pub; do
@@ -83,19 +91,11 @@ else
     "$srv_warnings | grep -q 'SSH password authentication remains enabled'"
 fi
 
-# Root git must ignore the admin user's git config. Plant a post-checkout hook through
-# core.hooksPath in the (linked) ~/.gitconfig, run fleet-apply on a pushed, signed commit
-# (master's 610601ce — its switch then fails because master has no lab-mini host), and make
-# sure the hook did not run.
-check "fleet-apply accepts a pushed, signed commit and ignores the user's git hooks" '
-  hooks=$HOME/.fleet-pwn-hooks; flag=/tmp/fleet-apply-pwned; cfg=$HOME/.dotfiles/git/.gitconfig
-  sudo rm -f "$flag"; mkdir -p "$hooks"
-  printf "#!/bin/sh\ntouch %s\n" "$flag" >"$hooks/post-checkout"; chmod +x "$hooks/post-checkout"
-  cp "$cfg" "$cfg.bak"; printf "[core]\n\thooksPath = %s\n" "$hooks" >>"$cfg"
-  out=$(sudo -n /run/current-system/sw/bin/fleet-apply 610601ceb62117a374627e98d449f25812a9e5b5 2>&1)
-  mv "$cfg.bak" "$cfg"; rm -rf "$hooks"
-  printf "%s" "$out" | grep -q "fleet-apply: switching" && test ! -e "$flag"
-'
+if [[ "$HOST" == lab-mini ]]; then
+  # The lab activates a path flake. A pushed, signed commit from before the guard must be refused.
+  check "first fleet-apply cannot install a revision without the ancestry guard" \
+    "sudo -n /run/current-system/sw/bin/fleet-apply 610601ceb62117a374627e98d449f25812a9e5b5 2>&1 | grep -q 'first deploy needs a revision with the fleet ancestry guard'"
+fi
 
 check "newsyslog rotates the fleet logs" \
   "grep -q '/Library/Logs/nod-up.log' /etc/newsyslog.d/dotfiles.conf && sudo -n newsyslog -n -f /etc/newsyslog.d/dotfiles.conf"

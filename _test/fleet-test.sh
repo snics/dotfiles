@@ -540,6 +540,205 @@ t_out "points lab VMs to nix-lab" "nix-lab"
 run fleet deploy nope-host
 t_rc1 "rejects an unknown host"
 
+# ── fleet-apply on the server ────────────────────────────────────────────
+section "fleet-apply"
+apply_dir="$TMP/fleet-apply"
+apply_src="$apply_dir/source"
+apply_remote="$apply_dir/origin.git"
+mkdir -p "$apply_dir/bin" "$apply_src"
+git -C "$apply_src" init -q
+git -C "$apply_src" commit --allow-empty -qm 'before the ancestry guard'
+legacy="$(git -C "$apply_src" rev-parse HEAD)"
+guard=nix/modules/darwin/server/fleet-apply.sh
+mkdir -p "$apply_src/${guard%/*}"
+printf '# Guard added\n' >"$apply_src/$guard"
+git -C "$apply_src" add "$guard"
+git -C "$apply_src" commit -qm 'add the ancestry guard'
+first="$(git -C "$apply_src" rev-parse HEAD)"
+git -C "$apply_src" commit --allow-empty -qm 'descendant'
+next="$(git -C "$apply_src" rev-parse HEAD)"
+git -C "$apply_src" branch legacy "$legacy"
+git -C "$apply_src" checkout -qb alternate "$first"
+git -C "$apply_src" commit --allow-empty -qm 'different descendant of first'
+alternate="$(git -C "$apply_src" rev-parse HEAD)"
+git init -q --bare "$apply_remote"
+git -C "$apply_src" push -q "$apply_remote" "$first:refs/heads/main" legacy alternate
+
+export TEST_APPLY_DIR="$apply_dir" TEST_APPLY_GIT
+TEST_APPLY_GIT="$(command -v git)"
+cat >"$apply_dir/bin/git" <<'EOF'
+#!/bin/bash
+set -euo pipefail
+[[ "$HOME:$GIT_CONFIG_GLOBAL:$GIT_CONFIG_NOSYSTEM" == /var/root:/dev/null:1 ]]
+if [[ "${5:-}" == log && "${7:-}" == '--format=%G?' ]]; then
+  if [[ "${8:-}" == "${TEST_UNSIGNED:-}" ]]; then echo N; else echo U; fi
+else
+  exec "$TEST_APPLY_GIT" "$@"
+fi
+EOF
+cat >"$apply_dir/bin/id" <<'EOF'
+#!/bin/bash
+[[ "$*" == -u ]] || exit 99
+echo 0
+EOF
+cat >"$apply_dir/bin/gpg" <<'EOF'
+#!/bin/bash
+case "$*" in *--import*|*--list-keys*) ;; *) exit 99 ;; esac
+EOF
+# Use the kernel lock on the caller's descriptor without requiring a host flock binary.
+{
+  printf '#!%s\n' "$PY"
+  cat <<'EOF'
+import fcntl
+import sys
+
+assert sys.argv[1:] == ["-n", "9"]
+try:
+    fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    sys.exit(1)
+EOF
+} >"$apply_dir/bin/flock"
+cat >"$apply_dir/rebuild" <<'EOF'
+#!/bin/bash
+set -euo pipefail
+[[ "$1" == switch && "$2" == --flake && "$3" == "git+file://$TEST_APPLY_DIR/checkout?dir=nix&rev="*"#lab-mini" ]]
+rev=${3##*&rev=}
+rev=${rev%%#*}
+printf '%s\n' "$rev" >>"$TEST_APPLY_DIR/switches"
+# nix-darwin moves the profile before activating a generation.
+printf '%s\n' "$rev" >"$TEST_APPLY_DIR/profile"
+generation="$TEST_APPLY_DIR/generations/$rev"
+mkdir -p "$generation/sw/bin"
+ln -sf "$TEST_APPLY_DIR/rebuild" "$generation/sw/bin/darwin-rebuild"
+printf '{"darwinLabel":"fixture","configurationRevision":"%s"}\n' "$rev" >"$generation/darwin-version.json"
+ln -sfn "$generation" "$TEST_APPLY_DIR/system-profile"
+if [[ "${TEST_SWITCH:-}" == fail ]]; then exit 19; fi
+if [[ "${TEST_SWITCH:-}" == no-activation ]]; then exit 0; fi
+if [[ "${TEST_SWITCH:-}" == wait ]]; then
+  touch "$TEST_APPLY_DIR/switch-started"
+  for ((i = 0; i < 200; i++)); do
+    [[ ! -e "$TEST_APPLY_DIR/release-switch" ]] || break
+    sleep 0.05
+  done
+  [[ -e "$TEST_APPLY_DIR/release-switch" ]] || exit 99
+fi
+ln -sfn "$generation" "$TEST_APPLY_DIR/current"
+if [[ "${TEST_SWITCH:-}" == late-fail ]]; then exit 19; fi
+EOF
+chmod +x "$apply_dir/bin/"* "$apply_dir/rebuild"
+mkdir -p "$apply_dir/generations/bootstrap/sw/bin"
+ln -s "$apply_dir/rebuild" "$apply_dir/generations/bootstrap/sw/bin/darwin-rebuild"
+printf '{"darwinLabel":"fixture"}\n' >"$apply_dir/generations/bootstrap/darwin-version.json"
+ln -s "$apply_dir/generations/bootstrap" "$apply_dir/current"
+
+fleet_apply() {
+  PATH="$apply_dir/bin:$PATH" checkout="$apply_dir/checkout" current_system="$apply_dir/current" \
+    system_profile="$apply_dir/system-profile" lock_path="$apply_dir/deploy.lock" \
+    repo_url="file://$apply_remote" signers="$apply_dir/signers" \
+    host_name=lab-mini "$SH" -euo pipefail "$REPO/$guard" "$@"
+}
+active_apply_rev() { jq -r '.configurationRevision' "$apply_dir/current/darwin-version.json"; }
+
+run fleet_apply "$legacy"
+t_rc1 "bootstrap refuses a revision that would lose the ancestry guard"
+t_out "bootstrap refusal names the guard" "first deploy needs a revision with the fleet ancestry guard"
+run fleet_apply "$first"
+t_rc0 "bootstrap without a recorded commit can deploy the guarded revision"
+t_eq "first deploy is recorded by the running generation" "$first" "$(active_apply_rev)"
+run fleet_apply "$first"
+t_rc0 "requesting the already active signed commit succeeds"
+t_eq "an already active commit does not trigger a switch" "$first" "$(<"$apply_dir/switches")"
+
+run fleet_apply "$legacy"
+t_rc1 "even a pushed, signed ancestor cannot be deployed over a newer revision"
+t_out "ancestor refusal names the active commit" "not a descendant of active commit $first"
+run fleet_apply "$next"
+t_rc1 "a descendant still needs to be pushed"
+t_out "unfetched candidate is reported clearly" "Push it first"
+git -C "$apply_src" push -q "$apply_remote" "$next:refs/heads/main"
+
+TEST_UNSIGNED="$next" run fleet_apply "$next"
+t_rc1 "a fast-forward still needs a deploy signature"
+t_out "signature refusal is reported clearly" "not signed by a deploy signer"
+TEST_SWITCH=fail run fleet_apply "$next"
+t_eq "switch exit code is preserved" 19 "$RC"
+t_eq "a failed switch can change the system profile" "$next" "$(<"$apply_dir/profile")"
+t_eq "the active generation stays at the previous commit after failure" "$first" "$(active_apply_rev)"
+t_eq "the deploy checkout already points at the failed revision" "$next" "$(git -C "$apply_dir/checkout" rev-parse HEAD)"
+run fleet_apply "$first"
+t_rc0 "reapplying the active commit ignores the newer failed profile and checkout"
+t_eq "reapplying after a failed switch repairs the boot profile" "$first" "$(<"$apply_dir/profile")"
+TEST_SWITCH=no-activation run fleet_apply "$next"
+t_rc1 "a zero exit without activation is detected"
+t_out "the failed activation is reported clearly" "requested revision is not active"
+
+TEST_SWITCH="wait" fleet_apply "$next" >"$apply_dir/first-run.log" 2>&1 &
+apply_pid=$!
+for ((i = 0; i < 200; i++)); do
+  [[ ! -e "$apply_dir/switch-started" ]] || break
+  sleep 0.05
+done
+t_true "the first deploy reached the switch" test -e "$apply_dir/switch-started"
+run fleet_apply "$alternate"
+t_eq "a concurrent deploy is refused while the first switch runs" 75 "$RC"
+t_eq "the lock is root-only" 0o600 "$("$PY" -c 'import os, stat, sys; print(oct(stat.S_IMODE(os.stat(sys.argv[1]).st_mode)))' "$apply_dir/deploy.lock")"
+touch "$apply_dir/release-switch"
+t_true "the first deploy completes after releasing its switch" wait "$apply_pid"
+t_eq "the descendant becomes active" "$next" "$(active_apply_rev)"
+run fleet_apply "$alternate"
+t_rc1 "a pushed, signed commit on a divergent branch is refused"
+t_out "divergence is reported against the active commit" "not a descendant of active commit $next"
+
+git -C "$apply_src" checkout -q main
+git -C "$apply_src" commit --allow-empty -qm 'failure after setting the active generation'
+latest="$(git -C "$apply_src" rev-parse HEAD)"
+git -C "$apply_src" push -q "$apply_remote" "$latest:refs/heads/main"
+TEST_SWITCH=late-fail run fleet_apply "$latest"
+t_eq "a switch can report failure after activating the new generation" 19 "$RC"
+t_eq "after a late failure the new generation is the running one" "$latest" "$(active_apply_rev)"
+run fleet_apply "$next"
+t_rc1 "deploy still uses the active revision after a late failure"
+t_out "late failure does not permit the previous revision" "not a descendant of active commit $latest"
+
+git -C "$apply_src" push -q --force "$apply_remote" "$first:refs/heads/main"
+run fleet_apply "$alternate"
+t_rc1 "removing the active commit from fetched branches fails closed"
+t_out "rewritten history is reported clearly" "active commit $latest is missing from origin history"
+
+# Simulate a password-driven rollback by moving the active generation pointer.
+ln -sfn "$apply_dir/generations/$first" "$apply_dir/current"
+run fleet_apply "$alternate"
+t_rc0 "after rollback the next deploy uses the restored generation as its base"
+t_eq "the new descendant of the rollback revision becomes active" "$alternate" "$(active_apply_rev)"
+
+mkdir -p "$apply_dir/generations/bad"
+printf '{"darwinLabel":"fixture","configurationRevision":"bad"}\n' >"$apply_dir/generations/bad/darwin-version.json"
+ln -sfn "$apply_dir/generations/bad" "$apply_dir/current"
+run fleet_apply "$first"
+t_rc1 "malformed generation metadata is not a first deploy"
+t_out "unreadable active commit calls for a password-protected recovery" "cannot read a clean revision"
+missing=1111111111111111111111111111111111111111
+printf '{"darwinLabel":"fixture","configurationRevision":"%s"}\n' "$missing" >"$apply_dir/generations/bad/darwin-version.json"
+run fleet_apply "$first"
+t_rc1 "a recorded commit absent from the clone fails closed"
+t_out "the missing recorded commit is named" "active commit $missing is missing"
+
+ln -sfn "$apply_dir/generations/$first" "$apply_dir/current"
+mv "$apply_dir/checkout" "$apply_dir/full-checkout"
+git clone -q --no-checkout --depth 1 --branch alternate "file://$apply_remote" "$apply_dir/checkout"
+run fleet_apply "$alternate"
+t_rc0 "a shallow clone is deepened before the active revision is compared"
+t_eq "shallow history is filled in from origin" false "$(git -C "$apply_dir/checkout" rev-parse --is-shallow-repository)"
+
+shallow_origin="$apply_dir/shallow-origin"
+git clone -q --no-checkout --depth 1 --branch alternate "file://$apply_remote" "$shallow_origin"
+mv "$apply_dir/checkout" "$apply_dir/deepened-checkout"
+git clone -q --no-checkout --depth 1 --branch alternate "file://$shallow_origin" "$apply_dir/checkout"
+apply_remote="$shallow_origin" run fleet_apply "$alternate"
+t_rc1 "a remote with only shallow history fails closed"
+t_out "incomplete origin history is reported clearly" "the fleet checkout is still shallow"
+
 # ── bootstrap-nix.sh (nothing is installed: no main(), stubs, failing sudo) ──
 section "bootstrap-nix.sh"
 BOOT="$REPO/_install/bootstrap-nix.sh"
